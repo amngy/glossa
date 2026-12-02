@@ -130,9 +130,9 @@ How local models compare on Japanese → English (40 lines and words from
 | `qwen2.5:7b` | 29 / 40 | 0.1 s |
 | `qwen3.5:4b` | 28 / 40 | 0.2 s |
 | `translategemma:4b` | 28 / 40 | 0.2 s (a translation-only model: fine for lines, weaker on single words) |
-| `demonbyron/HY-MT1.5-7B` | 28 / 40 | 0.15 s (a translation-only model; Glossa gives it its own prompt format) |
+| `demonbyron/HY-MT1.5-7B` | 28 / 40 | 0.15 s (December, with its own prompt format. Translation only: explanations and "Look up with AI" use the same model, so pick a general model if you want those) |
 | `aya-expanse:8b` | 27 / 40 | 0.2 s |
-| `demonbyron/HY-MT1.5-1.8B` | 27 / 40 | 0.1 s (like the 7B; still translates the nearby lines now and then) |
+| `demonbyron/HY-MT1.5-1.8B` | 27 / 40 | 0.1 s (December, like the 7B; still translates the nearby lines now and then) |
 | `deepseek-r1:8b` | 26 / 40 | 5.6 s (it thinks first, and sometimes returns nothing) |
 
 The pass check is rough (it looks for phrases a good translation contains), and some misses are fair
