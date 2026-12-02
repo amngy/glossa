@@ -55,6 +55,20 @@ describe('prompts with nearby lines', () => {
     expect(prompt).toContain('Reply with a short English translation of "banco" only');
   });
 
+  it("uses HY-MT's own format, with no system prompt, for HY-MT models", async () => {
+    const complete = vi.fn<ChatModel['complete']>().mockResolvedValue('Goal!');
+    const translator = new LlmTranslator({ name: 'demonbyron/HY-MT1.5-7B', complete });
+    await translator.translate({ text: '¡Gol!', from: 'es', to: 'en', context: { before: ['Tira…'], after: [] } });
+    expect(complete.mock.calls[0]?.[0]).toBe('');
+    expect(complete.mock.calls[0]?.[1]).toBe('Tira…\n参考上面的信息，把下面的文本翻译成英语，注意不需要翻译上文，也不要额外解释：\n¡Gol!');
+
+    await translator.translate({ text: '¡Gol!', from: 'es', to: 'en' });
+    expect(complete.mock.calls[1]?.[1]).toBe('Translate the following segment into English, without additional explanation.\n\n¡Gol!');
+
+    await new LlmTranslator({ name: 'gemma4:e4b', complete }).translate({ text: '¡Gol!', from: 'es', to: 'en' });
+    expect(complete.mock.calls[2]?.[0]).toContain('professional subtitle translator');
+  });
+
   it('removes a reasoning block from the reply', async () => {
     const complete = vi.fn<ChatModel['complete']>().mockResolvedValue('<think>\n\n</think>\n\nBank');
     expect(await new LlmTranslator({ name: 'fake', complete }).translate({ text: 'banco', from: 'es', to: 'en' })).toBe('Bank');

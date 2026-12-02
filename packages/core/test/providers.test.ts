@@ -197,6 +197,7 @@ describe('cleanTranslation', () => {
     expect(cleanTranslation("Here's the translation:\n\nThank you!")).toBe('Thank you!');
     expect(cleanTranslation('Translation: "No way…"')).toBe('No way…');
     expect(cleanTranslation('「了解」')).toBe('了解');
+    expect(cleanTranslation('The translation of the Turkish line "Kolay gelsin" into English is: Good luck!')).toBe('Good luck!');
   });
 
   it('keeps quotes that are part of the line', () => {

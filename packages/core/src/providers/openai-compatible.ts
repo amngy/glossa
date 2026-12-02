@@ -63,10 +63,7 @@ export class OpenAICompatibleChatModel implements ChatModel {
   }
 
   async complete(system: string, prompt: string, options: ChatOptions = {}): Promise<string> {
-    const messages = [
-      { role: 'system', content: system },
-      { role: 'user', content: prompt },
-    ];
+    const messages = [...(system ? [{ role: 'system', content: system }] : []), { role: 'user', content: prompt }];
     const ollama = ollamaApiRoot(this.config.baseUrl);
     // Ollama's own API can turn off "thinking" and set the context size; its OpenAI one can't.
     if (ollama) {
