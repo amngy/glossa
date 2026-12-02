@@ -99,6 +99,17 @@ describe('WiktionaryDictionary', () => {
     expect(entries[0]?.senses[0]?.definition).toBe('movie');
     expect(fetch).toHaveBeenCalledTimes(2);
   });
+
+  it("doesn't show a compound's first kanji as the compound", async () => {
+    const fetch = vi.fn(async (url: string) =>
+      url.endsWith(encodeURIComponent('異'))
+        ? new Response(JSON.stringify({ ja: [{ partOfSpeech: 'Noun', definitions: [{ definition: 'difference' }] }] }))
+        : new Response('', { status: 404 }),
+    );
+    vi.stubGlobal('fetch', fetch);
+    expect(await new WiktionaryDictionary().lookup('異空間', 'ja')).toEqual([]);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('parseDictionaryReply', () => {
