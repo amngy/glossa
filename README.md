@@ -37,7 +37,8 @@ talks to. You can also run every one of those services yourself.
   or hide it (<kbd>Q</kbd>). Transcribed speech keeps the line before above the current one; its translation
   is off unless you turn it on in Settings → General.
 - **Made for studying.** The video pauses while your mouse is over the subtitles. It can also pause
-  automatically after every line. Jump to the previous or next line, or replay the current one.
+  automatically after every line. Both are toggles in the overlay's toolbar (the mouse and the
+  "line" pause buttons). Jump to the previous or next line, or replay the current one.
 - **Explain a line.** Ask the AI to break down a whole sentence.
 - **Saved words.** Star words as you watch. They stay highlighted in later videos. Export them as CSV or
   as an Anki deck, along with the sentence they appeared in. Mark words you already know with the check on

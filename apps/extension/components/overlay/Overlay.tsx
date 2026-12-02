@@ -6,7 +6,7 @@ import { MAX_SUBTITLE_POSITION } from '@/lib/settings';
 import { useStore, type Store } from '@/lib/store';
 import { vocabKey } from '@/lib/vocab-store';
 import { LIVE_INDEX, PREVIOUS_LINE_SECONDS, TRANSCRIPT_KEY, type SubtitleController } from './controller';
-import { FileIcon, MoveIcon, NextIcon, PauseLineIcon, PreviousIcon, ReplayIcon, SettingsIcon, SparkleIcon, TranslateIcon } from './icons';
+import { FileIcon, MouseIcon, MoveIcon, NextIcon, PauseLineIcon, PreviousIcon, ReplayIcon, SettingsIcon, SparkleIcon, TranslateIcon } from './icons';
 import type { CardAnchor, OverlayState } from './state';
 import { WordCard } from './WordCard';
 
@@ -235,14 +235,25 @@ function Toolbar({
             <span class="glossa-tool-label">{settings.translationDisplay}</span>
           </button>
           <button
+            class={`glossa-tool${settings.pauseOnHover ? ' glossa-tool-on' : ''}`}
+            title={`Pause while the mouse is over the subtitles: ${settings.pauseOnHover ? 'on' : 'off'}`}
+            aria-label="Pause while the mouse is over the subtitles"
+            aria-pressed={settings.pauseOnHover}
+            onMouseDown={keepFocus}
+            onClick={() => controller.togglePauseOnHover()}
+          >
+            <MouseIcon />
+          </button>
+          <button
             class={`glossa-tool${settings.autoPause ? ' glossa-tool-on' : ''}`}
-            title={settings.autoPause ? 'Auto-pause after each line: on' : 'Auto-pause after each line: off'}
-            aria-label="Auto-pause after each line"
+            title={`Pause after every line: ${settings.autoPause ? 'on' : 'off'}`}
+            aria-label="Pause after every line"
             aria-pressed={settings.autoPause}
             onMouseDown={keepFocus}
             onClick={() => controller.toggleAutoPause()}
           >
             <PauseLineIcon />
+            <span class="glossa-tool-label">line</span>
           </button>
           {onExplainLine && (
             <button
