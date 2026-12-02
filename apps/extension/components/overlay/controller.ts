@@ -914,6 +914,10 @@ export abstract class SubtitleController {
     if (save) void updateSettings({ subtitlePosition });
   }
 
+  togglePauseOnHover(): void {
+    void updateSettings({ pauseOnHover: !this.store.get().settings.pauseOnHover });
+  }
+
   toggleAutoPause(): void {
     void updateSettings({ autoPause: !this.store.get().settings.autoPause });
   }
