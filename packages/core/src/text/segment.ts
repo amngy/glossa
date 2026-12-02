@@ -57,13 +57,13 @@ export function tokenize(text: string, lang: string): Token[] {
 
 /**
  * The first word the platform's segmenter finds in `text`: a dictionary fallback for a clicked
- * phrase (映画を → 映画). Returns `text` itself when kanji or katakana follow that word, since then
+ * phrase (映画を → 映画). Returns `text` itself when the next character is kanji or katakana, since then
  * it is only the first part of a compound (異空間 is not 異).
  */
 export function firstWord(text: string, lang: string): string {
   for (const { segment, index, isWordLike } of getSegmenter(lang).segment(text)) {
     if (!isWordLike) continue;
-    return /[\p{Script=Han}\p{Script=Katakana}]/u.test(text.slice(index + segment.length)) ? text : segment;
+    return /^[\p{Script=Han}\p{Script=Katakana}]/u.test(text.slice(index + segment.length)) ? text : segment;
   }
   return text;
 }
