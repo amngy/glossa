@@ -154,3 +154,24 @@ export function buildTranslatePrompt({ text, from, to, sentence, context }: Tran
     text,
   ].join('\n');
 }
+
+/**
+ * Tencent's HY-MT formats, from its model card. Its context format exists only in Chinese ("translate
+ * the text below into <language>; don't translate the text above"); the English wording made HY-MT
+ * translate the context lines too.
+ */
+function buildHyMtPrompt({ text, to, sentence, context }: TranslationRequest): string {
+  const nearby = sentence ? [sentence] : [...(context?.before ?? []), ...(context?.after ?? [])];
+  return nearby.length
+    ? `${nearby.join('\n')}\n参考上面的信息，把下面的文本翻译成${languageName(to, 'zh')}，注意不需要翻译上文，也不要额外解释：\n${text}`
+    : `Translate the following segment into ${languageName(to)}, without additional explanation.\n\n${text}`;
+}
+
+/**
+ * The system and user prompt for a translation by `model`. Dedicated translation models follow only
+ * the format they were trained on, without a system prompt.
+ */
+export function translationPrompt(model: string, request: TranslationRequest): { system: string; prompt: string } {
+  if (/hy-?mt/i.test(model)) return { system: '', prompt: buildHyMtPrompt(request) };
+  return { system: TRANSLATOR_SYSTEM_PROMPT, prompt: buildTranslatePrompt(request) };
+}

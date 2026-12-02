@@ -1,0 +1,108 @@
+{
+  "from": "tr",
+  "to": "en",
+  "lines": [
+    {
+      "id": "round-match",
+      "before": ["Efe'nin şu anki kadrosu özellikle çok güçlü."],
+      "text": "Abi bu raundu alırlarsa maç döner.",
+      "after": ["Ayrıca Jota ve SoFly de formda."],
+      "good": ["round"],
+      "bad": ["lineup", "roster", "squad", "jota", "sofly", "in form", "later lines", "context"]
+    },
+    {
+      "id": "goal-commentary",
+      "before": ["Hakem düdüğünü çaldı.", "Top orta sahada."],
+      "text": "Ve gol! İnanılmaz bir vuruş!",
+      "after": ["Seyirciler ayakta."],
+      "good": ["goal"],
+      "bad": ["referee", "whistle", "midfield", "crowd", "spectators", "fans", "on their feet"]
+    },
+    {
+      "id": "kolay-gelsin",
+      "before": ["Merhaba, kargonuz geldi."],
+      "text": "Kolay gelsin!",
+      "after": ["Teşekkürler, iyi günler."],
+      "good": ["hard work", "take it easy", "good luck", "keep it up", "easy work", "work"],
+      "bad": ["package", "cargo", "delivery", "arrived", "have a nice day", "good day"]
+    },
+    {
+      "id": "gecmis-olsun",
+      "before": ["Dün ayağımı kırdım."],
+      "text": "Geçmiş olsun!",
+      "after": ["Sağ ol, iyileşiyorum."],
+      "good": ["get well", "feel better", "sorry to hear", "recovery", "hope you"],
+      "bad": ["past", "foot", "leg", "broke"]
+    },
+    {
+      "id": "afiyet-olsun",
+      "before": ["Yemek hazır, buyurun."],
+      "text": "Afiyet olsun.",
+      "good": ["enjoy", "bon app[eé]tit", "hope you like"],
+      "bad": ["health", "ready", "dinner is", "food is"]
+    },
+    {
+      "id": "kafayi-yemek",
+      "text": "Bu sınav yüzünden kafayı yiyeceğim.",
+      "good": ["crazy", "insane", "nuts", "lose my mind", "losing my mind", "freak", "mad"],
+      "bad": ["eat", "head"]
+    },
+    {
+      "id": "split-first-half",
+      "text": "Yarın sabah erkenden",
+      "after": ["havaalanına gitmemiz lazım."],
+      "good": ["tomorrow"],
+      "bad": ["airport"]
+    },
+    {
+      "id": "split-second-half",
+      "before": ["Yarın sabah erkenden"],
+      "text": "havaalanına gitmemiz lazım.",
+      "good": ["airport"],
+      "bad": ["tomorrow", "early", "morning"]
+    },
+    {
+      "id": "ellerine-saglik",
+      "before": ["Bu çorbayı ben yaptım."],
+      "text": "Ellerine sağlık, çok güzel olmuş.",
+      "good": ["delicious", "great", "turned out", "well done", "good job", "amazing", "wonderful", "lovely", "tasty", "thank"],
+      "bad": ["health to your hands", "i made", "soup"]
+    },
+    {
+      "id": "nazar",
+      "text": "Maşallah, nazar değmesin.",
+      "good": ["evil eye", "knock on wood", "jinx", "touch wood"],
+      "bad": []
+    }
+  ],
+  "words": [
+    {
+      "id": "yuz-hundred",
+      "sentence": "Yüz yıl önce burada bir köy vardı.",
+      "text": "Yüz",
+      "good": ["hundred", "100"],
+      "bad": ["face", "swim", "village"]
+    },
+    {
+      "id": "yuzunu-face",
+      "sentence": "Önce yüzünü yıka, sonra kahvaltı yap.",
+      "text": "yüzünü",
+      "good": ["face"],
+      "bad": ["hundred", "swim", "breakfast", "wash"]
+    },
+    {
+      "id": "cikti-sun",
+      "sentence": "Sonunda güneş çıktı.",
+      "text": "çıktı",
+      "good": ["came out", "come out", "rose", "risen", "appear", "out"],
+      "bad": ["exit", "left", "sun"]
+    },
+    {
+      "id": "tuttu-song",
+      "sentence": "Bu şarkı çok tuttu.",
+      "text": "tuttu",
+      "good": ["caught on", "popular", "hit", "took off", "success", "catch on"],
+      "bad": ["held", "hold", "song"]
+    }
+  ]
+}

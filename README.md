@@ -131,15 +131,17 @@ How local models compare on Japanese → English (40 lines and words from
 | `qwen2.5:7b` | 29 / 40 | 0.1 s |
 | `qwen3.5:4b` | 28 / 40 | 0.2 s |
 | `translategemma:4b` | 28 / 40 | 0.2 s (a translation-only model: fine for lines, weaker on single words) |
+| `demonbyron/HY-MT1.5-7B` | 28 / 40 | 0.15 s (December, with its own prompt format. Translation only: explanations and "Look up with AI" use the same model, so pick a general model if you want those) |
 | `aya-expanse:8b` | 27 / 40 | 0.2 s |
+| `demonbyron/HY-MT1.5-1.8B` | 27 / 40 | 0.1 s (December, like the 7B; still translates the nearby lines now and then) |
 | `deepseek-r1:8b` | 26 / 40 | 5.6 s (it thinks first, and sometimes returns nothing) |
-| `demonbyron/HY-MT1.5-7B` | 21 / 40 | 0.2 s (often translates a neighbouring line instead) |
-| `demonbyron/HY-MT1.5-1.8B` | 18 / 40 | 0.1 s (often repeats the instructions back) |
 
 The pass check is rough (it looks for phrases a good translation contains), and some misses are fair
 translations, so read the outputs too: `pnpm --filter @glossa/core eval <model>` runs it on your machine.
 A smaller Spanish → English set (18 cases, `es-en.json`; run it with `EVAL_SUITE=es-en.json`) gave
-`gemma4:e4b` 18, `qwen3.5:9b` 17, `translategemma:4b` 16 and `qwen3.5:4b` 14. Only models served by Ollama have been measured;
+`gemma4:e4b` 18, `qwen3.5:9b` 17, `translategemma:4b` 16, HY-MT 7B 14 and `qwen3.5:4b` 14. A Turkish → English
+set (14 cases, mostly lines with nearby lines that must not be translated, `tr-en.json`) gave `gemma4:e4b` 12,
+HY-MT 7B 10, `translategemma:4b` 9, `aya-expanse:8b` 9 and HY-MT 1.8B 5. Only models served by Ollama have been measured;
 Glossa's packaged on-device models are not in these tables yet.
 
 A harder Japanese set (25 idioms, grammar patterns, Kansai dialect, sarcasm and subjects only the context
