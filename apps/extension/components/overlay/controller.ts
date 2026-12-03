@@ -34,6 +34,7 @@ import { sendMessage } from '@/lib/messages';
 import { speak as speakAloud } from '@/lib/speech';
 import { MAX_SUBTITLE_POSITION, updateSettings, watchSettings, type Settings, type TranslationDisplay } from '@/lib/settings';
 import type { Store } from '@/lib/store';
+import { loadTranscript, saveTranscript } from '@/lib/transcript-store';
 import { getKnown, getVocab, saveWord, setKnown, vocabKey, watchKnown, watchVocab } from '@/lib/vocab-store';
 import type { CardAnchor, CardState, LineTranslation, OverlayState, TrackOption } from './state';
 
@@ -114,6 +115,8 @@ export abstract class SubtitleController {
   /** The recognised lines as the engine cut them, at pauses. */
   private spoken: Cue[] = [];
   protected transcribing = false;
+  /** Off from `clearTranscript` until the next `listening`, so lines from the last video's recogniser are dropped. */
+  private takingLines = false;
   private liveLine: LiveLine | null = null;
   /** The settled text last sent to the translator, so each growth of it is translated once. */
   private liveTranslated = '';
@@ -226,10 +229,26 @@ export abstract class SubtitleController {
   /** Called when speech recognition starts, so a site can leave its own tracks alone. */
   protected onTranscriptionStart(): void {}
 
+  /** Where this video's recognised lines are saved, or null to not save them (the default). */
+  protected transcriptCacheKey(): string | null {
+    return null;
+  }
+
+  /** Loads the lines saved for this video, unless recognition already started. Says whether it did. */
+  protected async restoreTranscript(): Promise<boolean> {
+    const key = this.transcriptCacheKey();
+    const saved = key && (await loadTranscript(key));
+    if (!saved || this.transcript || this.transcriptCacheKey() !== key) return false;
+    this.spoken = saved.spoken;
+    this.transcript = { lang: saved.lang, label: 'Transcribed audio', cues: joinSentences(saved.spoken) };
+    return true;
+  }
+
   /** Forgets the recognised lines and stops listening, e.g. for a different video. */
   protected clearTranscript(): void {
     if (this.transcribing) void sendMessage('asrStop', null).catch(() => {});
     this.transcribing = false;
+    this.takingLines = false;
     this.transcript = null;
     this.spoken = [];
     this.heard.clear();
@@ -348,7 +367,10 @@ export abstract class SubtitleController {
         break;
       case 'listening': {
         this.transcribing = true;
-        this.transcript = { lang: event.language, label: 'Transcribed audio', cues: [] };
+        this.takingLines = true;
+        // Lines saved or heard earlier for this video stay, if they're in the same language.
+        if (!this.transcript || baseLanguage(this.transcript.lang) !== baseLanguage(event.language)) this.spoken = [];
+        this.transcript = { lang: event.language, label: 'Transcribed audio', cues: joinSentences(this.spoken) };
         this.onTranscriptionStart();
         this.showTranscript();
         this.store.set({ notice: 'Listening. Lines show up a few seconds after they’re spoken.' });
@@ -356,13 +378,15 @@ export abstract class SubtitleController {
       }
       case 'lines':
       case 'cues': {
-        if (!this.transcript) break;
+        if (!this.transcript || !this.takingLines) break;
         const draft = this.store.get().lineTranslations.get(LIVE_INDEX);
         this.endLiveLine();
         const added = event.kind === 'cues' ? event.cues : placeSpokenLines(event.lines, this.clock);
         this.spoken = addTranscribedCues(this.spoken, added);
         const cues = joinSentences(this.spoken);
         this.transcript = { ...this.transcript, cues };
+        const cacheKey = this.transcriptCacheKey();
+        if (cacheKey) void saveTranscript(cacheKey, { lang: this.transcript.lang, spoken: this.spoken }).catch(() => {});
         // The live line's translation stands in for the finished line's until that arrives.
         if (event.kind === 'lines' && draft?.state === 'done' && cues.length > 0) this.drafts.set(cues.length - 1, draft.value);
         if (this.store.get().trackKey === TRANSCRIPT_KEY) {

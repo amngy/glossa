@@ -34,6 +34,7 @@ import {
   type TranslatorChoice,
 } from '@/lib/settings';
 import { getVideoSites, removeVideoSite, watchVideoSites } from '@/lib/video-sites';
+import { clearTranscripts, MAX_TRANSCRIPTS, watchTranscriptCount } from '@/lib/transcript-store';
 import { clearKnown, clearVocab, getKnown, getVocab, removeWord, watchKnown, watchVocab } from '@/lib/vocab-store';
 
 type Notice = { kind: 'ok' | 'error'; text: string } | null;
@@ -231,6 +232,25 @@ function SavedWords() {
 }
 
 /** Sites where subtitles for any video start on their own, chosen from the toolbar popup. */
+function SavedTranscripts() {
+  const [count, setCount] = useState(0);
+  useEffect(() => watchTranscriptCount(setCount), []);
+  return (
+    <div class="row">
+      <span class="muted">Lines transcribed from YouTube videos are saved in this browser, for the last {MAX_TRANSCRIPTS} videos, so watching again shows them at once.</span>
+      <button
+        class="button"
+        disabled={count === 0}
+        onClick={() => {
+          if (confirm(`Delete the saved transcripts of ${count} videos?`)) void clearTranscripts();
+        }}
+      >
+        Delete saved transcripts ({count})
+      </button>
+    </div>
+  );
+}
+
 function VideoSites() {
   const [sites, setSites] = useState<string[]>([]);
   useEffect(() => {
@@ -744,6 +764,7 @@ function Options() {
                   </Field>
                 )}
               </div>
+              <SavedTranscripts />
               {browser.offscreen && <CompanionSetup enabled={settings.companion} onToggle={(on) => change({ companion: on })} />}
               {browser.offscreen && (
                 <ChromeSpeechSetup enabled={settings.chromeSpeech} language={settings.spokenLanguage} onToggle={(on) => change({ chromeSpeech: on })} />
