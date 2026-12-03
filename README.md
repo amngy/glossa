@@ -270,6 +270,9 @@ downloads up to two subtitle files per title, from the addresses Netflix's own p
 Video it does the same with the files Prime Video's player lists; if the player's own listing has no
 subtitles, Glossa asks Amazon once more with the player's own request.
 
+Transcripts of YouTube videos you transcribed (the video ID and the lines) stay in the same storage, for the
+last 30 videos, until you delete them in Settings → Optional packs.
+
 API keys stay in your browser's extension storage on this device. They aren't synced, and only Glossa's
 background script reads them. Glossa asks for permission to reach a server only when you save a setting
 that uses it.
@@ -298,7 +301,8 @@ time, <kbd>Alt</kbd>+<kbd>T</kbd> starts or stops it without the popup (change t
 never starts listening by itself.
 
 - **On your device.** The tab's audio goes to Whisper running as WebAssembly on your CPU. Nothing is sent
-  anywhere, and the audio isn't saved. Only the lines of text are kept, for as long as the page is open.
+  anywhere, and the audio isn't saved. Only the lines of text are kept, for as long as the page is open;
+  on YouTube they're also saved in the browser (see below).
 - **Or Chrome's built-in recognition (Google Chrome only).** Instead of a Whisper pack, turn on "Use
   Chrome's built-in speech recognition" in Settings → Optional packs and download its language pack (about
   60 MB, from Google, once per language). It runs on your device, the engine behind Chrome's Live Caption;
@@ -309,6 +313,10 @@ never starts listening by itself.
   after every line", which then pauses as each line arrives. Pieces of one sentence cut by short pauses
   are joined, so the sentence is translated as a whole. Rewinding shows the lines already heard; that
   part isn't recognised or translated again.
+- **Watching again on YouTube.** The recognised lines of the last 30 YouTube videos are saved in the
+  extension's storage on this device, so opening the video again shows them at once, before its captions.
+  Transcribing it again adds to them. Live streams aren't saved. Settings → Optional packs → "Delete saved
+  transcripts" removes them.
 - **Accuracy.** Small models make mistakes. Eight short Japanese sentences played through a tab: the base
   model got three exactly right and tiny one or two; the rest sounded right but had the wrong kanji or
   words. Expect more from clear speech without music. Whisper can also invent text for music or noise.
