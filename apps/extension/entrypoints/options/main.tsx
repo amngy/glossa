@@ -34,7 +34,7 @@ import {
   type TranslatorChoice,
 } from '@/lib/settings';
 import { getVideoSites, removeVideoSite, watchVideoSites } from '@/lib/video-sites';
-import { clearTranscripts, watchTranscriptCount } from '@/lib/transcript-store';
+import { clearTranscripts, MAX_TRANSCRIPTS, watchTranscriptCount } from '@/lib/transcript-store';
 import { clearKnown, clearVocab, getKnown, getVocab, removeWord, watchKnown, watchVocab } from '@/lib/vocab-store';
 
 type Notice = { kind: 'ok' | 'error'; text: string } | null;
@@ -237,7 +237,7 @@ function SavedTranscripts() {
   useEffect(() => watchTranscriptCount(setCount), []);
   return (
     <div class="row">
-      <span class="muted">Lines transcribed from YouTube videos are saved here, for the last 30 videos, so watching again shows them at once.</span>
+      <span class="muted">Lines transcribed from YouTube videos are saved in this browser, for the last {MAX_TRANSCRIPTS} videos, so watching again shows them at once.</span>
       <button
         class="button"
         disabled={count === 0}

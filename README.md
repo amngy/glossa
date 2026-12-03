@@ -314,8 +314,10 @@ never starts listening by itself.
   are joined, so the sentence is translated as a whole. Rewinding shows the lines already heard; that
   part isn't recognised or translated again.
 - **Watching again on YouTube.** The recognised lines of the last 30 YouTube videos are saved in the
-  extension's storage on this device, so opening the video again shows them at once, before its captions.
-  Transcribing it again adds to them. Live streams aren't saved. Settings → Optional packs → "Delete saved
+  extension's storage on this device, so opening the video again shows them at once, before its captions
+  (unless the player already has captions on; the transcript is then in the track menu). Transcribing it
+  again recognises the whole video again and adds new lines; a line cut differently the second time can show
+  twice. Live streams aren't saved. Settings → Optional packs → "Delete saved
   transcripts" removes them.
 - **Accuracy.** Small models make mistakes. Eight short Japanese sentences played through a tab: the base
   model got three exactly right and tiny one or two; the rest sounded right but had the wrong kanji or

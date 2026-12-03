@@ -8,7 +8,7 @@ export interface SavedTranscript {
 }
 
 // shortcut: keeps the last 30 videos (about 60 KB per hour of speech); add a setting if people want more.
-const MAX_TRANSCRIPTS = 30;
+export const MAX_TRANSCRIPTS = 30;
 /** Keys of saved transcripts, least recently saved first. Each transcript is its own item, so a new line rewrites one video only. */
 const indexItem = storage.defineItem<string[]>('local:transcripts', { fallback: [] });
 const itemKey = (key: string) => `local:transcript:${key}` as const;
