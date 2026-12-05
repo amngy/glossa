@@ -32,7 +32,7 @@ talks to. You can also run every one of those services yourself.
   AI model, a "Look up with AI" button covers words Wiktionary lacks), and, with an AI model, an explanation of what it means
   *in this sentence*: grammar, conjugation, idioms. The model can run on your own computer, free and
   private. The Listen button reads the word aloud with an on-device voice for its language, if you have
-  one. Voices that send the text to an online service are never used.
+  one, or with the opt-in offline voice pack. Voices that send the text to an online service are never used.
 - **Line translation.** Each line's translation is shown below it. You can show it, blur it until you hover,
   or hide it (<kbd>Q</kbd>). Transcribed speech keeps the line before above the current one; its translation
   is off unless you turn it on in Settings → General.
@@ -270,8 +270,8 @@ browser:
   device and sends nothing.
 - **The AI model you chose**, if any: the word or line you ask about, with the lines around it, or the
   word when you press "Look up with AI". The two on-device options send nothing.
-- **Hugging Face**, once, if you download Glossa's on-device model, and once per speech pack you install.
-  Hugging Face sees the download only; the audio never leaves your device.
+- **Hugging Face**, once, if you download Glossa's on-device model, and once per speech or voice pack you
+  install. Hugging Face sees the download only; the audio and the words read aloud never leave your device.
 - **Google**, once per language, if you turn on Chrome's built-in speech recognition in Settings and press the
   download button: a speech pack of about 60 MB. Google sees the download only. Recognition then runs on your
   device, and Glossa never uses Chrome's cloud recognizer: if the pack is missing or the browser can't keep
@@ -314,6 +314,11 @@ pack in the same place to free the space. Packs are data only; the extension nev
 | Japanese readings | 17 MB | jsDelivr (npm `@sglkc/kuromoji`, IPAdic) | Furigana over kanji |
 | Speech recognition (tiny) | 44 MB | Hugging Face (`onnx-community/whisper-tiny`) | Subtitles from sound |
 | Speech recognition (base) | 80 MB | Hugging Face (`onnx-community/whisper-base`) | Subtitles from sound, more accurate |
+| Offline voice | 207 MB | Hugging Face (`open-world-group/Supertonic-3-ONNX`) | Listen, when your system has no voice for the language |
+
+The offline voice is [Supertonic 3](https://huggingface.co/open-world-group/Supertonic-3-ONNX) by Supertone, in a
+third-party repackaging. Its weights are under the OpenRAIL-M licence, which restricts what they may be used for;
+it isn't an open-source licence like Glossa's. It speaks 31 languages, not Chinese. Chrome and Edge only.
 
 ## Subtitles from sound
 

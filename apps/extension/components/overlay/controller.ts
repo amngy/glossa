@@ -1,5 +1,6 @@
 import { browser, type ContentScriptContext } from '#imports';
 import {
+  packVoiceInput,
   addTranscribedCues,
   BrowserTranslator,
   endsSentence,
@@ -920,8 +921,17 @@ export abstract class SubtitleController {
     if (id === undefined) return;
     this.updateCard(id, { speechError: undefined });
     if (await speakAloud(text, lang)) return;
+    // No system voice: the offline voice pack, if the viewer installed it.
+    try {
+      if (await sendMessage('speak', { text, lang })) return;
+    } catch (error) {
+      this.updateCard(id, { speechError: error instanceof Error ? error.message : String(error) });
+      return;
+    }
+    // The pack needs an offscreen document, which Firefox lacks.
+    const orPack = !import.meta.env.FIREFOX && packVoiceInput(text, lang) ? ' Or install the offline voice in Glossa’s settings, under Optional packs.' : '';
     this.updateCard(id, {
-      speechError: `No on-device ${languageName(lang)} voice is installed. Add one in your system’s speech settings.`,
+      speechError: `No on-device ${languageName(lang)} voice is installed. Add one in your system’s speech settings.${orPack}`,
     });
   }
 

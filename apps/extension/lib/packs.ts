@@ -21,6 +21,8 @@ export interface Pack {
   host: string;
   baseUrl: string;
   files: readonly PackFile[];
+  /** Shown before installing, when the files carry terms the viewer should know about. */
+  license?: { name: string; url: string };
   /** An optional permission the pack's feature needs; Settings asks for it when the pack is installed. */
   permission?: 'tabCapture';
 }
@@ -88,7 +90,31 @@ export const WHISPER_BASE = whisperPack('base', '1846881b6b3a3024392c1eea3ad9836
 /** Best first: the first installed one is used for speech recognition. */
 export const SPEECH_PACKS: readonly Pack[] = [WHISPER_BASE, WHISPER_TINY];
 
-export const PACKS: readonly Pack[] = [JAPANESE_READINGS, ...SPEECH_PACKS];
+const VOICE_REPO = 'https://huggingface.co/open-world-group/Supertonic-3-ONNX';
+const VOICE_REVISION = '0642207fc25f1a390cde0d7a4536de477d372b4a';
+
+export const VOICE_PACK: Pack = {
+  id: 'voice-supertonic',
+  name: 'Offline voice',
+  description:
+    'Reads words aloud on your device when your system has no voice for the language. 31 languages, including Japanese; no Chinese.',
+  sizeMB: 207.4,
+  host: 'huggingface.co',
+  // A third-party transformers.js repackaging of Supertone's Supertonic 3, pinned to a commit.
+  baseUrl: `${VOICE_REPO}/resolve/${VOICE_REVISION}/`,
+  license: { name: 'OpenRAIL-M (limits what it may be used for)', url: `${VOICE_REPO}/blob/${VOICE_REVISION}/LICENSE` },
+  files: [
+    { name: 'config.json', bytes: 248, sha256: 'c3a83525979fc6bd9364806c776dbe7b794d89f607a0583d2daaa82cf05e6f98' },
+    { name: 'tokenizer.json', bytes: 184532, sha256: 'd79d9c9d2d6f20c7aa24c90ed813cacb4ec357f9c2f205937c09c2a1daf0924a' },
+    { name: 'tokenizer_config.json', bytes: 120, sha256: '3cc9ab497121c40a8e96de13b6e1182286e0718c9d7fb4741478843a25de3639' },
+    { name: 'voices/F1.bin', bytes: 51712, sha256: '019785697aca6281e17cfce81e5a2d84fd88d76a4c94b0aed68c78babeaf1583' },
+    { name: 'onnx/text_encoder.onnx', bytes: 40268818, sha256: '033c428baf08080ca9182ef31ff8d7f573abd4a0a2e20ff1027cfcc0cfcdeeba' },
+    { name: 'onnx/latent_denoiser_quantized.onnx', bytes: 65477984, sha256: 'bc483663f05719ec82f66f7b06e18e115267b182ac436d411336f2afca9f6c44' },
+    { name: 'onnx/voice_decoder.onnx', bytes: 101435767, sha256: '06b5f91037a6599f471b88ff458eb6db52acb0ca27caa6a6050338a7dd3c1d09' },
+  ],
+};
+
+export const PACKS: readonly Pack[] = [JAPANESE_READINGS, ...SPEECH_PACKS, VOICE_PACK];
 
 const DB_NAME = 'glossa-packs';
 const STORE = 'files';

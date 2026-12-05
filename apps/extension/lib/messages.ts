@@ -22,6 +22,8 @@ export interface MessageMap {
   onDeviceDelete: { request: { model: string }; response: null };
   /** Readings for a line: furigana (Japanese, from the "Japanese readings" pack) or pinyin (Chinese). */
   readings: { request: { text: string; lang: string }; response: ReadingToken[] };
+  /** Reads text with the offline voice pack. False when the pack isn't installed or lacks the language. */
+  speak: { request: { text: string; lang: string }; response: boolean };
   /**
    * Starts recognising the speech in a tab's audio. `streamId` comes from tabCapture.getMediaStreamId;
    * without it, the YouTube page sends the audio its player has buffered (look-ahead).
