@@ -115,7 +115,9 @@ export default defineContentScript({
       if (audio) {
         try {
           const view = ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : new Uint8Array(data);
-          const init = view[0] === 0x1a && view[1] === 0x45 && view[2] === 0xdf && view[3] === 0xa3;
+          // An init segment: WebM's EBML header, or an MP4 that starts with its ftyp or moov box.
+          const box = String.fromCharCode(...view.subarray(4, 8));
+          const init = (view[0] === 0x1a && view[1] === 0x45 && view[2] === 0xdf && view[3] === 0xa3) || box === 'ftyp' || box === 'moov';
           if (tapAudio || init) {
             const p = player();
             const message: Extract<PageMessageBody, { type: 'audio-append' }> = {

@@ -4,6 +4,7 @@ import { COMPANION_STREAM, CompanionSpeechModel, type CompanionStreamMessage } f
 import { isAsrEnvelope, type AsrEnvelope } from '@/lib/asr';
 import { handleMessages, type MessageMap } from '@/lib/messages';
 import { askOffscreen } from '@/lib/on-device-client';
+import { installedSpeechPack } from '@/lib/packs';
 import { createChatModel, createTranslator, describeNetworkError } from '@/lib/providers';
 import { syncServerRules } from '@/lib/server-rules';
 import { getSettings, updateSettings, watchSettings } from '@/lib/settings';
@@ -150,7 +151,8 @@ export default defineBackground(() => {
     if (asrTab === tab.id) return void askOffscreen({ type: 'asr-stop' }).catch(() => {});
     const settings = await getSettings();
     // Without the audio permission, the popup asks for it (a shortcut can't).
-    if (!usesLookAhead(tab, settings) && !(await browser.permissions.contains(TAB_CAPTURE))) return void browser.action.openPopup().catch(() => {});
+    const ahead = usesLookAhead(tab, settings) && (settings.companion || !!(await installedSpeechPack()));
+    if (!ahead && !(await browser.permissions.contains(TAB_CAPTURE))) return void browser.action.openPopup().catch(() => {});
     const tabId = tab.id;
     startTranscribing(tab, settings, await spokenLanguageFor(tab.url, settings), asrStart).catch((error: unknown) => {
       const event = { kind: 'error', message: error instanceof Error ? error.message : String(error) } as const;

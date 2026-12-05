@@ -18,7 +18,8 @@ export interface SavedWord {
 }
 
 function csvField(value: string | number | undefined): string {
-  const text = value === undefined ? '' : String(value);
+  // A leading quote stops spreadsheets from reading "- Hello" or "=…" as a formula.
+  const text = typeof value === 'string' && /^[=+\-@\t\r]/.test(value) ? `'${value}` : String(value ?? '');
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 

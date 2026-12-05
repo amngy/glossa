@@ -23,13 +23,17 @@ export function startPrimeVideo(ctx: ContentScriptContext, controller: VideoCont
     const native = baseLanguage(settings.nativeLanguage);
     const spoken = baseLanguage(settings.spokenLanguage);
     // The translation first, so the study line (added last) is the one shown.
+    let failed = false;
     for (const file of [find(subtitles, native), spoken && spoken !== native ? find(subtitles, spoken) : undefined]) {
       if (!file) continue;
-      const response = await fetch(file.url, { credentials: 'omit' });
-      if (!response.ok || loaded !== title) continue;
+      const response = await fetch(file.url, { credentials: 'omit' }).catch(() => null);
+      if (!response?.ok) failed = true;
+      if (!response?.ok || loaded !== title) continue;
       const cues = parseTtmlSubtitles(await response.text());
       if (cues.length > 0) controller.addSiteFile(file.url, { lang: file.lang, label: languageName(file.lang), cues }, false);
     }
+    // Not marked as loaded, so the next listing of this title tries again.
+    if (failed && loaded === title) loaded = '';
   }
 
   ctx.addEventListener(window, 'message', (event: MessageEvent<PrimeSubtitlesMessage>) => {

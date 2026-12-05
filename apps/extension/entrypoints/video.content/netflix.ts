@@ -30,14 +30,18 @@ export function startNetflix(ctx: ContentScriptContext, controller: VideoControl
     const spoken = audio ? baseLanguage(audio) : '';
     // The translation first, so the study line (added last) is the one shown.
     const wanted = [pick(tracks, native), spoken && spoken !== native ? pick(tracks, spoken) : undefined];
+    let failed = false;
     for (const file of wanted) {
       if (!file) continue;
-      const response = await fetch(file.url, { credentials: 'omit' });
-      if (!response.ok || loaded !== key) continue;
+      const response = await fetch(file.url, { credentials: 'omit' }).catch(() => null);
+      if (!response?.ok) failed = true;
+      if (!response?.ok || loaded !== key) continue;
       const body = await response.text();
       const cues = file.format === 'ttml' ? parseTtmlSubtitles(body) : parseTextSubtitles(body);
       if (cues.length > 0) controller.addSiteFile(file.url, { lang: file.lang, label: languageName(file.lang), cues }, false);
     }
+    // Not marked as loaded, so the next listing of this title tries again.
+    if (failed && loaded === key) loaded = '';
   }
 
   ctx.addEventListener(window, 'message', (event: MessageEvent<NetflixTracksMessage>) => {
