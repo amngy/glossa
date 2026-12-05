@@ -1,0 +1,29 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      # The extension's version comes from its package.json, so the tag must match it.
+      - run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./apps/extension/package.json').version")"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: pnpm typecheck
+      - run: pnpm --filter @glossa/extension zip
+      - run: pnpm --filter @glossa/extension zip:firefox
+      - run: gh release create "$GITHUB_REF_NAME" apps/extension/.output/*-chrome.zip apps/extension/.output/*-firefox.zip --verify-tag --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

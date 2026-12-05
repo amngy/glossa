@@ -69,8 +69,26 @@ talks to. You can also run every one of those services yourself.
 
 ## Install
 
-Glossa isn't published to any browser extension store: you build it from source. It takes about
-two minutes.
+Glossa isn't published to any browser extension store: you download it from GitHub, or build it from source.
+
+### Download
+
+1. From the [latest release](https://github.com/amngy/glossa/releases/latest), download the file ending in
+   `-chrome.zip` (Chrome, Edge, Brave) or `-firefox.zip`.
+2. **Chrome, Edge or Brave:** unzip it into a folder you will keep. Open `chrome://extensions` (or
+   `edge://extensions`), turn on **Developer mode**, click **Load unpacked**, and choose that folder.
+3. **Firefox:** open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on**, and choose the
+   zip. Firefox removes temporary add-ons when it closes, so load it again after a restart.
+
+The settings page opens when you install Glossa. Pick your native language, then open any YouTube video
+that has subtitles.
+
+Glossa doesn't update itself. To update in Chrome, Edge or Brave, replace the folder's contents with the new
+zip's and click the reload button on the extensions page.
+
+### Build from source
+
+It takes about two minutes.
 
 You need [Node.js](https://nodejs.org) 22.13 or newer, and [pnpm](https://pnpm.io/installation) 11
 (`npm install -g pnpm`).
@@ -88,9 +106,6 @@ click **Load unpacked**, and choose `apps/extension/.output/chrome-mv3`.
 **Firefox:** run `pnpm --filter @glossa/extension build:firefox`. Then open `about:debugging#/runtime/this-firefox`,
 click **Load Temporary Add-on**, and choose `apps/extension/.output/firefox-mv3/manifest.json`.
 Firefox removes temporary add-ons when it closes, so load it again after a restart.
-
-The settings page opens when you install Glossa. Pick your native language, then open any YouTube video
-that has subtitles.
 
 ## Translation and AI options
 
@@ -362,6 +377,7 @@ pnpm --filter @glossa/core eval qwen3:8b   # Japanese→English translation chec
 pnpm typecheck
 pnpm build
 pnpm --filter @glossa/extension zip   # a .zip of the build
+# Release: set the version in apps/extension/package.json, merge, then push the tag v<version>
 ```
 
 `pnpm dev` uses a fresh browser profile. To use a different browser binary or a profile of your own,
