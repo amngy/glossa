@@ -21,6 +21,11 @@ describe('toCsv', () => {
       'está,es,is,,"¿Dónde ""está"" la biblioteca,\nporfa?",,https://www.youtube.com/watch?v=abc,Video,13,2026-01-02T03:04:05.000Z',
     );
   });
+
+  it('keeps spreadsheets from reading a field as a formula', () => {
+    const row = toCsv([{ ...word, word: '-san', sentence: '=HYPERLINK("http://x","y")' }]).split('\r\n')[1]!;
+    expect(row.startsWith(`'-san,es,is,,"'=HYPERLINK(""http://x"",""y"")",`)).toBe(true);
+  });
 });
 
 describe('toAnkiTsv', () => {

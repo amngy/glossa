@@ -21,7 +21,8 @@ Direct and concise: what changed, what was verified (with results), the recommen
 ## Guardrails
 1. **Privacy is the product.** No Glossa server, no analytics, no tracking. A new outgoing request must be
    one the user chose (their translator or AI model) and must be listed in the README's Privacy section.
-   API keys stay in `local:secrets` and are only read by the background worker.
+   API keys stay in `local:secrets` and are only read by the background worker and the settings page
+   (which shows them for editing); content scripts never see them.
    **Local first:** every feature needs a path that runs on the user's machine (on-device model, browser
    API, local Ollama). A remote server or service is an opt-in extra, off by default, for a server the
    user hosts or an existing one they connect. Check "local" browser APIs for hidden remote paths (e.g.

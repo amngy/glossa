@@ -59,7 +59,7 @@ export interface Settings {
 /**
  * API keys are stored apart from preferences so code that only needs
  * preferences (like the in-page overlay) never loads them. Only the
- * background worker reads this.
+ * background worker and the settings page (to show them for editing) read this.
  */
 export interface Secrets {
   anthropicApiKey: string;

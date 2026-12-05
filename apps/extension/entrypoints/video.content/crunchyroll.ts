@@ -30,14 +30,18 @@ export function startCrunchyroll(ctx: ContentScriptContext, controller: VideoCon
       subtitles.find((file) => baseLanguage(file.lang) === native),
       audio !== native ? subtitles.find((file) => baseLanguage(file.lang) === audio) : undefined,
     ];
+    let failed = false;
     for (const file of wanted) {
       if (!file) continue;
-      const response = await fetch(file.url, { credentials: 'omit' });
-      if (!response.ok || episode !== id) continue;
+      const response = await fetch(file.url, { credentials: 'omit' }).catch(() => null);
+      if (!response?.ok) failed = true;
+      if (!response?.ok || episode !== id) continue;
       const body = await response.text();
       const cues = file.format === 'ass' ? parseAssSubtitles(body) : parseTextSubtitles(body);
       if (cues.length > 0) controller.addSiteFile(file.url, { lang: file.lang, label: languageName(file.lang), cues }, false);
     }
+    // Not marked as loaded, so the next listing of this title tries again.
+    if (failed && episode === id) episode = '';
   }
 
   ctx.addEventListener(window, 'message', (event: MessageEvent<CrunchyrollPlayMessage>) => {
