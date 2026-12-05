@@ -8,6 +8,7 @@ import { getSettings } from '@/lib/settings';
 import { createStore } from '@/lib/store';
 import { VideoController } from './controller';
 import { startCrunchyroll } from './crunchyroll';
+import { startDisneyPlus } from './disney-plus';
 import { startNetflix } from './netflix';
 import { startPrimeVideo } from './prime-video';
 import { startStremio } from './stremio';
@@ -59,6 +60,7 @@ export default defineContentScript({
     controller.start();
     if (location.hostname === 'web.stremio.com') startStremio(ctx, controller, store);
     if (location.hostname === 'www.crunchyroll.com') startCrunchyroll(ctx, controller, store);
+    if (location.hostname === 'www.disneyplus.com') startDisneyPlus(ctx, controller, store);
     if (location.hostname === 'www.netflix.com') startNetflix(ctx, controller, store);
     if (/^www\.(primevideo\.com|amazon\.(com|co\.uk|de|co\.jp))$/.test(location.hostname)) startPrimeVideo(ctx, controller, store);
     return { videos: controller.videoCount() };

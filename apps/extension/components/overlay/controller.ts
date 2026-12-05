@@ -94,6 +94,8 @@ export function fallbackLanguage(): string {
  */
 export abstract class SubtitleController {
   protected video: HTMLVideoElement | null = null;
+  /** The time the subtitles are on; a site whose `currentTime` isn't the title's time (Disney+) replaces it. */
+  time = (video: HTMLVideoElement): number => video.currentTime;
   /** Moves playback; a site whose player breaks when `currentTime` is set (Netflix) replaces it. */
   seek = (video: HTMLVideoElement, seconds: number): void => {
     video.currentTime = seconds;
@@ -289,7 +291,7 @@ export abstract class SubtitleController {
       // The finished line before it stays above, so a quick next sentence doesn't wipe it.
       const previousIndex = track.cues.length - (this.liveBefore ? 2 : 1);
       const previous = track.cues[previousIndex];
-      const time = this.video?.currentTime ?? 0;
+      const time = this.video ? this.time(this.video) : 0;
       this.livePrevious = previous && time - previous.end < PREVIOUS_LINE_SECONDS ? previousIndex : undefined;
       if (this.livePrevious !== undefined) this.ensureLineTranslation(this.livePrevious);
     }
@@ -331,7 +333,7 @@ export abstract class SubtitleController {
   /** The last recognised line, if it ended just now without finishing its sentence. */
   private openSentence(): string {
     const last = this.transcript?.cues.at(-1);
-    const time = this.video?.currentTime;
+    const time = this.video ? this.time(this.video) : undefined;
     if (!last || time === undefined || endsSentence(last.text) || time - last.end > SENTENCE_GAP) return '';
     return last.text;
   }
@@ -345,7 +347,7 @@ export abstract class SubtitleController {
     // The previous translation stays on screen until this one arrives, so the line doesn't flicker.
     // The lines before it, without the unfinished one that `text` already starts with.
     const earlier = this.liveBefore ? track.cues.slice(0, -1) : track.cues;
-    const now = this.video?.currentTime ?? 0;
+    const now = this.video ? this.time(this.video) : 0;
     const context = subtitleContext([...earlier, { start: now, end: now, text }], earlier.length, { after: 0 });
     return this.translate(text, track.lang, { context }).then(
       (value) => this.liveGeneration === generation && this.setLineTranslation(LIVE_INDEX, { state: 'done', value }),
@@ -363,7 +365,7 @@ export abstract class SubtitleController {
     switch (event.kind) {
       case 'loading':
         this.transcribing = true;
-        this.clock.record(Date.now(), this.video?.currentTime ?? 0, this.video?.playbackRate ?? 1);
+        this.clock.record(Date.now(), this.video ? this.time(this.video) : 0, this.video?.playbackRate ?? 1);
         this.store.set({ notice: event.message });
         break;
       case 'listening': {
@@ -499,7 +501,7 @@ export abstract class SubtitleController {
    */
   private translateAhead(): void {
     const cues = this.store.get().track?.cues ?? [];
-    const time = this.video?.currentTime ?? 0;
+    const time = this.video ? this.time(this.video) : 0;
     for (let i = Math.max(0, findCueIndexAtOrBefore(cues, time)); i < cues.length && cues[i]!.start < time + TRANSLATE_AHEAD_SECONDS; i++) {
       this.ensureLineTranslation(i);
     }
@@ -518,11 +520,11 @@ export abstract class SubtitleController {
     this.video = video;
     if (this.transcribing && video && !video.paused && performance.now() - this.lastClockSample > CLOCK_INTERVAL_MS) {
       this.lastClockSample = performance.now();
-      this.clock.record(Date.now(), video.currentTime, video.playbackRate);
-      this.heard.add(video.currentTime);
+      this.clock.record(Date.now(), this.time(video), video.playbackRate);
+      this.heard.add(this.time(video));
     }
     // Listening resumes a little before the heard part ends, so the recogniser has the start of the next line.
-    const replaying = this.transcribing && !!video && this.heard.covers(video.currentTime, REPLAY_MARGIN);
+    const replaying = this.transcribing && !!video && this.heard.covers(this.time(video), REPLAY_MARGIN);
     if (replaying !== this.replaying) {
       this.replaying = replaying;
       if (replaying) this.endLiveLine();
@@ -532,7 +534,7 @@ export abstract class SubtitleController {
     const state = this.store.get();
     if (video && state.track && state.active && state.settings.enabled) {
       const cues = state.track.cues;
-      const time = video.currentTime;
+      const time = this.time(video);
       const active = findActiveCueIndex(cues, time);
 
       let display = active;
@@ -581,7 +583,7 @@ export abstract class SubtitleController {
   previousLine(): void {
     const { track } = this.store.get();
     if (!track || !this.video) return;
-    const time = this.video.currentTime;
+    const time = this.time(this.video);
     const active = findActiveCueIndex(track.cues, time);
     const target = active !== -1 ? active - 1 : findCueIndexAtOrBefore(track.cues, time);
     this.seekToCue(Math.max(target, 0));
@@ -590,7 +592,7 @@ export abstract class SubtitleController {
   replayLine(): void {
     const { track } = this.store.get();
     if (!track || !this.video) return;
-    const time = this.video.currentTime;
+    const time = this.time(this.video);
     const active = findActiveCueIndex(track.cues, time);
     const target = active !== -1 ? active : findCueIndexAtOrBefore(track.cues, time);
     this.seekToCue(Math.max(target, 0));
@@ -599,7 +601,7 @@ export abstract class SubtitleController {
   nextLine(): void {
     const { track } = this.store.get();
     if (!track || !this.video) return;
-    const target = findCueIndexAtOrBefore(track.cues, this.video.currentTime) + 1;
+    const target = findCueIndexAtOrBefore(track.cues, this.time(this.video)) + 1;
     if (target < track.cues.length) this.seekToCue(target);
   }
 
@@ -876,7 +878,7 @@ export abstract class SubtitleController {
   async saveCard(): Promise<void> {
     const { card, track } = this.store.get();
     if (!card || card.kind !== 'word') return;
-    const time = track?.cues[card.cueIndex]?.start ?? this.video?.currentTime ?? 0;
+    const time = track?.cues[card.cueIndex]?.start ?? (this.video ? this.time(this.video) : 0);
     await saveWord({
       word: card.word,
       lang: card.lang,
