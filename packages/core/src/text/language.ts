@@ -24,21 +24,24 @@ const COMMON_LANGUAGE_SET: ReadonlySet<string> = new Set(COMMON_LANGUAGES);
 /**
  * Guesses a subtitle file's language from its name, the way media players
  * name them: "Movie.2020.es.srt", "show_S01E01.pt-BR.vtt", "Film [German].srt".
- * Only the last few name parts are checked, so a title word isn't mistaken
- * for a language. Returns null when there's no clear hint.
+ * Only the last few name parts are checked, and a two-letter code only at the
+ * end, so a title word isn't mistaken for a language. Returns null when there's no clear hint.
  */
 export function languageFromFileName(fileName: string): string | null {
   const stem = fileName.replace(/^.*[\/]/, '').replace(/\.[^.]*$/, '');
   const parts = stem.split(/[\s._()[\]]+/).filter(Boolean).slice(-4).reverse();
   const names = new Map(COMMON_LANGUAGES.map((code) => [languageName(code, 'en').toLowerCase(), code]));
+  // A bare two-letter code counts only at the end ("La.Casa.De.Papel" is not German).
+  let atEnd = true;
   for (const part of parts) {
     const tag = /^([a-z]{2})(?:-([a-z]{2}|[a-z]{4}))?$/i.exec(part);
-    if (tag && COMMON_LANGUAGE_SET.has(tag[1]!.toLowerCase())) {
+    if (tag && (tag[2] || atEnd) && COMMON_LANGUAGE_SET.has(tag[1]!.toLowerCase())) {
       const base = tag[1]!.toLowerCase();
       return tag[2] ? `${base}-${tag[2].length === 2 ? tag[2].toUpperCase() : tag[2]}` : base;
     }
     const named = names.get(part.toLowerCase());
     if (named) return named;
+    if (!/^(forced|sdh|cc)$/i.test(part)) atEnd = false;
   }
   return null;
 }

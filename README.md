@@ -274,7 +274,7 @@ Transcripts of YouTube videos you transcribed (the video ID and the lines) stay 
 last 30 videos, until you delete them in Settings → Optional packs.
 
 API keys stay in your browser's extension storage on this device. They aren't synced, and only Glossa's
-background script reads them. Glossa asks for permission to reach a server only when you save a setting
+background script and its settings page read them. Glossa asks for permission to reach a server only when you save a setting
 that uses it.
 
 ## Optional packs

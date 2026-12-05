@@ -8,6 +8,9 @@ describe('addNetflixWebVtt', () => {
     expect(request.params.renamed).toEqual(['webvtt-lssdh-ios8', 'heaac-2-dash', 'imsc1.1']);
     expect(addNetflixWebVtt(request)).toBe(false);
     expect(addNetflixWebVtt({ a: [1, 2], b: 'x' })).toBe(false);
+    const account = { account: { profiles: [{ guid: 'x' }] } };
+    expect(addNetflixWebVtt(account)).toBe(false);
+    expect(account.account.profiles).toEqual([{ guid: 'x' }]);
   });
 });
 

@@ -65,6 +65,10 @@ export class YouTubeController extends SubtitleController {
   private videoId: string | null = null;
   private trackUrl: URL | null = null;
   private loadedTrackKey: string | null = null;
+  /** The track the viewer last picked in Glossa; only it may replace a file or the transcript. */
+  private requestedTrackKey: string | null = null;
+  /** Captions the player downloaded for this video, as it may not download an active track again. */
+  private readonly captionBodies = new Map<string, { url: URL; lang: string; kind: string; body: string }>();
   private captionTracks: CaptionTrackInfo[] = [];
   /** A subtitle file the viewer loaded, for videos without captions. */
   private fileTrack: SubtitleTrack | null = null;
@@ -108,6 +112,8 @@ export class YouTubeController extends SubtitleController {
     this.videoId = id;
     this.trackUrl = null;
     this.loadedTrackKey = null;
+    this.requestedTrackKey = null;
+    this.captionBodies.clear();
     this.captionTracks = [];
     this.fileTrack = null;
     this.clearTranscript();
@@ -226,6 +232,7 @@ export class YouTubeController extends SubtitleController {
   private useFile(): void {
     if (!this.fileTrack) return;
     this.loadedTrackKey = FILE_KEY;
+    this.requestedTrackKey = null;
     this.trackUrl = null; // YouTube's translation belongs to its own track, not the file
     // The file's language is a guess from its name or text, so the viewer can always correct it.
     this.setTrack(this.fileTrack, { trackKey: FILE_KEY, languageGuessed: true, tracks: this.trackOptions() });
@@ -270,6 +277,15 @@ export class YouTubeController extends SubtitleController {
     if (target !== null) video.currentTime = target;
   }
 
+  protected override showTranscript(): void {
+    if (this.transcript) {
+      // So the caption track shown before can be picked again.
+      this.loadedTrackKey = null;
+      this.requestedTrackKey = null;
+    }
+    super.showTranscript();
+  }
+
   selectTrack(key: string): void {
     if (key === TRANSCRIPT_KEY) {
       this.showTranscript();
@@ -287,6 +303,9 @@ export class YouTubeController extends SubtitleController {
   private loadTrack(track: CaptionTrackInfo): void {
     const key = trackKey(track);
     if (key === this.loadedTrackKey) return;
+    this.requestedTrackKey = key;
+    const cached = this.captionBodies.get(key);
+    if (cached) return void this.loadPrimaryTrack(cached.url, cached.lang, cached.kind, cached.body);
     const videoId = this.videoId;
     this.store.set({ status: 'loading', error: undefined });
     this.postToPage({ type: 'load-track', track });
@@ -319,6 +338,10 @@ export class YouTubeController extends SubtitleController {
     const kind = url.searchParams.get('kind') ?? '';
     const key = trackKey({ languageCode: lang, kind });
     const tlang = url.searchParams.get('tlang');
+    if (!tlang) this.captionBodies.set(key, { url, lang, kind, body });
+    // Captions the player fetched on its own don't replace a file or the transcript; they stay in the menu.
+    const shown = this.store.get().trackKey;
+    if ((shown === FILE_KEY || shown === TRANSCRIPT_KEY) && key !== this.requestedTrackKey) return;
 
     if (tlang) {
       // The viewer chose YouTube's auto-translate: keep the original language as the main line.

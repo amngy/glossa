@@ -64,6 +64,8 @@ describe('languageFromFileName', () => {
   it('returns null without a clear hint', () => {
     expect(languageFromFileName('The.End.of.Evangelion.srt')).toBeNull();
     expect(languageFromFileName('subtitles.vtt')).toBeNull();
+    for (const name of ['La.Casa.De.Papel.S01E01.srt', 'El.Camino.srt', 'La.Vie.en.Rose.srt', 'Let.It.Be.srt'])
+      expect(languageFromFileName(name)).toBeNull();
   });
 });
 

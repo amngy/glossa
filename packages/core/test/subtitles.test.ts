@@ -142,6 +142,10 @@ describe('parseYouTubeJson3', () => {
 });
 
 describe('cleanCueText', () => {
+  it('leaves a numeric entity that is no code point as it is', () => {
+    expect(cleanCueText('a &#99999999; &#x110000; &#233;')).toBe('a &#99999999; &#x110000; é');
+  });
+
   it('removes bracketed sound cues, whole-line parenthetical cues and music notes', () => {
     expect(cleanCueText('[Music]')).toBe('');
     expect(cleanCueText('(door slams)')).toBe('');

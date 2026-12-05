@@ -26,8 +26,8 @@ const FORMATS: [string, NetflixTextTrack['format']][] = [
 export function addNetflixWebVtt(request: unknown): boolean {
   const find = (value: unknown, depth: number): unknown[] | null => {
     if (!value || typeof value !== 'object' || depth > 6) return null;
-    for (const [key, child] of Object.entries(value)) {
-      if (Array.isArray(child) && (key === 'profiles' || child.some((item) => KNOWN_PROFILES.has(item)))) return child;
+    for (const child of Object.values(value)) {
+      if (Array.isArray(child) && child.some((item) => KNOWN_PROFILES.has(item))) return child;
       const found = find(child, depth + 1);
       if (found) return found;
     }
