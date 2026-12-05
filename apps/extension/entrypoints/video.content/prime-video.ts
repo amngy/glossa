@@ -13,6 +13,8 @@ import type { VideoController } from './controller';
  */
 export function startPrimeVideo(ctx: ContentScriptContext, controller: VideoController, store: Store<OverlayState>): void {
   let loaded = '';
+  // The trailer that plays on a title's page, behind the player (the class is from asbplayer, MIT).
+  controller.ignoreVideo = (video) => video.classList.contains('tst-video-overlay-player-html5');
   const find = (subtitles: PrimeVideoSubtitle[], lang: string) => subtitles.find((file) => baseLanguage(file.lang) === lang);
 
   async function load({ title, subtitles }: PrimeSubtitlesMessage): Promise<void> {

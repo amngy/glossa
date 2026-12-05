@@ -41,16 +41,28 @@ export default defineContentScript({
     }
 
     window.fetch = async function (this: unknown, ...args: Parameters<typeof fetch>) {
-      const response = await originalFetch.apply(this, args);
+      let url = '';
+      let request: Promise<string | undefined> | undefined;
       try {
         const [input, init] = args;
-        const url = input instanceof Request ? input.url : String(input);
-        if (response.ok && url.includes('GetVodPlaybackResources')) {
-          const request = typeof init?.body === 'string' ? init.body : undefined;
-          response.clone().json().then((body: unknown) => read(url, body, request), () => {});
+        url = input instanceof Request ? input.url : String(input);
+        if (url.includes('GetVodPlaybackResources')) {
+          // The body is in `init`, or in the Request itself; read a copy before the page's fetch uses it up.
+          request =
+            typeof init?.body === 'string'
+              ? Promise.resolve(init.body)
+              : input instanceof Request
+                ? input.clone().text().catch(() => undefined)
+                : Promise.resolve(undefined);
         }
       } catch {
         // Never break Prime Video because of Glossa.
+      }
+      const response = await originalFetch.apply(this, args);
+      if (request) {
+        // A response that can't be read counts as one without a subtitle list, so `read` asks again.
+        const body: Promise<unknown> = response.ok ? response.clone().json().catch(() => null) : Promise.resolve(null);
+        void Promise.all([body, request]).then(([json, sent]) => read(url, json, sent || undefined)).catch(() => {});
       }
       return response;
     };
@@ -66,9 +78,15 @@ export default defineContentScript({
       const url = urls.get(this);
       if (url) {
         this.addEventListener('load', () => {
+          const request = typeof body === 'string' ? body : undefined;
+          let json: unknown = null;
           try {
-            const json: unknown = this.responseType === 'json' ? this.response : JSON.parse(this.responseText);
-            read(url, json, typeof body === 'string' ? body : undefined);
+            json = this.responseType === 'json' ? this.response : JSON.parse(this.responseText);
+          } catch {
+            // Not readable as text (a binary response type): `read` asks again with the same request.
+          }
+          try {
+            read(url, json, request);
           } catch {
             // Never break Prime Video because of Glossa.
           }

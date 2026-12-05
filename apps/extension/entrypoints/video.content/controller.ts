@@ -71,9 +71,9 @@ function area(video: HTMLVideoElement): number {
 
 function findVideos(): HTMLVideoElement[] {
   const videos = [...document.querySelectorAll('video')];
-  if (videos.length > 0) return videos;
-  // Some players keep their video inside a shadow root.
-  const found: HTMLVideoElement[] = [];
+  if (videos.some(isLargeEnough)) return videos;
+  // Some players keep their video inside a shadow root, with or without a small one outside it (Disney+).
+  const found: HTMLVideoElement[] = videos;
   const walk = (root: Document | ShadowRoot) => {
     for (const element of root.querySelectorAll('*')) {
       if (!element.shadowRoot) continue;
@@ -83,6 +83,12 @@ function findVideos(): HTMLVideoElement[] {
   };
   walk(document);
   return found;
+}
+
+/** Whether `node` is inside `root`, through shadow roots too, which `contains` doesn't cross. */
+function containsDeep(root: Element, node: Node): boolean {
+  for (let n: Node | null = node; n; n = n.parentNode ?? (n as Partial<ShadowRoot>).host ?? null) if (n === root) return true;
+  return false;
 }
 
 function sameBox(a: VideoBox | undefined, b: VideoBox): boolean {
@@ -95,6 +101,8 @@ function sameBox(a: VideoBox | undefined, b: VideoBox): boolean {
  */
 export class VideoController extends SubtitleController {
   private boundVideo: HTMLVideoElement | null = null;
+  /** Videos never to follow; a site with a trailer behind its player (Prime Video) replaces it. */
+  ignoreVideo = (_video: HTMLVideoElement): boolean => false;
   /** Aborts the listeners on `boundVideo`. */
   private binding: AbortController | null = null;
   private lastScan = -Infinity;
@@ -168,7 +176,7 @@ export class VideoController extends SubtitleController {
     const rect = video.getBoundingClientRect();
     const box = { left: Math.round(rect.left), top: Math.round(rect.top), width: Math.round(rect.width), height: Math.round(rect.height) };
     const fullscreen = document.fullscreenElement;
-    const drawable = !fullscreen || (fullscreen !== video && fullscreen.contains(video));
+    const drawable = !fullscreen || (fullscreen !== video && containsDeep(fullscreen, video));
     const state = this.store.get();
     this.store.set({
       active: drawable && box.width > 0 && box.height > 0,
@@ -185,7 +193,7 @@ export class VideoController extends SubtitleController {
 
   /** Picks the video to follow: the current one while it's still shown, else the largest playing one. */
   private scan(): void {
-    const candidates = findVideos().filter(isLargeEnough);
+    const candidates = findVideos().filter((video) => isLargeEnough(video) && !this.ignoreVideo(video));
     const largest = (videos: HTMLVideoElement[]) => videos.sort((a, b) => area(b) - area(a))[0] ?? null;
     const playing = largest(candidates.filter((video) => !video.paused));
     const current = this.boundVideo;

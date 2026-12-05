@@ -20,6 +20,7 @@ const HOOKS: Record<string, { id: string; file: ScriptPublicPath }> = {
   'https://web.stremio.com/*': { id: 'glossa-stremio-hook', file: '/content-scripts/stremio-hook.js' },
   'https://www.crunchyroll.com/*': { id: 'glossa-crunchyroll-hook', file: '/content-scripts/crunchyroll-hook.js' },
   'https://www.netflix.com/*': { id: 'glossa-netflix-hook', file: '/content-scripts/netflix-hook.js' },
+  'https://www.disneyplus.com/*': { id: 'glossa-disney-plus-hook', file: '/content-scripts/disney-plus-hook.js' },
   // shortcut: Prime Video's main hosts only; add other Amazon stores when someone asks.
   'https://www.primevideo.com/*': { id: 'glossa-prime-video-hook-primevideo-com', file: '/content-scripts/prime-video-hook.js' },
   'https://www.amazon.com/*': { id: 'glossa-prime-video-hook-amazon-com', file: '/content-scripts/prime-video-hook.js' },

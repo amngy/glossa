@@ -8,7 +8,7 @@ import type { NetflixTextTrack } from '@glossa/core';
 export const NETFLIX_FROM_PAGE = 'glossa:netflix-page';
 export const NETFLIX_TO_PAGE = 'glossa:netflix-extension';
 
-/** The subtitle files Netflix's manifest lists for the title now playing, and the audio's language. */
+/** The subtitle tracks of the title now playing, and the audio's language. Sent again when a track gets its address. */
 export interface NetflixTracksMessage {
   source: typeof NETFLIX_FROM_PAGE;
   type: 'tracks';
@@ -17,7 +17,11 @@ export interface NetflixTracksMessage {
   tracks: NetflixTextTrack[];
 }
 
-/** Re-send the title now playing (`replay`), or seek Netflix's player, which breaks when `video.currentTime` is set. */
+/**
+ * Re-send the title now playing (`replay`), have Netflix's player load a track that has no address yet
+ * (`load`), or seek Netflix's player, which breaks when `video.currentTime` is set.
+ */
 export type NetflixToPageMessage =
   | { source: typeof NETFLIX_TO_PAGE; type: 'replay' }
+  | { source: typeof NETFLIX_TO_PAGE; type: 'load'; id: string }
   | { source: typeof NETFLIX_TO_PAGE; type: 'seek'; seconds: number };

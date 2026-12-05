@@ -237,7 +237,9 @@ turn Crunchyroll's own subtitles off: with them on, it plays a video with the te
 **Netflix** (`www.netflix.com`, experimental and **untested**: nobody has tried it on a live account yet, see
 [#9](https://github.com/amngy/glossa/issues/9)). Glossa asks Netflix's player for WebVTT subtitles (or reads
 its usual TTML ones) and downloads the ones in the spoken language and in your own language; Netflix's own subtitles are hidden while
-Glossa shows its own. Tick **Always on www.netflix.com** in the popup. Titles whose subtitles are images have
+Glossa shows its own. Netflix only gives out the addresses of a few subtitle tracks; for another one, Glossa
+has Netflix's player switch to it for a moment, so its subtitles may change briefly when a title starts.
+Tick **Always on www.netflix.com** in the popup. Titles whose subtitles are images have
 no text to read; transcribe the audio instead.
 
 **Prime Video** (`www.primevideo.com`, and `www.amazon.com`, `.co.uk`, `.de`, `.co.jp`; experimental and
@@ -246,11 +248,17 @@ Video's player loads and downloads the files in your own language and in the spo
 picked in the popup (the list doesn't say which audio plays). Prime Video's own subtitles are hidden while
 Glossa shows its own. Tick **Always on** for the site in the popup.
 
+**Disney+** (`www.disneyplus.com`, experimental and **untested**, see
+[#83](https://github.com/amngy/glossa/issues/83)). Glossa reads the address of the title's playlist from
+Disney+'s player and downloads the subtitles in your own language and in the spoken language you last
+picked in the popup, piece by piece as Disney+ stores them. It follows the player's own clock and seeks
+through the player. Tick **Always on www.disneyplus.com** in the popup, and reload the page if a title
+was already open.
+
 Limits: subtitles a site draws itself (rather than as `<track>` elements) aren't read, so load a file
 instead. Cross-site subtitle tracks only load if the site allows it. If a player puts the bare video
 element into fullscreen, nothing can be drawn over it, so the browser shows the subtitles without clickable
-words. Most players put their whole player into fullscreen, and Glossa works there. Disney+ isn't
-supported yet.
+words. Most players put their whole player into fullscreen, and Glossa works there.
 
 ## Privacy
 
@@ -283,7 +291,9 @@ that's no new request either. On Crunchyroll it downloads one subtitle file per 
 one in the spoken language) from Crunchyroll's own servers, the site you're watching. On Netflix it
 downloads up to two subtitle files per title, from the addresses Netflix's own player lists. On Prime
 Video it does the same with the files Prime Video's player lists; if the player's own listing has no
-subtitles, Glossa asks Amazon once more with the player's own request.
+subtitles, Glossa asks Amazon once more with the player's own request. On Disney+ it downloads the
+title's playlist and the subtitle pieces of up to two languages, from the addresses Disney+'s own player
+was given.
 
 Transcripts of YouTube videos you transcribed (the video ID and the lines) stay in the same storage, for the
 last 30 videos, until you delete them in Settings → Optional packs.
@@ -401,6 +411,7 @@ apps/extension       Browser extension (WXT + Preact, Manifest V3)
   entrypoints/stremio-hook.content.ts   Runs in Stremio Web's page; copies the subtitle files its player downloads
   entrypoints/netflix-hook.content.ts      Runs in Netflix's page; asks for WebVTT subtitles and lists them
   entrypoints/prime-video-hook.content.ts  Runs in Prime Video's page; reads the subtitle list its player loads
+  entrypoints/disney-plus-hook.content.ts  Runs in Disney+'s page; reads the playlist address and the player's clock
   entrypoints/crunchyroll-hook.content.ts  Runs in Crunchyroll's page; reads each episode's subtitle list
   components/overlay/                   The overlay shared by both: subtitles, toolbar, word card, base controller
   entrypoints/background.ts             Provider calls, cache, API keys
