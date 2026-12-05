@@ -19,8 +19,8 @@ async function ensureOffscreen(): Promise<void> {
     .createDocument({
       url: OFFSCREEN_PATH,
       // USER_MEDIA: listens to a tab's audio for speech recognition, only when the viewer starts it.
-      reasons: ['WORKERS', 'USER_MEDIA'] as Browser.offscreen.Reason[],
-      justification: 'Runs Glossa’s on-device models in workers, and listens to a tab’s audio for speech recognition when asked.',
+      reasons: ['WORKERS', 'USER_MEDIA', 'AUDIO_PLAYBACK'] as Browser.offscreen.Reason[],
+      justification: 'Runs Glossa’s on-device models in workers, and listens to a tab’s audio for speech recognition when asked. Reads words aloud with the offline voice.',
     })
     .finally(() => {
       creating = undefined;

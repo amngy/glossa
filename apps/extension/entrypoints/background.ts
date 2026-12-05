@@ -1,10 +1,10 @@
 import { browser, defineBackground } from '#imports';
-import { baseLanguage, chineseReadings, COMPANION_HOST, decodePcm, LlmDictionary, LlmExplainer, LruCache, WiktionaryDictionary } from '@glossa/core';
+import { baseLanguage, chineseReadings, COMPANION_HOST, decodePcm, LlmDictionary, LlmExplainer, LruCache, packVoiceInput, WiktionaryDictionary } from '@glossa/core';
 import { COMPANION_STREAM, CompanionSpeechModel, type CompanionStreamMessage } from '@/lib/companion';
 import { isAsrEnvelope, type AsrEnvelope } from '@/lib/asr';
 import { handleMessages, type MessageMap } from '@/lib/messages';
 import { askOffscreen } from '@/lib/on-device-client';
-import { installedSpeechPack } from '@/lib/packs';
+import { installedSpeechPack, isPackInstalled, VOICE_PACK } from '@/lib/packs';
 import { createChatModel, createTranslator, describeNetworkError } from '@/lib/providers';
 import { syncServerRules } from '@/lib/server-rules';
 import { getSettings, updateSettings, watchSettings } from '@/lib/settings';
@@ -129,6 +129,13 @@ export default defineBackground(() => {
     // Pinyin's dictionary is bundled and small enough for this worker; Japanese needs kuromoji in the offscreen document.
     readings: async ({ text, lang }) =>
       baseLanguage(lang) === 'zh' ? chineseReadings(text) : cached(`r|${text}`, () => askOffscreen({ type: 'readings', text })),
+
+    async speak({ text, lang }) {
+      const pieces = packVoiceInput(text, lang);
+      if (!pieces?.length || !browser.offscreen || !(await isPackInstalled(VOICE_PACK))) return false;
+      await askOffscreen({ type: 'speak', pieces });
+      return true;
+    },
 
     asrStart,
     async asrHold({ hold }) {

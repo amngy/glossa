@@ -4,6 +4,7 @@ import { isOffscreenEnvelope, type OffscreenReply, type WorkerReply, type Worker
 import { isAheadAudio, type AsrEnvelope, type AsrEvent } from '@/lib/asr';
 import { AsrSession } from '@/lib/asr-capture';
 import { CHROME_SPEECH, ChromeSpeechSession } from '@/lib/chrome-speech';
+import { speakWithPack } from '@/lib/tts-player';
 
 /**
  * Hosts the worker that runs Glossa's on-device model (entrypoints/llm-worker.ts) and relays the
@@ -58,6 +59,13 @@ browser.runtime.onMessage.addListener((message: unknown, sender, sendResponse) =
   if (request.type === 'readings') {
     japaneseReadings(request.text).then(
       (data) => sendResponse({ ok: true, data } satisfies OffscreenReply),
+      (error: unknown) => sendResponse({ ok: false, error: error instanceof Error ? error.message : String(error) } satisfies OffscreenReply),
+    );
+    return true;
+  }
+  if (request.type === 'speak') {
+    speakWithPack(request.pieces).then(
+      () => sendResponse({ ok: true, data: null } satisfies OffscreenReply),
       (error: unknown) => sendResponse({ ok: false, error: error instanceof Error ? error.message : String(error) } satisfies OffscreenReply),
     );
     return true;

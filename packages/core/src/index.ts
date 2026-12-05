@@ -12,7 +12,7 @@ export { subtitleContext, type SubtitleContextOptions } from './subtitles/contex
 
 export { tokenize, normalizeWord, type Token } from './text/segment';
 export { baseLanguage, languageName, languageFromFileName, languageFromSubtitleCode, COMMON_LANGUAGES } from './text/language';
-export { pickVoice, type VoiceLike } from './text/voice';
+export { packVoiceInput, pickVoice, type VoiceLike } from './text/voice';
 export { rubyIn, rubyParts, rubySpans, type ReadingToken, type RubyPart, type RubySpan } from './text/ruby';
 export { chineseReadings } from './text/pinyin';
 export { romajiSpans } from './text/romaji';

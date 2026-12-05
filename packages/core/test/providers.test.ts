@@ -4,7 +4,7 @@ import {
   cleanTranslation,
   deeplTargetLanguage,
   parseDictionaryReply,
-  pickVoice,
+  packVoiceInput, pickVoice,
   LruCache,
   normalizeOpenAIBaseUrl,
   OpenAICompatibleChatModel,
@@ -267,5 +267,19 @@ describe('LruCache', () => {
     expect(cache.get('a')).toBe(1);
     expect(cache.get('b')).toBeUndefined();
     expect(cache.get('c')).toBe(3);
+  });
+});
+
+describe('packVoiceInput', () => {
+  it('tags the language and refuses ones the model lacks', () => {
+    expect(packVoiceInput('猫', 'ja-JP')).toEqual(['<ja>猫</ja>']);
+    expect(packVoiceInput('<b>hi', 'en')).toEqual(['<en>b hi</en>']);
+    expect(packVoiceInput('猫', 'zh-CN')).toBeUndefined();
+  });
+
+  it('splits long text at sentence ends', () => {
+    const sentence = `${'あ'.repeat(70)}。`;
+    expect(packVoiceInput(sentence + sentence, 'ja')).toEqual([`<ja>${sentence}</ja>`, `<ja>${sentence}</ja>`]);
+    expect(packVoiceInput('a'.repeat(301), 'en')?.map((piece) => piece.length)).toEqual([309, 10]);
   });
 });
