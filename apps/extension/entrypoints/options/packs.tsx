@@ -48,6 +48,16 @@ function PackRow({ pack }: { pack: Pack }) {
         <strong>{pack.name}</strong> <span class="muted">· {pack.sizeMB} MB</span>
         <span class="muted small block">
           {pack.description} Downloads once from {pack.host}, then works offline.
+          {pack.license && (
+            <>
+              {' '}
+              Licence:{' '}
+              <a href={pack.license.url} target="_blank" rel="noreferrer noopener">
+                {pack.license.name}
+              </a>
+              .
+            </>
+          )}
         </span>
       </div>
       {!supported && <p class="muted small">Needs Chrome or Edge for now.</p>}

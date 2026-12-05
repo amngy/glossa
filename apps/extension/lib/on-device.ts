@@ -28,8 +28,14 @@ export interface ReadingsRequest {
   text: string;
 }
 
+/** The offline voice, for languages without an on-device system voice (see lib/tts-player.ts). */
+export interface SpeakRequest {
+  type: 'speak';
+  pieces: string[];
+}
+
 /** Speech recognition also runs in the offscreen document (see lib/asr.ts). */
-export type OffscreenMessage = OffscreenRequest | ReadingsRequest | AsrRequest;
+export type OffscreenMessage = OffscreenRequest | ReadingsRequest | SpeakRequest | AsrRequest;
 
 export interface OffscreenEnvelope {
   glossaOffscreen: true;
