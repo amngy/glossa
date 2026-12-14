@@ -29,7 +29,7 @@ talks to. You can also run every one of those services yourself.
   If the page also has subtitles in your language, they become the line translation.
   See [Other sites](#other-sites).
 - **Word cards.** Click a word to see its translation, dictionary definitions from Wiktionary (with an
-  AI model, a "Look up with AI" button covers words Wiktionary lacks), and, with an AI model, an explanation of what it means
+  AI model, a "Look up with AI" button covers words Wiktionary lacks, or all words when it can't be reached), and, with an AI model, an explanation of what it means
   *in this sentence*: grammar, conjugation, idioms. The model can run on your own computer, free and
   private. The Listen button reads the word aloud with an on-device voice for its language, if you have
   one, or with the opt-in offline voice pack. Voices that send the text to an online service are never used.
@@ -346,8 +346,8 @@ never starts listening by itself.
 - **Watching again on YouTube.** The recognised lines of the last 30 YouTube videos are saved in the
   extension's storage on this device, so opening the video again shows them at once, before its captions
   (unless the player already has captions on; the transcript is then in the track menu). Transcribing it
-  again recognises the whole video again and adds new lines; a line cut differently the second time can show
-  twice. Live streams aren't saved. Settings → Optional packs → "Delete saved
+  again recognises the whole video again and fills in what's missing. A new line whose time the saved
+  lines mostly cover is dropped, even when the second pass cuts the speech at other points. Live streams aren't saved. Settings → Optional packs → "Delete saved
   transcripts" removes them.
 - **Accuracy.** Small models make mistakes. Eight short Japanese sentences played through a tab: the base
   model got three exactly right and tiny one or two; the rest sounded right but had the wrong kanji or
