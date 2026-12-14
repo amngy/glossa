@@ -30,8 +30,16 @@ export function localSpeechTag(language: string): string | undefined {
 export function speechPhrases(title: string | undefined, saved: { word: string; lang: string }[], language: string, max = 50): string[] {
   const base = language.split('-')[0]?.toLowerCase();
   const words = saved.filter((w) => w.lang.split('-')[0]?.toLowerCase() === base).map((w) => w.word.trim()).reverse();
-  const all = [title?.trim() ?? '', ...words].filter(Boolean);
+  const all = [videoTitle(title), ...words].filter(Boolean);
   return [...new Set(all)].slice(0, max);
+}
+
+/** The site's name and YouTube's unread count are not part of the video's title: "(3) 進撃の巨人 - YouTube" → "進撃の巨人". */
+export function videoTitle(tabTitle: string | undefined): string {
+  return (tabTitle ?? '')
+    .replace(/^\(\d+\+?\)\s*/, '')
+    .replace(/\s+[-|–]\s*(YouTube|Netflix|Prime Video|Amazon\.[a-z.]+|Disney\+|Vimeo)\s*$/i, '')
+    .trim();
 }
 
 export interface LocalRecognizer {
