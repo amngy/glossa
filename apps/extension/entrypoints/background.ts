@@ -1,5 +1,5 @@
 import { browser, defineBackground } from '#imports';
-import { baseLanguage, chineseReadings, COMPANION_HOST, decodePcm, LlmDictionary, LlmExplainer, LruCache, packVoiceInput, WiktionaryDictionary } from '@glossa/core';
+import { baseLanguage, chineseReadings, COMPANION_HOST, decodePcm, LlmDictionary, LlmExplainer, LlmGlosser, LruCache, packVoiceInput, WiktionaryDictionary } from '@glossa/core';
 import { COMPANION_STREAM, CompanionSpeechModel, type CompanionStreamMessage } from '@/lib/companion';
 import { isAsrEnvelope, type AsrEnvelope } from '@/lib/asr';
 import { handleMessages, type MessageMap } from '@/lib/messages';
@@ -99,6 +99,14 @@ export default defineBackground(() => {
       if (!model) throw new Error('Choose an AI provider in Glossa’s settings to get explanations.');
       const key = `e|${model.name}|${JSON.stringify(request)}`;
       return cached(key, () => new LlmExplainer(model).explain(request));
+    },
+
+    async gloss(request) {
+      const [model, settings] = await Promise.all([createChatModel(), getSettings()]);
+      if (!model) throw new Error('Choose an AI provider in Glossa’s settings.');
+      const aiModel = settings.ai.provider === 'on-device' ? settings.ai.onDeviceModel : settings.ai.model;
+      const key = `g|${settings.ai.provider}:${aiModel}|${request.from}>${request.to}|${JSON.stringify([request.before ?? '', request.chunks])}`;
+      return cached(key, () => new LlmGlosser(model).gloss(request));
     },
 
     async testAi() {

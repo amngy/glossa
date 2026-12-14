@@ -1,5 +1,5 @@
 import { browser } from '#imports';
-import type { DictionaryEntry, ExplainRequest, ReadingToken, SpeechSegment, TranslationRequest } from '@glossa/core';
+import type { DictionaryEntry, ExplainRequest, GlossRequest, ReadingToken, SpeechSegment, TranslationRequest } from '@glossa/core';
 import type { AsrStatus } from './asr';
 import type { OnDeviceStatus } from './on-device';
 
@@ -10,6 +10,8 @@ export interface MessageMap {
   /** The same lookup, answered by the configured AI model. */
   lookupAi: { request: { word: string; lang: string }; response: DictionaryEntry[] };
   explain: { request: ExplainRequest; response: string };
+  /** Glosses pieces of a sentence in the speaker's order, with the configured AI model. */
+  gloss: { request: GlossRequest; response: string[] };
   /** Runs a tiny request against the configured AI provider. */
   testAi: { request: null; response: string };
   /** Runs a tiny request against the configured translator. */

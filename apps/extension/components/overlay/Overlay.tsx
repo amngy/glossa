@@ -173,6 +173,27 @@ function Translation({ index, state, controller }: { index: number; state: Overl
   }
 }
 
+/**
+ * The line glossed piece by piece in the speaker's order (#46), for verb-final speech whose fluent
+ * translation has to wait for the end of the sentence. By default only until that translation is there.
+ */
+function Gloss({ index, state }: { index: number; state: OverlayState }) {
+  const { settings } = state;
+  const pieces = state.glosses.get(index);
+  if (!pieces?.length || settings.sourceGloss === 'off' || settings.translationDisplay === 'hide') return null;
+  if (settings.sourceGloss === 'pending' && index !== LIVE_INDEX && state.lineTranslations.get(index)?.state === 'done') return null;
+  const blurred = settings.translationDisplay === 'blur' ? ' glossa-blurred' : '';
+  return (
+    <div class={`glossa-gloss${blurred}`} aria-label="Word-order gloss">
+      {pieces.map((piece, i) => (
+        <span key={i} class="glossa-gloss-piece" title={piece.source}>
+          {piece.gloss || '…'}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 function Toolbar({
   state,
   controller,
@@ -409,6 +430,7 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
         {cue && (
           <div class="glossa-current">
             <Line cue={cue} index={cueIndex} state={state} controller={controller} anchorFor={anchorFor} settledLength={live?.settledLength} />
+            <Gloss index={cueIndex} state={state} />
             <Translation index={cueIndex} state={state} controller={controller} />
           </div>
         )}
