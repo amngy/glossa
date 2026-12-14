@@ -751,7 +751,7 @@ function Options() {
               <div class="pack">
                 <label class="switch">
                   <input type="checkbox" checked={settings.lookAhead} onChange={(event) => change({ lookAhead: event.currentTarget.checked })} />
-                  On YouTube, transcribe ahead from the audio the player has already loaded (experimental)
+                  Transcribe ahead: on YouTube from the audio the player has already loaded, elsewhere from a plain video file (experimental)
                 </label>
                 {settings.lookAhead && (
                   <label class="switch">

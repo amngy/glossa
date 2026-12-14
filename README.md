@@ -284,6 +284,10 @@ browser:
   (models) and GitHub (NVIDIA's NeMo-Speech.cpp release).
 - **YouTube**: Glossa reads the caption files the YouTube player already downloads, and, with
   "transcribe ahead" on, the audio it already downloaded. Neither is a new request.
+- **The server of a video file**, only with "transcribe ahead" on and only after you start transcribing a page
+  that plays a plain MP4 file and allow access to that server: Glossa downloads the file's index and the
+  audio ahead of the playhead from it (see [Subtitles from sound](#subtitles-from-sound)). Nothing is sent
+  to it but the requests for those parts of the file.
 
 On other sites Glossa only reads the subtitle tracks the page already loaded, or the file you pick. It
 sends nothing to those sites. On Stremio Web it reads the subtitle files and list Stremio already downloaded;
@@ -370,6 +374,15 @@ never starts listening by itself.
   "transcribe ahead" in Settings. It never waits on a live stream. If a video's audio is protected (DRM,
   as on films YouTube sells or rents), Glossa can't read it ahead: it stops listening, says so, and shows
   YouTube's subtitles instead.
+- **Ahead of time on other sites (experimental).** With "transcribe ahead" on, a page that plays a plain
+  MP4 file (`<video src="….mp4">`, not a stream the site feeds in pieces as most streaming sites do) is read
+  the same way: Glossa reads the file's index, then fetches the audio of the next minute in pieces with
+  Range requests, from the server the video comes from. The popup asks once for access to that server.
+  Only MP4 files with AAC audio; WebM files, streams (HLS, DASH) and protected files use tab audio as before
+  (turn "transcribe ahead" off) or say why they can't be read. Servers that answer multi-range requests
+  (nginx, Apache) send just the audio, about a tenth of the file; others (most CDNs) send the stretch whole,
+  so that part of the file is downloaded a second time. Some servers refuse requests that don't come from
+  their own page; Glossa then says what the server answered.
 - **Live with the desktop companion.** With the companion on, tab audio streams to Nemotron 3.5 on your
   GPU: words show up grey about a second after they're spoken and settle about half a second after the
   sentence ends (eight Japanese sentences played through a tab: five to seven exactly right). Lines land on

@@ -26,9 +26,10 @@ export interface MessageMap {
   speak: { request: { text: string; lang: string }; response: boolean };
   /**
    * Starts recognising the speech in a tab's audio. `streamId` comes from tabCapture.getMediaStreamId;
-   * without it, the YouTube page sends the audio its player has buffered (look-ahead).
+   * without it, the YouTube page sends the audio its player has buffered (look-ahead), or, with `src`,
+   * the offscreen document reads the audio of that video file ahead of the playhead.
    */
-  asrStart: { request: { tabId: number; streamId?: string; language: string; pack: string; phrases?: string[] }; response: null };
+  asrStart: { request: { tabId: number; streamId?: string; src?: string; language: string; pack: string; phrases?: string[] }; response: null };
   asrStop: { request: null; response: null };
   /** Pauses recognition while the viewer replays a part that was already transcribed. */
   asrHold: { request: { hold: boolean }; response: null };

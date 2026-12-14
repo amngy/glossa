@@ -2,6 +2,7 @@ import { browser, type Browser } from '#imports';
 import { COMPANION_HOST, encodePcm, Endpointer, mixToMono, segmentsToCues, type CompanionReply, type SpokenLine } from '@glossa/core';
 import { fromBase64, type AheadAudio, type AsrEvent, type AsrWorkerReply, type AsrWorkerRequest } from './asr';
 import { COMPANION_STREAM, type CompanionStreamMessage } from './companion';
+import { DirectAudioReader, type DirectFrames } from './direct-audio';
 import { sendMessage } from './messages';
 
 /** Whisper's input rate. */
@@ -24,6 +25,9 @@ interface Waiting {
   /** The look-ahead SourceBuffer the audio came from. */
   buffer?: number;
 }
+
+/** The look-ahead stream number of a plain video file's audio; the YouTube tap numbers its SourceBuffers from 0. */
+const DIRECT_BUFFER = -1;
 
 /** One SourceBuffer's look-ahead audio, decoded and cut at pauses on its media timeline. */
 interface AheadStream {
@@ -73,6 +77,7 @@ export class AsrSession {
   /** The video's time with the latest look-ahead audio. */
   private playhead = 0;
   private coverageTimer: ReturnType<typeof setTimeout> | undefined;
+  private direct: DirectAudioReader | null = null;
   private lastCoverage = '';
 
   constructor(
@@ -81,9 +86,11 @@ export class AsrSession {
     private readonly onEnd: () => void,
   ) {}
 
-  async start(streamId: string | undefined, language: string, pack: string, notice?: string): Promise<void> {
+  /** Without `streamId`, the audio comes from the page (`feed`), or from the video file at `src`. */
+  async start(streamId: string | undefined, language: string, pack: string, notice?: string, src?: string): Promise<void> {
     this.language = language;
     this.fromPage = !streamId;
+    if (!streamId && src) this.readDirect(src);
     this.emit({ kind: 'loading', message: notice ?? 'Loading the speech model…' });
     if (pack === COMPANION_HOST && streamId) this.openLive();
     if (streamId) await this.capture(streamId);
@@ -153,26 +160,52 @@ export class AsrSession {
 
   /** Look-ahead audio from the page. Each SourceBuffer gets its own decoder and endpointer. */
   feed(audio: AheadAudio): void {
-    if (this.stopped || !this.fromPage) return;
     if (audio.playhead !== undefined) this.playhead = audio.playhead;
-    let stream = this.ahead.get(audio.buffer);
+    const config = {
+      codec: audio.codec,
+      sampleRate: audio.sampleRate,
+      numberOfChannels: audio.channels,
+      description: audio.description ? fromBase64(audio.description) : undefined,
+    };
+    this.feedFrames(audio.buffer, config, audio.frames.map((frame) => ({ time: frame.time, data: fromBase64(frame.data) })));
+  }
+
+  /** The video's time, from the tab; speech behind it isn't recognised, and a file is read ahead of it. */
+  setPlayhead(time: number): void {
+    this.playhead = time;
+    this.direct?.setPlayhead(time);
+    this.pump();
+  }
+
+  /** Reads the audio of the video file at `src` ahead of the playhead, until the session stops. */
+  private readDirect(src: string): void {
+    const reader = new DirectAudioReader(src, (audio: DirectFrames, playhead) => {
+      if (this.stopped) return;
+      this.playhead = playhead;
+      const { track } = audio;
+      const config = { codec: track.codec, sampleRate: track.sampleRate ?? 44100, numberOfChannels: track.channels ?? 2, description: track.codecPrivate };
+      this.feedFrames(DIRECT_BUFFER, config, audio.frames);
+    });
+    this.direct = reader;
+    reader.run().catch((error: unknown) => {
+      if (!this.stopped) this.fail(error instanceof Error ? error.message : String(error));
+    });
+  }
+
+  private feedFrames(buffer: number, config: AudioDecoderConfig, frames: { time: number; data: Uint8Array }[]): void {
+    if (this.stopped || !this.fromPage) return;
+    let stream = this.ahead.get(buffer);
     if (!stream) {
       const decoder = new AudioDecoder({
-        output: (data) => this.onDecoded(audio.buffer, data),
+        output: (data) => this.onDecoded(buffer, data),
         // The buffer's next frames start a new decoder.
-        error: () => this.ahead.delete(audio.buffer),
+        error: () => this.ahead.delete(buffer),
       });
-      const config = {
-        codec: audio.codec,
-        sampleRate: audio.sampleRate,
-        numberOfChannels: audio.channels,
-        description: audio.description ? fromBase64(audio.description) : undefined,
-      };
       decoder.configure(config);
       stream = { decoder, config, lastInput: -Infinity, endpointer: new Endpointer({ sampleRate: SAMPLE_RATE }), start: 0, end: -Infinity };
-      this.ahead.set(audio.buffer, stream);
+      this.ahead.set(buffer, stream);
     }
-    for (const frame of audio.frames) {
+    for (const frame of frames) {
       // Chrome's decoder times its output by counting on from its first frame, so after a seek it would carry
       // on as if nothing happened; starting it afresh makes it take the new frame's time.
       if (Math.abs(frame.time - stream.lastInput) > MAX_INPUT_GAP && stream.lastInput !== -Infinity) {
@@ -180,7 +213,7 @@ export class AsrSession {
         stream.decoder.configure(stream.config);
       }
       stream.lastInput = frame.time;
-      stream.decoder.decode(new EncodedAudioChunk({ type: 'key', timestamp: Math.round(frame.time * 1e6), data: fromBase64(frame.data) }));
+      stream.decoder.decode(new EncodedAudioChunk({ type: 'key', timestamp: Math.round(frame.time * 1e6), data: frame.data }));
     }
   }
 
@@ -240,6 +273,7 @@ export class AsrSession {
     if (this.stopped) return;
     this.stopped = true;
     clearTimeout(this.coverageTimer);
+    this.direct?.stop();
     this.worker?.terminate();
     this.live?.disconnect();
     for (const { decoder } of this.ahead.values()) if (decoder.state !== 'closed') decoder.close();

@@ -31,7 +31,7 @@ import {
   type SubtitleTrack,
   type TranslationRequest,
 } from '@glossa/core';
-import { isAsrEnvelope, type AsrEvent } from '@/lib/asr';
+import { isAsrEnvelope, type AheadPlayhead, type AsrEvent } from '@/lib/asr';
 import { detectLanguage } from '@/lib/detect-language';
 import { sendMessage } from '@/lib/messages';
 import { speak as speakAloud } from '@/lib/speech';
@@ -72,6 +72,8 @@ const LIVE_HOLD_MS = 1500;
 const AUTO_PAUSE_LEAD = 0.15;
 /** With look-ahead, the audio this many seconds past the playhead must be recognised, or playback waits briefly. */
 const READY_LEAD = 0.3;
+/** How often the playhead goes to the recogniser while look-ahead listens; a jump (a seek) goes at once. */
+const PLAYHEAD_INTERVAL_MS = 500;
 /** Shown while playback waits for the next line. */
 const WAITING_NOTICE = 'Waiting for the next line…';
 /** Restored lines this close together count as one recognised stretch, so playback doesn't wait inside it. */
@@ -156,6 +158,7 @@ export abstract class SubtitleController {
   /** Listening to audio the page's player read ahead (look-ahead), not to tab capture. */
   protected recognisingAhead = false;
   private readonly readiness = new ReadinessGate();
+  private lastPlayhead = { at: -Infinity, time: 0 };
 
   constructor(
     protected readonly ctx: ContentScriptContext,
@@ -569,6 +572,7 @@ export abstract class SubtitleController {
       this.clock.record(Date.now(), this.time(video), video.playbackRate);
       this.heard.add(this.time(video));
     }
+    if (this.recognisingAhead && this.transcribing && video) this.sendPlayhead(this.time(video));
     // Listening resumes a little before the heard part ends, so the recogniser has the start of the next line.
     const replaying = this.transcribing && !!video && this.heard.covers(this.time(video), REPLAY_MARGIN);
     if (replaying !== this.replaying) {
@@ -616,6 +620,15 @@ export abstract class SubtitleController {
 
     this.ctx.requestAnimationFrame(this.tick);
   };
+
+  /** Tells the recogniser where the video is, so it reads and recognises the audio ahead of it (a video file is read from here). */
+  private sendPlayhead(time: number): void {
+    const now = performance.now();
+    const last = this.lastPlayhead;
+    if (now - last.at < PLAYHEAD_INTERVAL_MS && Math.abs(time - last.time) < 2) return;
+    this.lastPlayhead = { at: now, time };
+    void browser.runtime.sendMessage({ glossaPlayhead: true, time } satisfies AheadPlayhead).catch(() => {});
+  }
 
   /** Whether a live stream plays; there is nothing to wait for at the live edge. */
   protected isLiveVideo(video: HTMLVideoElement): boolean {

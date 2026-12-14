@@ -37,6 +37,7 @@ export {
 export { ReadinessGate, type ReadinessAction, type ReadinessOptions } from './asr/readiness';
 export { isWebmInit, WebmDemuxer, type WebmFrame, type WebmTrack } from './asr/webm';
 export { isMp4Init, Mp4Demuxer, type Mp4Frame, type Mp4Track } from './asr/mp4';
+export { mp4AudioIndex, readTopBox, sampleAt, sampleRanges, type Mp4AudioIndex, type Mp4AudioResult, type Mp4TopBox } from './asr/mp4-file';
 export { localSpeechTag, speechPhrases, startLocalOnly, type LocalRecognizer } from './asr/local-speech';
 
 export {

@@ -8,7 +8,8 @@ import { installedSpeechPack, isPackInstalled, VOICE_PACK } from '@/lib/packs';
 import { createChatModel, createTranslator, describeNetworkError } from '@/lib/providers';
 import { syncServerRules } from '@/lib/server-rules';
 import { getSettings, updateSettings, watchSettings } from '@/lib/settings';
-import { spokenLanguageFor, startTranscribing, TAB_CAPTURE, usesLookAhead } from '@/lib/transcribe';
+import { originPattern } from '@/lib/permissions';
+import { findDirectVideo, spokenLanguageFor, startTranscribing, TAB_CAPTURE, usesLookAhead } from '@/lib/transcribe';
 import { syncVideoSites, watchVideoSites } from '@/lib/video-sites';
 
 export default defineBackground(() => {
@@ -48,7 +49,7 @@ export default defineBackground(() => {
     await browser.runtime.openOptionsPage();
   });
 
-  async function asrStart({ tabId, streamId, language, pack, phrases }: MessageMap['asrStart']['request']): Promise<null> {
+  async function asrStart({ tabId, streamId, src, language, pack, phrases }: MessageMap['asrStart']['request']): Promise<null> {
     let notice: string | undefined;
     // Audio goes to the companion if it answers (tab audio only if it has a live engine); otherwise to the pack.
     if ((await getSettings()).companion) {
@@ -61,7 +62,7 @@ export default defineBackground(() => {
         notice = 'The desktop companion can’t take this audio, so the speech pack is used. Loading it…';
       }
     }
-    await askOffscreen({ type: 'asr-start', tabId, streamId, language, pack, notice, phrases });
+    await askOffscreen({ type: 'asr-start', tabId, streamId, src, language, pack, notice, phrases });
     return null;
   }
 
@@ -157,11 +158,15 @@ export default defineBackground(() => {
     if (command !== 'transcribe' || tab?.id === undefined) return;
     if (asrTab === tab.id) return void askOffscreen({ type: 'asr-stop' }).catch(() => {});
     const settings = await getSettings();
+    // A video file is read ahead only if its server was granted before (from the popup); a shortcut can't ask.
+    let directSrc = settings.lookAhead ? await findDirectVideo(tab) : null;
+    const server = directSrc && originPattern(directSrc);
+    if (server && !(await browser.permissions.contains({ origins: [server] }))) directSrc = null;
     // Without the audio permission, the popup asks for it (a shortcut can't).
-    const ahead = usesLookAhead(tab, settings) && (settings.companion || !!(await installedSpeechPack()));
+    const ahead = usesLookAhead(tab, settings, directSrc) && (settings.companion || !!(await installedSpeechPack()));
     if (!ahead && !(await browser.permissions.contains(TAB_CAPTURE))) return void browser.action.openPopup().catch(() => {});
     const tabId = tab.id;
-    startTranscribing(tab, settings, await spokenLanguageFor(tab.url, settings), asrStart).catch((error: unknown) => {
+    startTranscribing(tab, settings, await spokenLanguageFor(tab.url, settings), asrStart, directSrc).catch((error: unknown) => {
       const event = { kind: 'error', message: error instanceof Error ? error.message : String(error) } as const;
       void browser.tabs.sendMessage(tabId, { glossaAsr: true, tabId, event } satisfies AsrEnvelope).catch(() => {});
     });
