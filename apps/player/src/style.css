@@ -1,0 +1,293 @@
+:root {
+  color-scheme: dark;
+  --bg: #111214;
+  --surface: #1b1c1f;
+  --raised: #26282c;
+  --border: #3c4043;
+  --text: #e8eaed;
+  --muted: #9aa0a6;
+  --accent: #8ab4ff;
+  --accent-text: #10213f;
+  --danger: #f28b82;
+  --ok: #81c995;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif;
+  font-size: 15px;
+}
+
+#app,
+.app {
+  height: 100%;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+}
+
+.app.dragging::after {
+  content: 'Drop the video and its subtitle files';
+  position: fixed;
+  inset: 12px;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--accent);
+  border-radius: 16px;
+  background: rgb(17 18 20 / 85%);
+  font-size: 1.3rem;
+  z-index: 30;
+  pointer-events: none;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.title {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.button {
+  font: inherit;
+  color: var(--text);
+  background: var(--raised);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+
+.button:hover:not(:disabled) {
+  border-color: var(--muted);
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.button.danger {
+  color: var(--danger);
+}
+
+.button.large {
+  padding: 10px 20px;
+  font-size: 1.05rem;
+}
+
+.stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.player {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.player video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.fullscreen {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: rgb(0 0 0 / 55%);
+  color: #fff;
+  font-size: 20px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.player:hover .fullscreen,
+.fullscreen:focus-visible {
+  opacity: 1;
+}
+
+.welcome {
+  max-width: 560px;
+  padding: 24px;
+  text-align: center;
+  line-height: 1.5;
+}
+
+.welcome h1 {
+  font-size: 1.6rem;
+  margin: 0 0 12px;
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.error {
+  color: var(--danger);
+}
+
+.ok {
+  color: var(--ok);
+}
+
+code {
+  background: var(--raised);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+/* Settings: a sheet over the player. */
+.sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: rgb(0 0 0 / 50%);
+  display: flex;
+  justify-content: flex-end;
+}
+
+.settings {
+  width: min(480px, 100%);
+  height: 100%;
+  overflow-y: auto;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  padding: 0 20px 32px;
+}
+
+.settings-head {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 0;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.settings h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.settings h3 {
+  margin: 22px 0 10px;
+  font-size: 1rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+
+.field-label {
+  font-weight: 500;
+}
+
+.field input[type='text'],
+.field input[type='url'],
+.field input[type='password'],
+.field select {
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 9px;
+}
+
+.check,
+.choice {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-bottom: 10px;
+  cursor: pointer;
+}
+
+.choice > span {
+  display: flex;
+  flex-direction: column;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.test {
+  margin: 4px 0 12px;
+}
+
+.test p {
+  margin: 8px 0 0;
+  white-space: pre-wrap;
+}
+
+.words {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 0;
+}
+
+.words li {
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+}
