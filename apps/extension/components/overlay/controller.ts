@@ -807,7 +807,7 @@ export abstract class SubtitleController {
     );
   }
 
-  /** Defines the card's word with the AI model, after the dictionary had no entry. */
+  /** Defines the card's word with the AI model, when the dictionary had no entry or failed. */
   lookupWithAi(): void {
     const { card } = this.store.get();
     if (!card) return;

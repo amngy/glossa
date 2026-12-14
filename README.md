@@ -29,7 +29,7 @@ talks to. You can also run every one of those services yourself.
   If the page also has subtitles in your language, they become the line translation.
   See [Other sites](#other-sites).
 - **Word cards.** Click a word to see its translation, dictionary definitions from Wiktionary (with an
-  AI model, a "Look up with AI" button covers words Wiktionary lacks), and, with an AI model, an explanation of what it means
+  AI model, a "Look up with AI" button covers words Wiktionary lacks, or all words when it can't be reached), and, with an AI model, an explanation of what it means
   *in this sentence*: grammar, conjugation, idioms. The model can run on your own computer, free and
   private. The Listen button reads the word aloud with an on-device voice for its language, if you have
   one, or with the opt-in offline voice pack. Voices that send the text to an online service are never used.

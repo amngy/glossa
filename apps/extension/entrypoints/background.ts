@@ -77,7 +77,12 @@ export default defineBackground(() => {
     },
 
     lookup({ word, lang }) {
-      return cached(`d|${lang}|${word}`, () => dictionary.lookup(word, lang));
+      // A failed fetch is a TypeError; Wiktionary has no URL in settings, so the generic advice doesn't fit.
+      const load = () =>
+        dictionary.lookup(word, lang).catch((error: unknown) => {
+          throw error instanceof TypeError ? new Error('Glossa couldn’t reach Wiktionary. Check your connection.') : error;
+        });
+      return cached(`d|${lang}|${word}`, load);
     },
 
     // On request only: it sends the word to the viewer's AI model, for what Wiktionary lacks.
