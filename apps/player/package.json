@@ -1,6 +1,6 @@
 {
   "name": "@glossa/player",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Glossa web player: a PWA that plays your own video files with interactive subtitles. You build it and serve it yourself.",
   "license": "AGPL-3.0-or-later",
