@@ -1,0 +1,145 @@
+import {
+  AnthropicChatModel,
+  baseLanguage,
+  chineseReadings,
+  DeepLTranslator,
+  LibreTranslateTranslator,
+  LlmDictionary,
+  LlmExplainer,
+  LlmTranslator,
+  LruCache,
+  OpenAICompatibleChatModel,
+  WiktionaryDictionary,
+  type ChatModel,
+  type Translator,
+} from '@glossa/core';
+import { handleMessages } from '@/lib/messages';
+import { getSecrets as readSecrets, getSettings, type Secrets } from '@/lib/settings';
+import { openSettingsWindow } from './windows';
+
+/**
+ * The extension's background worker, for the desktop app: answers the overlay's and the settings
+ * window's requests in the page itself. Each window runs its own copy.
+ */
+
+const NOT_HERE = 'This isn’t in the desktop app yet.';
+
+/**
+ * Without a credential store (no Secret Service on some Linux desktops) there are no keys, but servers
+ * that need none (Ollama, LibreTranslate) still work. The settings window shows the store's error.
+ */
+const getSecrets = (): Promise<Secrets> =>
+  readSecrets().catch(() => ({ anthropicApiKey: '', openaiCompatibleApiKey: '', deeplApiKey: '', libreTranslateApiKey: '' }));
+
+/** The AI model the viewer set up, or null if AI is off. */
+export async function createChatModel(): Promise<ChatModel | null> {
+  const [settings, secrets] = await Promise.all([getSettings(), getSecrets()]);
+  const { provider, model, baseUrl } = settings.ai;
+  switch (provider) {
+    case 'anthropic':
+      if (!secrets.anthropicApiKey) throw new Error('Add your Anthropic API key in Glossa’s settings.');
+      return new AnthropicChatModel({ apiKey: secrets.anthropicApiKey, model });
+    case 'openai-compatible':
+      if (!baseUrl || !model) throw new Error('Set the server URL and model name in Glossa’s settings.');
+      return new OpenAICompatibleChatModel({ baseUrl, model, apiKey: secrets.openaiCompatibleApiKey });
+    case 'built-in':
+    case 'on-device':
+      throw new Error('The desktop app can’t run the browser’s models. Choose Ollama, LM Studio or another server in Settings.');
+    case 'none':
+      return null;
+  }
+}
+
+export async function createTranslator(): Promise<Translator> {
+  const [settings, secrets] = await Promise.all([getSettings(), getSecrets()]);
+  switch (settings.translator) {
+    case 'deepl':
+      if (!secrets.deeplApiKey) throw new Error('Add your DeepL API key in Glossa’s settings.');
+      return new DeepLTranslator(secrets.deeplApiKey);
+    case 'libretranslate':
+      return new LibreTranslateTranslator({ url: settings.libreTranslateUrl, apiKey: secrets.libreTranslateApiKey });
+    case 'ai': {
+      const model = await createChatModel();
+      if (!model) throw new Error('Choose an AI model in Glossa’s settings to translate with AI.');
+      return new LlmTranslator(model);
+    }
+    case 'browser':
+      throw new Error('The desktop app has no built-in translator. Choose one in Settings.');
+  }
+}
+
+function describeError(error: unknown): Error {
+  if (error instanceof TypeError || /error sending request|connection refused/i.test(String(error))) {
+    return new Error('Glossa couldn’t reach the server. Check the URL in Settings and that the server is running.');
+  }
+  return error instanceof Error ? error : new Error(String(error));
+}
+
+export function startBackground(): void {
+  const dictionary = new WiktionaryDictionary();
+  const cache = new LruCache<string, Promise<unknown>>(1000);
+  const cached = <T>(key: string, load: () => Promise<T>): Promise<T> => {
+    const hit = cache.get(key) as Promise<T> | undefined;
+    if (hit) return hit;
+    const pending = load().catch((error: unknown) => {
+      cache.delete(key);
+      throw describeError(error);
+    });
+    cache.set(key, pending);
+    return pending;
+  };
+  const notHere = () => Promise.reject(new Error(NOT_HERE));
+
+  handleMessages({
+    async translate(request) {
+      const settings = await getSettings();
+      const usesContext = settings.translator === 'ai' || settings.translator === 'deepl';
+      const context = usesContext ? `|${JSON.stringify([request.sentence ?? '', request.context ?? null])}` : '';
+      const key = `t|${settings.translator}|${settings.ai.provider}:${settings.ai.model}|${request.from}>${request.to}|${request.text}${context}`;
+      return cached(key, async () => (await createTranslator()).translate(request));
+    },
+    lookup: ({ word, lang }) => cached(`d|${lang}|${word}`, () => dictionary.lookup(word, lang)),
+    async lookupAi({ word, lang }) {
+      const [model, settings] = await Promise.all([createChatModel(), getSettings()]);
+      if (!model) throw new Error('Choose an AI model in Glossa’s settings.');
+      return cached(`da|${model.name}|${settings.nativeLanguage}|${lang}|${word}`, () =>
+        new LlmDictionary(model, settings.nativeLanguage).lookup(word, lang),
+      );
+    },
+    async explain(request) {
+      const model = await createChatModel();
+      if (!model) throw new Error('Choose an AI model in Glossa’s settings to get explanations.');
+      return cached(`e|${model.name}|${JSON.stringify(request)}`, () => new LlmExplainer(model).explain(request));
+    },
+    async testAi() {
+      const [model, settings] = await Promise.all([createChatModel(), getSettings()]);
+      if (!model) throw new Error('No AI model selected.');
+      return new LlmExplainer(model)
+        .explain({ kind: 'word', word: 'amigos', sentence: '¡Hola, amigos!', lang: 'es', explainIn: settings.nativeLanguage })
+        .catch((error: unknown) => Promise.reject(describeError(error)));
+    },
+    async testTranslator() {
+      const settings = await getSettings();
+      return (await createTranslator())
+        .translate({ text: 'Where is the library?', from: 'en', to: settings.nativeLanguage })
+        .catch((error: unknown) => Promise.reject(describeError(error)));
+    },
+    async openOptions() {
+      await openSettingsWindow();
+      return null;
+    },
+    // Pinyin is built in; Japanese readings need the extension's pack, which isn't here yet.
+    readings: ({ text, lang }) => (baseLanguage(lang) === 'zh' ? Promise.resolve(chineseReadings(text)) : notHere()),
+    // The offline voice pack isn't here: Listen uses the system's own voices.
+    speak: async () => false,
+    onDeviceStatus: notHere,
+    onDeviceDownload: notHere,
+    onDeviceDelete: notHere,
+    asrStart: notHere,
+    asrStop: async () => null,
+    asrHold: async () => null,
+    companionPing: notHere,
+    companionTranscribe: notHere,
+    asrStatus: async () => ({ tabId: null }),
+  });
+}

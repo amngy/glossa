@@ -1,0 +1,29 @@
+{
+  "name": "@glossa/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Glossa desktop overlay: interactive subtitles over mpv and other video players outside the browser.",
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "tauri": "tauri",
+    "app": "tauri build --no-bundle",
+    "app:dev": "tauri dev"
+  },
+  "dependencies": {
+    "@glossa/core": "workspace:*",
+    "@tauri-apps/api": "2.10.1",
+    "@tauri-apps/plugin-http": "2.10.0",
+    "preact": "10.29.8"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.1",
+    "typescript": "5.9.3",
+    "vite": "7.3.6",
+    "vitest": "5.0.3"
+  }
+}

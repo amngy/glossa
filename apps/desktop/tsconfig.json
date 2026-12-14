@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "jsxImportSource": "preact",
+    "types": ["vite/client"],
+    "baseUrl": ".",
+    "paths": {
+      "#imports": ["./src/shim/imports.ts"],
+      "@/*": ["../extension/*"]
+    }
+  },
+  "include": ["src", "vite.config.ts"]
+}
