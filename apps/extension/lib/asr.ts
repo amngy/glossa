@@ -24,7 +24,8 @@ export interface AsrStatus {
 
 export type AsrEvent =
   | { kind: 'loading'; message: string }
-  | { kind: 'listening'; language: string }
+  /** `ahead`: the audio comes from the page's player (look-ahead), not from tab capture. */
+  | { kind: 'listening'; language: string; ahead?: boolean }
   | { kind: 'lines'; lines: SpokenLine[] }
   /** Lines already on the video's timeline, from audio read ahead of the playhead. */
   | { kind: 'cues'; cues: Cue[] }

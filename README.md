@@ -367,7 +367,9 @@ never starts listening by itself.
   When the next line isn't ready (just after you start or skip, or when recognition falls behind), the
   video pauses for up to 1.5 seconds and shows "Waiting for the next line…", then plays on; after a wait
   that ran out, it doesn't wait again for 10 seconds unless the lines catch up. Turn this off under
-  "transcribe ahead" in Settings. It never waits on a live stream.
+  "transcribe ahead" in Settings. It never waits on a live stream. If a video's audio is protected (DRM,
+  as on films YouTube sells or rents), Glossa can't read it ahead: it stops listening, says so, and shows
+  YouTube's subtitles instead.
 - **Live with the desktop companion.** With the companion on, tab audio streams to Nemotron 3.5 on your
   GPU: words show up grey about a second after they're spoken and settle about half a second after the
   sentence ends (eight Japanese sentences played through a tab: five to seven exactly right). Lines land on

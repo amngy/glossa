@@ -113,7 +113,8 @@ export class Mp4Demuxer {
           this.track = { codec: 'mp4a.40.2', channels: view.getUint16(entry.body + 16), sampleRate: view.getUint32(entry.body + 24) >>> 16 };
           const esds = readBox(data, entry.body + 28);
           if (esds?.type === 'esds') this.esds(data.subarray(esds.body + 4, esds.end));
-        } else if (entry) this.track = { codec: entry.type };
+        } else if (entry?.type === 'enca') this.track = { codec: 'enca', encrypted: true };
+        else if (entry) this.track = { codec: entry.type };
       }
       at = box.end;
     }

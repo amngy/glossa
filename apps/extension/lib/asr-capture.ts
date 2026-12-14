@@ -292,7 +292,7 @@ export class AsrSession {
     if (this.stopped) return;
     if (reply.type === 'ready') {
       this.ready = true;
-      this.emit({ kind: 'listening', language: this.language });
+      this.emit({ kind: 'listening', language: this.language, ahead: this.fromPage });
       this.pump();
       return;
     }

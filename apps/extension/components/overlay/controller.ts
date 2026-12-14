@@ -153,7 +153,8 @@ export abstract class SubtitleController {
   private replaying = false;
   /** Look-ahead (#44): the stretches whose audio is recognised, so playback can wait where the next line isn't. */
   private readonly recognised = new HeardSpans();
-  private recognisingAhead = false;
+  /** Listening to audio the page's player read ahead (look-ahead), not to tab capture. */
+  protected recognisingAhead = false;
   private readonly readiness = new ReadinessGate();
 
   constructor(
@@ -266,6 +267,15 @@ export abstract class SubtitleController {
       }
     });
     return true;
+  }
+
+  /** Shown once listening has stopped, after `stopTranscribing` gave a reason. */
+  private stopNotice: string | undefined;
+
+  /** Stops listening but keeps the lines; `notice` says why, in the toolbar, for a few seconds. */
+  protected stopTranscribing(notice: string): void {
+    this.stopNotice = notice;
+    void sendMessage('asrStop', null).catch(() => {});
   }
 
   /** Forgets the recognised lines and stops listening, e.g. for a different video. */
@@ -395,6 +405,7 @@ export abstract class SubtitleController {
       case 'listening': {
         this.transcribing = true;
         this.takingLines = true;
+        this.recognisingAhead = !!event.ahead;
         // Lines saved or heard earlier for this video stay, if they're in the same language.
         if (!this.transcript || baseLanguage(this.transcript.lang) !== baseLanguage(event.language)) this.spoken = [];
         this.transcript = { lang: event.language, label: 'Transcribed audio', cues: joinSentences(this.spoken) };
@@ -430,7 +441,6 @@ export abstract class SubtitleController {
         break;
       }
       case 'transcribed':
-        this.recognisingAhead = true;
         for (const { start, end } of event.spans) this.recognised.addSpan(start, end);
         break;
       case 'partial':
@@ -447,13 +457,17 @@ export abstract class SubtitleController {
         this.endLiveLine();
         this.store.set({ status: 'error', error: event.message, notice: undefined });
         break;
-      case 'stopped':
+      case 'stopped': {
         this.transcribing = false;
         this.recognisingAhead = false;
         this.stopWaiting();
         this.endLiveLine();
-        this.store.set({ notice: undefined });
+        const notice = this.stopNotice;
+        this.stopNotice = undefined;
+        this.store.set({ notice });
+        if (notice) this.ctx.setTimeout(() => this.store.get().notice === notice && this.store.set({ notice: undefined }), 10_000);
         break;
+      }
     }
   }
 
