@@ -11,6 +11,12 @@ export type TranslatorChoice = 'browser' | 'ai' | 'libretranslate' | 'deepl';
  */
 export type AiProvider = 'none' | 'built-in' | 'on-device' | 'anthropic' | 'openai-compatible';
 export type TranslationDisplay = 'show' | 'blur' | 'hide';
+/**
+ * When transcribed Japanese, Korean or Hindi speech gets a gloss in the speaker's order (#46):
+ * `pending` while the fluent translation can't be final yet (the line is still spoken or its
+ * translation is loading), `always` under every line too.
+ */
+export type SourceGloss = 'off' | 'pending' | 'always';
 
 /** Highest the subtitles can be moved, in percent of the video's height, so they stay on screen. */
 export const MAX_SUBTITLE_POSITION = 80;
@@ -43,6 +49,7 @@ export interface Settings {
   translationDisplay: TranslationDisplay;
   /** With transcribed speech, also translate the line kept above the current one. */
   showPreviousTranslation: boolean;
+  sourceGloss: SourceGloss;
   pauseOnHover: boolean;
   autoPause: boolean;
   /** Underline words that are neither saved nor marked as known, so new ones stand out. */
@@ -85,6 +92,7 @@ export const DEFAULT_SETTINGS: Settings = {
   ai: { provider: 'none', model: '', baseUrl: 'http://localhost:11434/v1', onDeviceModel: DEFAULT_ON_DEVICE_MODEL },
   translationDisplay: 'show',
   showPreviousTranslation: false,
+  sourceGloss: 'pending',
   pauseOnHover: true,
   autoPause: false,
   markNewWords: false,

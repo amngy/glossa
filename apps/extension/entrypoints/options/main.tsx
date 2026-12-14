@@ -488,6 +488,21 @@ function Options() {
                   />
                   Translate the line before too (transcribed speech keeps it above the current line)
                 </label>
+                <Field label="Word-order gloss (transcribed Japanese, Korean, Hindi)">
+                  <select
+                    value={settings.sourceGloss}
+                    onChange={(event) => change({ sourceGloss: event.currentTarget.value as Settings['sourceGloss'] })}
+                  >
+                    <option value="pending">Until the translation is ready</option>
+                    <option value="always">Always</option>
+                    <option value="off">Off</option>
+                  </select>
+                </Field>
+                <p class="muted small">
+                  These languages put the verb last, so a translation has to wait for the end of the sentence. The gloss
+                  translates each piece as it’s spoken, in the speaker’s order. It uses your translator: an AI model in one
+                  request, other translators piece by piece (with DeepL, that uses more of your quota).
+                </p>
                 <Field label={`Size: ${Math.round(settings.fontScale * 100)}%`}>
                   <input
                     type="range"

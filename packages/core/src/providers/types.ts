@@ -21,6 +21,17 @@ export interface TranslationRequest {
   context?: SubtitleContext;
 }
 
+/** Pieces of a sentence being spoken, to gloss one by one in the speaker's order (see glossChunks). */
+export interface GlossRequest {
+  chunks: string[];
+  /** BCP 47 tag of the source text. */
+  from: string;
+  /** BCP 47 tag to gloss into. */
+  to: string;
+  /** The part of the sentence before `chunks`, already glossed: context only. */
+  before?: string;
+}
+
 export interface Translator {
   readonly name: string;
   translate(request: TranslationRequest, signal?: AbortSignal): Promise<string>;

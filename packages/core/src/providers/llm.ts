@@ -1,5 +1,5 @@
-import { tutorSystemPrompt, buildExplainPrompt, translationPrompt } from './prompts';
-import type { ChatModel, ExplainRequest, Explainer, TranslationRequest, Translator } from './types';
+import { GLOSS_SYSTEM_PROMPT, buildGlossPrompt, tutorSystemPrompt, buildExplainPrompt, translationPrompt } from './prompts';
+import type { ChatModel, ExplainRequest, Explainer, GlossRequest, TranslationRequest, Translator } from './types';
 
 /**
  * Removes a reasoning block (`<think>…</think>`) from a reply. Some models and servers include one
@@ -58,5 +58,51 @@ export class LlmTranslator implements Translator {
       temperature: TRANSLATION_TEMPERATURE,
     });
     return cleanTranslation(reply);
+  }
+}
+
+const NUMBERED = /^\s*(\d+)\s*[.):：、]\s*(.*)$/;
+
+/**
+ * The gloss of each piece from a numbered reply, in the pieces' order; '' where the reply has no line
+ * for a piece. A reply for a single piece may leave out the number.
+ */
+export function parseGlossReply(reply: string, chunks: readonly string[]): string[] {
+  const count = chunks.length;
+  const glosses: string[] = Array.from({ length: count }, () => '');
+  const lines = stripThinking(reply).split('\n').map((line) => line.trim()).filter(Boolean);
+  let numbered = false;
+  for (const line of lines) {
+    const match = NUMBERED.exec(line);
+    if (!match) continue;
+    numbered = true;
+    const index = Number(match[1]) - 1;
+    if (index < 0 || index >= count || glosses[index]) continue;
+    // The model sometimes repeats the piece: "1. 駅で → at the station" or "1. 駅で (at the station)".
+    let text = match[2]!;
+    const chunk = chunks[index]!;
+    if (text.startsWith(chunk)) text = text.slice(chunk.length).replace(/^\s*(?:→|->|=|:|-|–)?\s*/, '').replace(/^\((.*)\)$/, '$1');
+    glosses[index] = cleanTranslation(text);
+  }
+  if (!numbered && count === 1 && lines.length > 0) glosses[0] = cleanTranslation(lines.join(' '));
+  return glosses;
+}
+
+/** Glosses pieces of a sentence being spoken in the speaker's order, for verb-final languages (#46). */
+export class LlmGlosser {
+  constructor(private readonly model: ChatModel) {}
+
+  get name(): string {
+    return this.model.name;
+  }
+
+  async gloss(request: GlossRequest, signal?: AbortSignal): Promise<string[]> {
+    if (request.chunks.length === 0) return [];
+    const reply = await this.model.complete(GLOSS_SYSTEM_PROMPT, buildGlossPrompt(request), {
+      signal,
+      languages: { input: [request.from], output: request.to },
+      temperature: TRANSLATION_TEMPERATURE,
+    });
+    return parseGlossReply(reply, request.chunks);
   }
 }

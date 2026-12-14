@@ -122,6 +122,19 @@ rt {
   filter: none;
 }
 
+/* Source-order gloss: pieces in the speaker's order, between the line and its translation. */
+.glossa-gloss {
+  font-size: calc(var(--glossa-font-size) * 0.56);
+  line-height: 1.35;
+  color: #b7c4d6;
+  text-align: center;
+}
+
+.glossa-gloss-piece + .glossa-gloss-piece::before {
+  content: ' · ';
+  color: rgba(183, 196, 214, 0.5);
+}
+
 .glossa-translation-action {
   cursor: pointer;
   color: var(--glossa-accent);

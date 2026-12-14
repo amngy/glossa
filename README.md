@@ -266,7 +266,8 @@ Glossa has no server, collects no analytics, and never sees your data. Only thes
 browser:
 
 - **Wiktionary** (`en.wiktionary.org`): words you click, to look up definitions.
-- **The translator you chose**: words and lines you look at. The built-in browser translator runs on your
+- **The translator you chose**: words and lines you look at, and, for transcribed Japanese, Korean or Hindi
+  with the word-order gloss on, the pieces of each line. The built-in browser translator runs on your
   device and sends nothing.
 - **The AI model you chose**, if any: the word or line you ask about, with the lines around it, or the
   word when you press "Look up with AI". The two on-device options send nothing.
@@ -368,6 +369,13 @@ never starts listening by itself.
   sentence ends (eight Japanese sentences played through a tab: five to seven exactly right). Lines land on
   the video's timeline up to a second late. If the companion doesn't answer or has no Nemotron, Glossa says
   so and uses the speech pack.
+- **Word-order gloss for Japanese, Korean and Hindi.** These languages put the verb last, so a translation of
+  a sentence still being spoken can't be right until it ends. Glossa adds a gloss between the line and its
+  translation that follows the speaker piece by piece, the way an interpreter works ("yesterday · at the
+  station · to a friend · met"); hover a piece to see the words it glosses. By default it shows while the line
+  is spoken and until its translation is there; Settings → General can show it always or turn it off. It uses
+  your translator: an AI model glosses the pieces in one request, other translators translate each piece on
+  its own (with DeepL that uses more of your quota).
 - **Chrome and Edge only** for now. Firefox has no tab audio capture for extensions.
 - Pages with protected video (DRM) may give silence. That isn't verified here.
 
@@ -389,6 +397,7 @@ pnpm dev:firefox    # same, in Firefox
 pnpm test           # unit tests (Vitest)
 pnpm --filter @glossa/core eval qwen3:8b   # Japanese→English translation check against a local Ollama model
                                            # (EVAL_SUITE=es-en.json for Spanish→English)
+pnpm --filter @glossa/core eval:gloss qwen3:8b   # word-order gloss check (Japanese, Korean, Hindi)
 pnpm typecheck
 pnpm build
 pnpm --filter @glossa/extension zip   # a .zip of the build

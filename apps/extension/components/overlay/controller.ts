@@ -22,7 +22,9 @@ import {
   parseTtmlSubtitles,
   romajiSpans,
   rubySpans,
+  settledGlossChunks,
   subtitleContext,
+  wantsSourceOrderGloss,
   type Cue,
   type ExplainRequest,
   type RubySpan,
@@ -37,7 +39,7 @@ import { MAX_SUBTITLE_POSITION, updateSettings, watchSettings, type Settings, ty
 import type { Store } from '@/lib/store';
 import { loadTranscript, saveTranscript } from '@/lib/transcript-store';
 import { getKnown, getVocab, saveWord, setKnown, vocabKey, watchKnown, watchVocab } from '@/lib/vocab-store';
-import type { CardAnchor, CardState, LineTranslation, OverlayState, TrackOption } from './state';
+import type { CardAnchor, CardState, GlossPiece, LineTranslation, OverlayState, TrackOption } from './state';
 
 /** `TrackOption.key` of the lines recognised from the video's audio. */
 export const TRANSCRIPT_KEY = 'transcript';
@@ -64,6 +66,10 @@ const SENTENCE_GAP = 2;
 export const PREVIOUS_LINE_SECONDS = 8;
 /** At most one live translation per this many ms, so the translation doesn't change with every word. */
 const LIVE_TRANSLATE_MS = 700;
+/** After a failed gloss request, wait this long before asking again, so a broken model isn't asked with every word. */
+const GLOSS_RETRY_MS = 5000;
+/** The gloss cache starts over past this many pieces. */
+const GLOSS_CACHE_SIZE = 2000;
 /** A live line that ends without text stays this long, so it doesn't blink out. */
 const LIVE_HOLD_MS = 1500;
 /** Auto-pause fires this many seconds before a line ends, so the last word isn't cut off by the next line. */
@@ -138,6 +144,12 @@ export abstract class SubtitleController {
   private liveEndTimer: number | undefined;
   /** Translations shown while a line's own translation loads, by cue index. */
   private readonly drafts = new Map<number, string>();
+  /** Glosses by piece, for the current language pair and translator: a piece reads the same wherever it's spoken. */
+  private readonly glossCache = new Map<string, string>();
+  /** Lines waiting for their gloss, by index (LIVE_INDEX for the live line). One request runs at a time. */
+  private readonly glossQueue = new Map<number, { text: string; settledLength?: number }>();
+  private glossBusy = false;
+  private glossRetryAt = 0;
   private readonly clock = new MediaClock();
   private lastClockSample = 0;
   /** What was already listened to; replaying it shows the lines Glossa has instead of recognising them again. */
@@ -269,11 +281,14 @@ export abstract class SubtitleController {
     this.livePrevious = undefined;
     this.liveQueued = null;
     this.liveGeneration++;
+    this.glossQueue.delete(LIVE_INDEX);
     if (this.store.get().live) {
       this.store.set((state) => {
         const next = new Map(state.lineTranslations);
         next.delete(LIVE_INDEX);
-        return { live: undefined, lineTranslations: next };
+        const glosses = new Map(state.glosses);
+        glosses.delete(LIVE_INDEX);
+        return { live: undefined, lineTranslations: next, glosses };
       });
     }
   }
@@ -308,6 +323,7 @@ export abstract class SubtitleController {
       this.liveTranslated = whole;
       this.requestLiveTranslation(whole);
     }
+    if (settled) this.requestGloss(LIVE_INDEX, shown, offset + settled.length);
   }
 
   /** Translates the newest live text, one request at a time and at most every LIVE_TRANSLATE_MS. */
@@ -395,6 +411,8 @@ export abstract class SubtitleController {
         if (this.store.get().trackKey === TRANSCRIPT_KEY) {
           this.extendTrack(cues);
           this.translateAhead();
+          // The finished line keeps the live line's gloss and gets its last piece.
+          if (event.kind === 'lines' && cues.length > 0) this.requestGloss(cues.length - 1, cues.at(-1)!.text);
           this.store.set({ notice: undefined });
           // A recognised line arrives after it was spoken, so "pause after every line" pauses when it arrives.
           const video = this.video;
@@ -431,6 +449,7 @@ export abstract class SubtitleController {
   /** Called after the native language changed; YouTube reloads its translated track. */
   protected onNativeLanguageChanged(): void {
     this.store.set({ lineTranslations: new Map() });
+    this.resetGlosses();
     this.translateAround(this.store.get().displayIndex);
   }
 
@@ -442,7 +461,10 @@ export abstract class SubtitleController {
     if (settings.nativeLanguage !== previous.nativeLanguage) this.onNativeLanguageChanged();
     else if (settings.translator !== previous.translator || JSON.stringify(settings.ai) !== JSON.stringify(previous.ai)) {
       this.store.set({ lineTranslations: new Map() });
-      this.ensureLineTranslation(this.store.get().displayIndex);
+      this.resetGlosses();
+      this.translateAround(this.store.get().displayIndex);
+    } else if (settings.sourceGloss !== previous.sourceGloss || settings.translationDisplay !== previous.translationDisplay) {
+      this.translateAround(this.store.get().displayIndex);
     }
     if (settings.enabled !== previous.enabled) {
       this.onEnabledChanged(settings.enabled);
@@ -457,12 +479,15 @@ export abstract class SubtitleController {
     this.trackGeneration++;
     this.autoPausedIndex = -1;
     this.drafts.clear();
+    this.glossQueue.clear();
+    if (track?.lang !== this.store.get().track?.lang) this.glossCache.clear();
     this.store.set({
       status: !track ? 'idle' : track.cues.length > 0 ? 'ready' : 'no-subtitles',
       error: undefined,
       track,
       translationTrack: undefined,
       lineTranslations: new Map(),
+      glosses: new Map(),
       displayIndex: -1,
       card: undefined,
       ...patch,
@@ -490,6 +515,7 @@ export abstract class SubtitleController {
           if (index >= kept && line.state === 'done' && !this.drafts.has(index)) this.drafts.set(index, line.value);
           return index < kept || index === LIVE_INDEX;
         })),
+        glosses: new Map([...state.glosses].filter(([index]) => index < kept || index === LIVE_INDEX)),
       }));
       if (kept < old.length) this.translateAround(this.store.get().displayIndex);
     } else this.setTrack({ ...track, cues }, { translationTrack: this.store.get().translationTrack });
@@ -511,6 +537,8 @@ export abstract class SubtitleController {
   protected translateAround(index: number): void {
     this.ensureLineTranslation(index);
     this.ensureLineTranslation(index + 1);
+    const cue = this.store.get().track?.cues[index];
+    if (cue) this.requestGloss(index, cue.text);
   }
 
   // --------------------------------------------------------------- playback
@@ -641,6 +669,128 @@ export abstract class SubtitleController {
     // still sees the user gesture it needs to download a language pack.
     if (settings.translator === 'browser') return this.browserTranslator.translate(request);
     return sendMessage('translate', request);
+  }
+
+  // ---------------------------------------------------------------- glosses
+
+  /** Whether lines get a source-order gloss (#46): transcribed Japanese, Korean or Hindi, with the setting on. */
+  private glossesWanted(): boolean {
+    const { track, trackKey, settings } = this.store.get();
+    return (
+      !!track &&
+      trackKey === TRANSCRIPT_KEY &&
+      settings.enabled &&
+      settings.sourceGloss !== 'off' &&
+      settings.translationDisplay !== 'hide' &&
+      wantsSourceOrderGloss(track.lang, settings.nativeLanguage)
+    );
+  }
+
+  private glossKey(chunk: string): string {
+    return `${this.store.get().settings.nativeLanguage}|${chunk}`;
+  }
+
+  /** Forgets every gloss, e.g. after the translator changed. */
+  private resetGlosses(): void {
+    this.glossCache.clear();
+    this.glossQueue.clear();
+    this.glossRetryAt = 0;
+    this.store.set({ glosses: new Map() });
+  }
+
+  /**
+   * Glosses a line piece by piece in the speaker's order: while it's spoken (`settledLength` given),
+   * its settled pieces; once it's finished, all of them. Pieces glossed before show at once.
+   */
+  private requestGloss(index: number, text: string, settledLength?: number): void {
+    if (!this.glossesWanted()) return;
+    const { settings, lineTranslations } = this.store.get();
+    // A finished line's gloss is hidden once its translation is there, unless it's always shown.
+    if (index !== LIVE_INDEX && settings.sourceGloss === 'pending' && lineTranslations.get(index)?.state === 'done') return;
+    if (!this.showGloss(index, text, settledLength)) {
+      this.glossQueue.set(index, { text, settledLength });
+      void this.runGlossQueue();
+    }
+  }
+
+  /** Shows the pieces of a line glossed so far, in order. Says whether all of them are. */
+  private showGloss(index: number, text: string, settledLength?: number): boolean {
+    const lang = this.store.get().track?.lang;
+    if (!lang) return true;
+    const chunks = settledGlossChunks(text, lang, settledLength);
+    const pieces: GlossPiece[] = [];
+    for (const chunk of chunks) {
+      const gloss = this.glossCache.get(this.glossKey(chunk));
+      if (gloss === undefined) break;
+      pieces.push({ source: chunk, gloss });
+    }
+    const shown = this.store.get().glosses.get(index);
+    const prefixOfShown = pieces.every((piece, i) => piece.source === shown?.[i]?.source);
+    // A live line keeps what it shows until more of it is glossed, so the row doesn't flicker when the
+    // recogniser briefly settles less of it.
+    const keep = prefixOfShown && (index === LIVE_INDEX || pieces.length === (shown?.length ?? 0));
+    if (!keep) {
+      this.store.set((state) => {
+        const glosses = new Map(state.glosses);
+        if (pieces.length > 0) glosses.set(index, pieces);
+        else glosses.delete(index);
+        return { glosses };
+      });
+    }
+    return pieces.length === chunks.length;
+  }
+
+  /** Works through the waiting lines one request at a time, the live line first. */
+  private async runGlossQueue(): Promise<void> {
+    if (this.glossBusy || Date.now() < this.glossRetryAt) return;
+    this.glossBusy = true;
+    try {
+      while (this.glossQueue.size > 0) {
+        const index = this.glossQueue.has(LIVE_INDEX) ? LIVE_INDEX : this.glossQueue.keys().next().value!;
+        const job = this.glossQueue.get(index)!;
+        this.glossQueue.delete(index);
+        const lang = this.store.get().track?.lang;
+        if (!lang || !this.glossesWanted()) continue;
+        const chunks = settledGlossChunks(job.text, lang, job.settledLength);
+        const first = chunks.findIndex((chunk) => !this.glossCache.has(this.glossKey(chunk)));
+        if (first === -1) {
+          this.showGloss(index, job.text, job.settledLength);
+          continue;
+        }
+        const missing = [...new Set(chunks.slice(first).filter((chunk) => !this.glossCache.has(this.glossKey(chunk))))];
+        const before = chunks.slice(0, first).join(baseLanguage(lang) === 'ja' ? '' : ' ');
+        const generation = index === LIVE_INDEX ? this.liveGeneration : this.trackGeneration;
+        let glosses: string[];
+        try {
+          glosses = await this.glossPieces(missing, before, lang);
+        } catch {
+          this.glossRetryAt = Date.now() + GLOSS_RETRY_MS;
+          this.glossQueue.clear();
+          break;
+        }
+        if (this.store.get().track?.lang !== lang) continue;
+        if (this.glossCache.size > GLOSS_CACHE_SIZE) this.glossCache.clear();
+        // A piece the model left out shows as "…" instead of being asked for again with every word.
+        missing.forEach((chunk, i) => this.glossCache.set(this.glossKey(chunk), glosses[i]?.trim() ?? ''));
+        if (generation === (index === LIVE_INDEX ? this.liveGeneration : this.trackGeneration)) {
+          this.showGloss(index, job.text, job.settledLength);
+        }
+      }
+    } finally {
+      this.glossBusy = false;
+    }
+  }
+
+  /**
+   * Glosses with the viewer's own translator: an AI model takes all pieces at once with the sentence so
+   * far; other translators take each piece alone, which is still in the speaker's order.
+   */
+  private glossPieces(chunks: string[], before: string, lang: string): Promise<string[]> {
+    const { settings } = this.store.get();
+    if (settings.translator === 'ai') {
+      return sendMessage('gloss', { chunks, from: lang, to: settings.nativeLanguage, before: before || undefined });
+    }
+    return Promise.all(chunks.map((chunk) => this.translate(chunk, lang)));
   }
 
   private setLineTranslation(index: number, value: LineTranslation): void {
