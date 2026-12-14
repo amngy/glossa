@@ -96,6 +96,31 @@ describe('placeSpokenLines / addTranscribedCues', () => {
     ];
     expect(addTranscribedCues(first, again).map((cue) => cue.text)).toEqual(['a', 'between', 'b', 'c']);
   });
+
+  it('does not duplicate a line that a second transcription cut at other points', () => {
+    const first = [
+      { start: 0, end: 2, text: 'A B' },
+      { start: 2, end: 4, text: 'C D' },
+      { start: 4, end: 6, text: 'E F' },
+    ];
+    // Straddles two lines, half of each: neither covers more than half of it alone.
+    expect(addTranscribedCues(first, [{ start: 1, end: 3, text: 'B C' }]).map((cue) => cue.text)).toEqual(['A B', 'C D', 'E F']);
+    // One long line where the first pass had two.
+    expect(addTranscribedCues(first, [{ start: 0, end: 4, text: 'A B C D' }]).map((cue) => cue.text)).toEqual([
+      'A B',
+      'C D',
+      'E F',
+    ]);
+  });
+
+  it('replaces short old lines that a new line mostly covers', () => {
+    const first = [
+      { start: 0, end: 1, text: 'A' },
+      { start: 3, end: 3.5, text: 'C' },
+    ];
+    const again = [{ start: 0.8, end: 5, text: 'B C D' }];
+    expect(addTranscribedCues(first, again).map((cue) => cue.text)).toEqual(['A', 'B C D']);
+  });
 });
 
 describe('segmentsToCues', () => {

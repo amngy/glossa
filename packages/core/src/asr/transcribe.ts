@@ -224,14 +224,24 @@ export function segmentsToCues(segments: readonly { start: number; end: number |
     .filter((cue) => cue.text && !NOT_SPEECH.test(cue.text));
 }
 
+/** Seconds of `cue` that `others` cover together. */
+function coveredSeconds(cue: Cue, others: readonly Cue[]): number {
+  let seconds = 0;
+  for (const other of others) seconds += Math.max(0, Math.min(other.end, cue.end) - Math.max(other.start, cue.start));
+  return seconds;
+}
+
 /**
- * Adds new lines to the transcript. A line that mostly covers time that already has one is dropped,
- * so rewatching a part doesn't duplicate it. Returns a new array sorted by start.
+ * Adds new lines to the transcript, so rewatching or transcribing a part again doesn't duplicate it.
+ * The engine can cut the same speech at other points the second time, so overlap is summed over all
+ * lines: a new line whose time the existing lines mostly cover together is dropped, and an existing
+ * line that the new lines mostly cover is replaced by them. Returns a new array sorted by start.
  */
 export function addTranscribedCues(existing: readonly Cue[], incoming: readonly Cue[]): Cue[] {
-  const covered = (cue: Cue) =>
-    existing.some((other) => Math.min(other.end, cue.end) - Math.max(other.start, cue.start) > (cue.end - cue.start) / 2);
-  return [...existing, ...incoming.filter((cue) => !covered(cue))].sort((a, b) => a.start - b.start);
+  const mostly = (cue: Cue, others: readonly Cue[]) => coveredSeconds(cue, others) > (cue.end - cue.start) / 2;
+  const added = incoming.filter((cue) => !mostly(cue, existing));
+  const kept = existing.filter((cue) => !mostly(cue, added));
+  return [...kept, ...added].sort((a, b) => a.start - b.start);
 }
 
 /**
