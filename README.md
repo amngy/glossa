@@ -107,6 +107,20 @@ click **Load unpacked**, and choose `apps/extension/.output/chrome-mv3`.
 click **Load Temporary Add-on**, and choose `apps/extension/.output/firefox-mv3/manifest.json`.
 Firefox removes temporary add-ons when it closes, so load it again after a restart.
 
+**Firefox for Android (experimental, untested):** Glossa isn't on addons.mozilla.org, so on a phone it runs
+only as a temporary add-on loaded from a computer over USB.
+1. On the phone: turn on **Developer options** and **USB debugging** in Android's settings, then in Firefox
+   go to **Settings → Remote debugging via USB** and turn it on.
+2. On the computer: install [Android platform tools](https://developer.android.com/tools/releases/platform-tools)
+   so `adb` works, plug the phone in, accept the prompt on the phone, and run `adb devices` to get its ID.
+3. Run `pnpm android --adb-device <ID> --firefox-apk org.mozilla.firefox` (use `org.mozilla.firefox_beta`
+   for Beta, `org.mozilla.fenix` for Nightly). This builds for Firefox and starts it on the phone with Glossa
+   loaded. Glossa stays until you stop the command.
+
+On a phone the on-device model and tab transcription aren't available, and the keyboard shortcuts have no
+touch equivalent; use the toolbar buttons instead. The built-in translator is Chrome-only too, so choose
+LibreTranslate, DeepL or an AI model (for example Ollama on a computer on your network) on the settings page.
+
 ## Translation and AI options
 
 Everything is set up on the settings page. You can open it from the toolbar popup or from the gear icon
@@ -386,6 +400,7 @@ Saved words are on the settings page under **Saved words**:
 ```bash
 pnpm dev            # Chrome with the extension and hot reload, opens YouTube
 pnpm dev:firefox    # same, in Firefox
+pnpm android        # Firefox for Android over USB (see "Firefox for Android" above)
 pnpm test           # unit tests (Vitest)
 pnpm --filter @glossa/core eval qwen3:8b   # Japanese→English translation check against a local Ollama model
                                            # (EVAL_SUITE=es-en.json for Spanish→English)

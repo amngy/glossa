@@ -12,6 +12,7 @@
     "build:firefox": "pnpm model-libs && wxt build -b firefox",
     "zip": "pnpm model-libs && wxt zip",
     "zip:firefox": "pnpm model-libs && wxt zip -b firefox",
+    "android": "pnpm build:firefox && pnpm dlx web-ext@10 run -t firefox-android -s .output/firefox-mv3",
     "typecheck": "wxt prepare && tsc --noEmit",
     "postinstall": "wxt prepare",
     "model-libs": "node scripts/fetch-model-libs.mjs"
