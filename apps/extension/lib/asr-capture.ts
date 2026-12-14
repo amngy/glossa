@@ -2,6 +2,7 @@ import { browser, type Browser } from '#imports';
 import { COMPANION_HOST, encodePcm, Endpointer, mixToMono, segmentsToCues, type CompanionReply, type SpokenLine } from '@glossa/core';
 import { fromBase64, type AheadAudio, type AsrEvent, type AsrWorkerReply, type AsrWorkerRequest } from './asr';
 import { COMPANION_STREAM, type CompanionStreamMessage } from './companion';
+import { DirectAudioReader, type DirectFrames } from './direct-audio';
 import { sendMessage } from './messages';
 
 /** Whisper's input rate. */
@@ -12,6 +13,8 @@ const MAX_BACKLOG = 4;
 const MAX_AHEAD_BACKLOG = 40;
 /** Decoded audio that doesn't continue the previous chunk within this (seconds) starts a new run, e.g. after a seek. */
 const MAX_GAP = 0.1;
+/** How often (ms) at most the recognised look-ahead spans are reported to the tab. */
+const COVERAGE_INTERVAL_MS = 250;
 /** Look-ahead frames further apart than this (seconds) are from different places in the video, e.g. after a seek. */
 const MAX_INPUT_GAP = 1;
 
@@ -19,7 +22,12 @@ interface Waiting {
   /** Where the utterance starts: wall-clock ms for captured audio, media seconds for look-ahead audio. */
   startWall?: number;
   startMedia?: number;
+  /** The look-ahead SourceBuffer the audio came from. */
+  buffer?: number;
 }
+
+/** The look-ahead stream number of a plain video file's audio; the YouTube tap numbers its SourceBuffers from 0. */
+const DIRECT_BUFFER = -1;
 
 /** One SourceBuffer's look-ahead audio, decoded and cut at pauses on its media timeline. */
 interface AheadStream {
@@ -68,6 +76,9 @@ export class AsrSession {
   private readonly ahead = new Map<number, AheadStream>();
   /** The video's time with the latest look-ahead audio. */
   private playhead = 0;
+  private coverageTimer: ReturnType<typeof setTimeout> | undefined;
+  private direct: DirectAudioReader | null = null;
+  private lastCoverage = '';
 
   constructor(
     readonly tabId: number,
@@ -75,9 +86,11 @@ export class AsrSession {
     private readonly onEnd: () => void,
   ) {}
 
-  async start(streamId: string | undefined, language: string, pack: string, notice?: string): Promise<void> {
+  /** Without `streamId`, the audio comes from the page (`feed`), or from the video file at `src`. */
+  async start(streamId: string | undefined, language: string, pack: string, notice?: string, src?: string): Promise<void> {
     this.language = language;
     this.fromPage = !streamId;
+    if (!streamId && src) this.readDirect(src);
     this.emit({ kind: 'loading', message: notice ?? 'Loading the speech model…' });
     if (pack === COMPANION_HOST && streamId) this.openLive();
     if (streamId) await this.capture(streamId);
@@ -147,26 +160,52 @@ export class AsrSession {
 
   /** Look-ahead audio from the page. Each SourceBuffer gets its own decoder and endpointer. */
   feed(audio: AheadAudio): void {
-    if (this.stopped || !this.fromPage) return;
     if (audio.playhead !== undefined) this.playhead = audio.playhead;
-    let stream = this.ahead.get(audio.buffer);
+    const config = {
+      codec: audio.codec,
+      sampleRate: audio.sampleRate,
+      numberOfChannels: audio.channels,
+      description: audio.description ? fromBase64(audio.description) : undefined,
+    };
+    this.feedFrames(audio.buffer, config, audio.frames.map((frame) => ({ time: frame.time, data: fromBase64(frame.data) })));
+  }
+
+  /** The video's time, from the tab; speech behind it isn't recognised, and a file is read ahead of it. */
+  setPlayhead(time: number): void {
+    this.playhead = time;
+    this.direct?.setPlayhead(time);
+    this.pump();
+  }
+
+  /** Reads the audio of the video file at `src` ahead of the playhead, until the session stops. */
+  private readDirect(src: string): void {
+    const reader = new DirectAudioReader(src, (audio: DirectFrames, playhead) => {
+      if (this.stopped) return;
+      this.playhead = playhead;
+      const { track } = audio;
+      const config = { codec: track.codec, sampleRate: track.sampleRate ?? 44100, numberOfChannels: track.channels ?? 2, description: track.codecPrivate };
+      this.feedFrames(DIRECT_BUFFER, config, audio.frames);
+    });
+    this.direct = reader;
+    reader.run().catch((error: unknown) => {
+      if (!this.stopped) this.fail(error instanceof Error ? error.message : String(error));
+    });
+  }
+
+  private feedFrames(buffer: number, config: AudioDecoderConfig, frames: { time: number; data: Uint8Array }[]): void {
+    if (this.stopped || !this.fromPage) return;
+    let stream = this.ahead.get(buffer);
     if (!stream) {
       const decoder = new AudioDecoder({
-        output: (data) => this.onDecoded(audio.buffer, data),
+        output: (data) => this.onDecoded(buffer, data),
         // The buffer's next frames start a new decoder.
-        error: () => this.ahead.delete(audio.buffer),
+        error: () => this.ahead.delete(buffer),
       });
-      const config = {
-        codec: audio.codec,
-        sampleRate: audio.sampleRate,
-        numberOfChannels: audio.channels,
-        description: audio.description ? fromBase64(audio.description) : undefined,
-      };
       decoder.configure(config);
       stream = { decoder, config, lastInput: -Infinity, endpointer: new Endpointer({ sampleRate: SAMPLE_RATE }), start: 0, end: -Infinity };
-      this.ahead.set(audio.buffer, stream);
+      this.ahead.set(buffer, stream);
     }
-    for (const frame of audio.frames) {
+    for (const frame of frames) {
       // Chrome's decoder times its output by counting on from its first frame, so after a seek it would carry
       // on as if nothing happened; starting it afresh makes it take the new frame's time.
       if (Math.abs(frame.time - stream.lastInput) > MAX_INPUT_GAP && stream.lastInput !== -Infinity) {
@@ -174,7 +213,7 @@ export class AsrSession {
         stream.decoder.configure(stream.config);
       }
       stream.lastInput = frame.time;
-      stream.decoder.decode(new EncodedAudioChunk({ type: 'key', timestamp: Math.round(frame.time * 1e6), data: fromBase64(frame.data) }));
+      stream.decoder.decode(new EncodedAudioChunk({ type: 'key', timestamp: Math.round(frame.time * 1e6), data: frame.data }));
     }
   }
 
@@ -191,7 +230,7 @@ export class AsrSession {
     const stream = this.ahead.get(buffer);
     if (!stream || this.stopped) return;
     const enqueue = (utterances: { samples: Float32Array; start: number }[]) => {
-      for (const { samples, start } of utterances) this.enqueue({ samples, startMedia: stream.start + start / SAMPLE_RATE });
+      for (const { samples, start } of utterances) this.enqueue({ samples, startMedia: stream.start + start / SAMPLE_RATE, buffer });
     };
     if (Math.abs(time - stream.end) > MAX_GAP) {
       enqueue(stream.endpointer.flush());
@@ -200,11 +239,41 @@ export class AsrSession {
     }
     stream.end = end;
     enqueue(stream.endpointer.push(samples));
+    this.reportCoverage();
+  }
+
+  /**
+   * Tells the tab which stretches of look-ahead audio are done: decoded, cut, and either recognised (lines
+   * sent) or found silent. Each SourceBuffer's run counts from its start up to the first audio still waiting
+   * for the endpointer, in the queue, or in the model. At most every COVERAGE_INTERVAL_MS, and only on change.
+   */
+  private reportCoverage(): void {
+    if (!this.fromPage || this.coverageTimer !== undefined || this.stopped) return;
+    this.coverageTimer = setTimeout(() => {
+      this.coverageTimer = undefined;
+      if (this.stopped) return;
+      const pending = [...this.queue, ...this.waiting.values()];
+      const spans: { start: number; end: number }[] = [];
+      for (const [buffer, stream] of this.ahead) {
+        if (stream.end === -Infinity) continue;
+        let end = Math.min(stream.end, stream.start + stream.endpointer.settled / SAMPLE_RATE);
+        for (const item of pending) {
+          if (item.buffer === buffer && item.startMedia !== undefined && item.startMedia >= stream.start) end = Math.min(end, item.startMedia);
+        }
+        if (end > stream.start) spans.push({ start: Math.round(stream.start * 100) / 100, end: Math.round(end * 100) / 100 });
+      }
+      const key = JSON.stringify(spans);
+      if (key === this.lastCoverage) return;
+      this.lastCoverage = key;
+      this.emit({ kind: 'transcribed', spans });
+    }, COVERAGE_INTERVAL_MS);
   }
 
   stop(): void {
     if (this.stopped) return;
     this.stopped = true;
+    clearTimeout(this.coverageTimer);
+    this.direct?.stop();
     this.worker?.terminate();
     this.live?.disconnect();
     for (const { decoder } of this.ahead.values()) if (decoder.state !== 'closed') decoder.close();
@@ -238,7 +307,7 @@ export class AsrSession {
     if (this.busy || !this.ready || !next || !(this.worker || this.companion)) return;
     this.queue.shift();
     this.busy = true;
-    this.waiting.set(next.id, { startWall: next.startWall, startMedia: next.startMedia });
+    this.waiting.set(next.id, { startWall: next.startWall, startMedia: next.startMedia, buffer: next.buffer });
     if (this.companion) {
       sendMessage('companionTranscribe', { pcm: encodePcm(next.samples), language: this.language }).then(
         ({ segments }) => this.onReply({ type: 'lines', id: next.id, chunks: segments }),
@@ -257,7 +326,7 @@ export class AsrSession {
     if (this.stopped) return;
     if (reply.type === 'ready') {
       this.ready = true;
-      this.emit({ kind: 'listening', language: this.language });
+      this.emit({ kind: 'listening', language: this.language, ahead: this.fromPage });
       this.pump();
       return;
     }
@@ -268,6 +337,7 @@ export class AsrSession {
         this.busy = false;
         this.emit({ kind: 'error', message: reply.message });
         this.pump();
+        this.reportCoverage();
       }
       return;
     }
@@ -289,5 +359,6 @@ export class AsrSession {
       }
     }
     this.pump();
+    this.reportCoverage();
   }
 }

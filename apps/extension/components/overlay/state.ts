@@ -15,6 +15,12 @@ export type Async<T> =
  */
 export type LineTranslation = Async<string> | { state: 'needs-click' };
 
+/** One piece of a line, as spoken, and what it means. */
+export interface GlossPiece {
+  source: string;
+  gloss: string;
+}
+
 /** Where to draw a card, in pixels relative to the subtitle box. */
 export interface CardAnchor {
   /** Horizontal center of the clicked element. */
@@ -93,6 +99,8 @@ export interface OverlayState {
   /** Index into `track.cues` of the line on screen, or -1. */
   displayIndex: number;
   lineTranslations: ReadonlyMap<number, LineTranslation>;
+  /** Source-order glosses of transcribed lines (#46), keyed like `lineTranslations`, glossed pieces in order. */
+  glosses: ReadonlyMap<number, readonly GlossPiece[]>;
   /** Whether the player's controls are showing (or the mouse is over the video); this reveals the toolbar. */
   controlsVisible: boolean;
   /**
@@ -123,6 +131,7 @@ export function initialState(settings: Settings): OverlayState {
     trackKey: null,
     displayIndex: -1,
     lineTranslations: new Map(),
+    glosses: new Map(),
     controlsVisible: false,
     controlsHeight: 0,
     hovering: false,

@@ -1,0 +1,48 @@
+{
+  "to": "en",
+  "cases": [
+    {
+      "id": "ja-station",
+      "from": "ja",
+      "text": "昨日、駅で友達に会いました。",
+      "expect": [["yesterday"], ["station"], ["friend"], ["met|saw|meet"]]
+    },
+    {
+      "id": "ja-live-start",
+      "from": "ja",
+      "before": "明日は",
+      "text": "朝早く空港へ行かなければならない。",
+      "expect": [["morning|early"], ["airport"], ["go|must|have to|need"]]
+    },
+    {
+      "id": "ja-relative-clause",
+      "from": "ja",
+      "text": "先週買った本はまだ読んでいない。",
+      "expect": [["last week"], ["bought"], ["book"], ["yet|still"], ["read|haven't|not"]]
+    },
+    {
+      "id": "ko-station",
+      "from": "ko",
+      "text": "어제 역에서 친구를 만났어요.",
+      "expect": [["yesterday"], ["station"], ["friend"], ["met|meet|saw"]]
+    },
+    {
+      "id": "ko-plan",
+      "from": "ko",
+      "text": "저는 내일 부산에 갈 거예요.",
+      "expect": [["\\bi\\b|me"], ["tomorrow"], ["busan"], ["go|will"], ["will|going"]]
+    },
+    {
+      "id": "hi-station",
+      "from": "hi",
+      "text": "मैं कल स्टेशन पर अपने दोस्त से मिला था।",
+      "expect": [["\\bi\\b"], ["yesterday"], ["station"], ["my|own"], ["friend"], ["met|meet|had"]]
+    },
+    {
+      "id": "hi-book",
+      "from": "hi",
+      "text": "राम ने किताब पढ़ी।",
+      "expect": [["ram"], ["book"], ["read"]]
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 import { browser, defineBackground } from '#imports';
-import { baseLanguage, chineseReadings, COMPANION_HOST, decodePcm, LlmDictionary, LlmExplainer, LruCache, packVoiceInput, WiktionaryDictionary } from '@glossa/core';
+import { baseLanguage, chineseReadings, COMPANION_HOST, decodePcm, LlmDictionary, LlmExplainer, LlmGlosser, LruCache, packVoiceInput, WiktionaryDictionary } from '@glossa/core';
 import { COMPANION_STREAM, CompanionSpeechModel, type CompanionStreamMessage } from '@/lib/companion';
 import { isAsrEnvelope, type AsrEnvelope } from '@/lib/asr';
 import { handleMessages, type MessageMap } from '@/lib/messages';
@@ -8,7 +8,8 @@ import { installedSpeechPack, isPackInstalled, VOICE_PACK } from '@/lib/packs';
 import { createChatModel, createTranslator, describeNetworkError } from '@/lib/providers';
 import { syncServerRules } from '@/lib/server-rules';
 import { getSettings, updateSettings, watchSettings } from '@/lib/settings';
-import { spokenLanguageFor, startTranscribing, TAB_CAPTURE, usesLookAhead } from '@/lib/transcribe';
+import { originPattern } from '@/lib/permissions';
+import { findDirectVideo, spokenLanguageFor, startTranscribing, TAB_CAPTURE, usesLookAhead } from '@/lib/transcribe';
 import { syncVideoSites, watchVideoSites } from '@/lib/video-sites';
 
 export default defineBackground(() => {
@@ -48,7 +49,7 @@ export default defineBackground(() => {
     await browser.runtime.openOptionsPage();
   });
 
-  async function asrStart({ tabId, streamId, language, pack, phrases }: MessageMap['asrStart']['request']): Promise<null> {
+  async function asrStart({ tabId, streamId, src, language, pack, phrases }: MessageMap['asrStart']['request']): Promise<null> {
     let notice: string | undefined;
     // Audio goes to the companion if it answers (tab audio only if it has a live engine); otherwise to the pack.
     if ((await getSettings()).companion) {
@@ -61,7 +62,7 @@ export default defineBackground(() => {
         notice = 'The desktop companion can’t take this audio, so the speech pack is used. Loading it…';
       }
     }
-    await askOffscreen({ type: 'asr-start', tabId, streamId, language, pack, notice, phrases });
+    await askOffscreen({ type: 'asr-start', tabId, streamId, src, language, pack, notice, phrases });
     return null;
   }
 
@@ -77,7 +78,12 @@ export default defineBackground(() => {
     },
 
     lookup({ word, lang }) {
-      return cached(`d|${lang}|${word}`, () => dictionary.lookup(word, lang));
+      // A failed fetch is a TypeError; Wiktionary has no URL in settings, so the generic advice doesn't fit.
+      const load = () =>
+        dictionary.lookup(word, lang).catch((error: unknown) => {
+          throw error instanceof TypeError ? new Error('Glossa couldn’t reach Wiktionary. Check your connection.') : error;
+        });
+      return cached(`d|${lang}|${word}`, load);
     },
 
     // On request only: it sends the word to the viewer's AI model, for what Wiktionary lacks.
@@ -93,6 +99,14 @@ export default defineBackground(() => {
       if (!model) throw new Error('Choose an AI provider in Glossa’s settings to get explanations.');
       const key = `e|${model.name}|${JSON.stringify(request)}`;
       return cached(key, () => new LlmExplainer(model).explain(request));
+    },
+
+    async gloss(request) {
+      const [model, settings] = await Promise.all([createChatModel(), getSettings()]);
+      if (!model) throw new Error('Choose an AI provider in Glossa’s settings.');
+      const aiModel = settings.ai.provider === 'on-device' ? settings.ai.onDeviceModel : settings.ai.model;
+      const key = `g|${settings.ai.provider}:${aiModel}|${request.from}>${request.to}|${JSON.stringify([request.before ?? '', request.chunks])}`;
+      return cached(key, () => new LlmGlosser(model).gloss(request));
     },
 
     async testAi() {
@@ -157,11 +171,15 @@ export default defineBackground(() => {
     if (command !== 'transcribe' || tab?.id === undefined) return;
     if (asrTab === tab.id) return void askOffscreen({ type: 'asr-stop' }).catch(() => {});
     const settings = await getSettings();
+    // A video file is read ahead only if its server was granted before (from the popup); a shortcut can't ask.
+    let directSrc = settings.lookAhead ? await findDirectVideo(tab) : null;
+    const server = directSrc && originPattern(directSrc);
+    if (server && !(await browser.permissions.contains({ origins: [server] }))) directSrc = null;
     // Without the audio permission, the popup asks for it (a shortcut can't).
-    const ahead = usesLookAhead(tab, settings) && (settings.companion || !!(await installedSpeechPack()));
+    const ahead = usesLookAhead(tab, settings, directSrc) && (settings.companion || !!(await installedSpeechPack()));
     if (!ahead && !(await browser.permissions.contains(TAB_CAPTURE))) return void browser.action.openPopup().catch(() => {});
     const tabId = tab.id;
-    startTranscribing(tab, settings, await spokenLanguageFor(tab.url, settings), asrStart).catch((error: unknown) => {
+    startTranscribing(tab, settings, await spokenLanguageFor(tab.url, settings), asrStart, directSrc).catch((error: unknown) => {
       const event = { kind: 'error', message: error instanceof Error ? error.message : String(error) } as const;
       void browser.tabs.sendMessage(tabId, { glossaAsr: true, tabId, event } satisfies AsrEnvelope).catch(() => {});
     });

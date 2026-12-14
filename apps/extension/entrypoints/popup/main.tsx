@@ -8,7 +8,8 @@ import { sendMessage } from '@/lib/messages';
 import { CHROME_SPEECH } from '@/lib/chrome-speech';
 import { installedSpeechPack, type Pack } from '@/lib/packs';
 import { getSettings, updateSettings, watchSettings, type Settings } from '@/lib/settings';
-import { isYouTube, rememberSpokenLanguage, spokenLanguageFor, startTranscribing, TAB_CAPTURE, usesLookAhead } from '@/lib/transcribe';
+import { originPattern } from '@/lib/permissions';
+import { findDirectVideo, isYouTube, rememberSpokenLanguage, spokenLanguageFor, startTranscribing, TAB_CAPTURE, usesLookAhead } from '@/lib/transcribe';
 import {
   addVideoSite,
   grantedVideoSites,
@@ -99,17 +100,22 @@ function Transcribe({ tab, settings }: { tab: Browser.tabs.Tab; settings: Settin
   const [active, setActive] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [language, setLanguage] = useState<string | null>(null);
+  /** The video file the page plays, if it's a plain `<video src>` that look-ahead can read. */
+  const [directSrc, setDirectSrc] = useState<string | null | undefined>(undefined);
   const tabId = tab.id;
   // Look-ahead needs a Whisper pack or the companion, not Chrome speech.
-  const ahead = usesLookAhead(tab, settings);
+  const ahead = usesLookAhead(tab, settings, directSrc);
+  const fileServer = directSrc ? originPattern(directSrc) : null;
 
   useEffect(() => {
     void installedSpeechPack().then((installed) => setPack(installed ?? null));
+    if (settings.lookAhead) void findDirectVideo(tab).then(setDirectSrc);
+    else setDirectSrc(null);
     void spokenLanguageFor(tab.url, settings).then(setLanguage);
     void sendMessage('asrStatus', null).then(({ tabId: current }) => setActive(current === tabId), () => {});
   }, [tabId]);
 
-  if (tabId === undefined || pack === undefined || language === null) return null;
+  if (tabId === undefined || pack === undefined || language === null || directSrc === undefined) return null;
 
   const engine = settings.chromeSpeech ? CHROME_SPEECH : pack?.id;
   // The background worker sends the audio to the desktop companion if it answers, otherwise to `engine`.
@@ -127,13 +133,19 @@ function Transcribe({ tab, settings }: { tab: Browser.tabs.Tab; settings: Settin
   }
 
   const start = async () => {
+    // Asked before any await: the browser asks for a permission only right after a click.
+    const fileAccess = aheadReady && fileServer ? browser.permissions.request({ origins: [fileServer] }) : null;
     setMessage('Starting…');
     try {
+      if (fileAccess && !(await fileAccess)) {
+        setMessage(`Glossa needs access to ${new URL(directSrc!).hostname} to read the video file ahead.`);
+        return;
+      }
       if (!aheadReady && !(await browser.permissions.contains(TAB_CAPTURE)) && !(await browser.permissions.request(TAB_CAPTURE))) {
         setMessage('Glossa needs permission to listen to this tab’s audio.');
         return;
       }
-      await startTranscribing(tab, settings, language);
+      await startTranscribing(tab, settings, language, undefined, aheadReady ? directSrc : null);
       window.close();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : String(error));
@@ -172,9 +184,11 @@ function Transcribe({ tab, settings }: { tab: Browser.tabs.Tab; settings: Settin
             Transcribe this video’s audio
           </button>
           <p class="popup-hint muted">
-            {ahead
-              ? 'On this device, from the audio YouTube has already loaded, so lines can be ready before they’re spoken.'
-              : 'On this device. Starts Glossa on the page too.'}{' '}
+            {ahead && directSrc
+              ? `On this device, from the video file, read ahead of playback so lines can be ready before they’re spoken. Glossa downloads the file’s audio from ${new URL(directSrc).hostname} a second time.`
+              : ahead
+                ? 'On this device, from the audio YouTube has already loaded, so lines can be ready before they’re spoken.'
+                : 'On this device. Starts Glossa on the page too.'}{' '}
             Shortcut: <kbd>Alt</kbd> <kbd>T</kbd>.
           </p>
         </>

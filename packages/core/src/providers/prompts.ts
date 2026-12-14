@@ -1,5 +1,5 @@
 import { baseLanguage, languageName } from '../text/language';
-import type { ExplainRequest, SubtitleContext, TranslationRequest } from './types';
+import type { ExplainRequest, GlossRequest, SubtitleContext, TranslationRequest } from './types';
 
 export const TUTOR_SYSTEM_PROMPT = `You are a language tutor built into a subtitle reader. A learner watching a video tapped a word or a subtitle line and wants a quick explanation.
 
@@ -60,6 +60,21 @@ export const TRANSLATOR_SYSTEM_PROMPT = `You are a professional subtitle transla
 - A line can be just part of a sentence that goes on in the next line. Then translate only that part.
 - Keep people's names, written in the target language's script.
 Reply with the translation only: no quotes, notes, explanations or alternatives.`;
+
+export const GLOSS_SYSTEM_PROMPT = `You help a learner follow speech as it is spoken, the way a simultaneous interpreter works: piece by piece, in the speaker's order, without waiting for the end of the sentence.
+You get numbered pieces of a sentence. Gloss each one on its own line, numbered like the input.
+- Keep the speaker's order. Never move meaning from one piece to another, even if the result isn't fluent.
+- Each gloss is a few words: what that piece means here. Give particles and endings only the meaning they add ("at the station", "to a friend", "met").
+- Use the earlier part of the sentence only to pick the right meaning.
+Reply with the numbered lines only: no notes, no full translation.`;
+
+export function buildGlossPrompt({ chunks, from, to, before }: GlossRequest): string {
+  return [
+    ...(before ? [`Earlier in the sentence, already glossed: "${before}"`, ''] : []),
+    `Gloss these ${languageName(from)} pieces into ${languageName(to)}, in this order:`,
+    ...chunks.map((chunk, i) => `${i + 1}. ${chunk}`),
+  ].join('\n');
+}
 
 export const DICTIONARY_SYSTEM_PROMPT = `You are a dictionary built into a subtitle reader. A learner tapped a word and wants its dictionary entry.
 Reply with one line per common meaning, each written as: part of speech | short definition

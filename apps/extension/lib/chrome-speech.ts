@@ -105,9 +105,16 @@ export class ChromeSpeechSession {
     const Phrase = phraseClass();
     if (Phrase && phrases.length > 0) recognition.phrases = phrases.map((phrase) => new Phrase(phrase, 2));
     recognition.addEventListener('result', (event) => this.onResult(event as ResultEvent));
-    recognition.addEventListener('error', (event) =>
-      this.fail(`Speech recognition stopped: ${(event as Event & { error?: string }).error ?? 'unknown error'}`),
-    );
+    recognition.addEventListener('error', (event) => {
+      const error = (event as Event & { error?: string }).error;
+      // A recognizer that can't take phrases says so instead of ignoring them; listen without the bias.
+      // Chrome ends the session after an error, and the 'end' handler below starts it again.
+      if (error === 'phrases-not-supported' && recognition.phrases?.length) {
+        recognition.phrases = [];
+        return;
+      }
+      this.fail(`Speech recognition stopped: ${error ?? 'unknown error'}`);
+    });
     // Chrome ends a session now and then; start again on the same track, still on-device only.
     recognition.addEventListener('end', () => {
       if (this.stopped) return;

@@ -113,36 +113,18 @@ export class Mp4Demuxer {
           this.track = { codec: 'mp4a.40.2', channels: view.getUint16(entry.body + 16), sampleRate: view.getUint32(entry.body + 24) >>> 16 };
           const esds = readBox(data, entry.body + 28);
           if (esds?.type === 'esds') this.esds(data.subarray(esds.body + 4, esds.end));
-        } else if (entry) this.track = { codec: entry.type };
+        } else if (entry?.type === 'enca') this.track = { codec: 'enca', encrypted: true };
+        else if (entry) this.track = { codec: entry.type };
       }
       at = box.end;
     }
   }
 
-  /** The AudioSpecificConfig, from the DecoderSpecificInfo inside the ES descriptor. */
   private esds(data: Uint8Array): void {
-    for (let at = 0; at < data.length; ) {
-      const tag = data[at++]!;
-      let size = 0;
-      for (let i = 0; i < 4; i++) {
-        const byte = data[at++] ?? 0;
-        size = (size << 7) | (byte & 0x7f);
-        if (!(byte & 0x80)) break;
-      }
-      if (tag === 0x03) {
-        // ES_ID, then flags that add optional fields before the nested descriptors.
-        const flags = data[at + 2] ?? 0;
-        at += 3 + (flags & 0x80 ? 2 : 0) + (flags & 0x40 ? 1 + (data[at + 3] ?? 0) : 0) + (flags & 0x20 ? 2 : 0);
-      } else if (tag === 0x04) at += 13;
-      else if (tag === 0x05) {
-        const config = data.slice(at, at + size);
-        if (this.track && config.length) {
-          this.track.codecPrivate = config;
-          // The audio object type is the config's first five bits (2 = AAC-LC, 5 = HE-AAC).
-          this.track.codec = `mp4a.40.${config[0]! >> 3}`;
-        }
-        return;
-      } else at += size;
+    const config = audioSpecificConfig(data);
+    if (this.track && config) {
+      this.track.codecPrivate = config;
+      this.track.codec = aacCodec(config);
     }
   }
 
@@ -208,6 +190,36 @@ export class Mp4Demuxer {
     }
   }
 }
+
+/** The AudioSpecificConfig, from the DecoderSpecificInfo inside an ES descriptor (an `esds` box's body after its version and flags). */
+export function audioSpecificConfig(data: Uint8Array): Uint8Array | null {
+  for (let at = 0; at < data.length; ) {
+    const tag = data[at++]!;
+    let size = 0;
+    for (let i = 0; i < 4; i++) {
+      const byte = data[at++] ?? 0;
+      size = (size << 7) | (byte & 0x7f);
+      if (!(byte & 0x80)) break;
+    }
+    if (tag === 0x03) {
+      // ES_ID, then flags that add optional fields before the nested descriptors.
+      const flags = data[at + 2] ?? 0;
+      at += 3 + (flags & 0x80 ? 2 : 0) + (flags & 0x40 ? 1 + (data[at + 3] ?? 0) : 0) + (flags & 0x20 ? 2 : 0);
+    } else if (tag === 0x04) at += 13;
+    else if (tag === 0x05) {
+      const config = data.slice(at, at + size);
+      return config.length ? config : null;
+    } else at += size;
+  }
+  return null;
+}
+
+/** The WebCodecs codec string for AAC: the audio object type is the config's first five bits (2 = AAC-LC, 5 = HE-AAC). */
+export function aacCodec(config: Uint8Array): string {
+  return `mp4a.40.${config[0]! >> 3}`;
+}
+
+export { readBox as readMp4Box, type Box as Mp4Box };
 
 function findMoof(data: Uint8Array): number {
   for (let i = 0; i + 8 <= data.length; i++) {

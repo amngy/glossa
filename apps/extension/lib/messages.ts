@@ -1,5 +1,5 @@
 import { browser } from '#imports';
-import type { DictionaryEntry, ExplainRequest, ReadingToken, SpeechSegment, TranslationRequest } from '@glossa/core';
+import type { DictionaryEntry, ExplainRequest, GlossRequest, ReadingToken, SpeechSegment, TranslationRequest } from '@glossa/core';
 import type { AsrStatus } from './asr';
 import type { OnDeviceStatus } from './on-device';
 
@@ -10,6 +10,8 @@ export interface MessageMap {
   /** The same lookup, answered by the configured AI model. */
   lookupAi: { request: { word: string; lang: string }; response: DictionaryEntry[] };
   explain: { request: ExplainRequest; response: string };
+  /** Glosses pieces of a sentence in the speaker's order, with the configured AI model. */
+  gloss: { request: GlossRequest; response: string[] };
   /** Runs a tiny request against the configured AI provider. */
   testAi: { request: null; response: string };
   /** Runs a tiny request against the configured translator. */
@@ -26,9 +28,10 @@ export interface MessageMap {
   speak: { request: { text: string; lang: string }; response: boolean };
   /**
    * Starts recognising the speech in a tab's audio. `streamId` comes from tabCapture.getMediaStreamId;
-   * without it, the YouTube page sends the audio its player has buffered (look-ahead).
+   * without it, the YouTube page sends the audio its player has buffered (look-ahead), or, with `src`,
+   * the offscreen document reads the audio of that video file ahead of the playhead.
    */
-  asrStart: { request: { tabId: number; streamId?: string; language: string; pack: string; phrases?: string[] }; response: null };
+  asrStart: { request: { tabId: number; streamId?: string; src?: string; language: string; pack: string; phrases?: string[] }; response: null };
   asrStop: { request: null; response: null };
   /** Pauses recognition while the viewer replays a part that was already transcribed. */
   asrHold: { request: { hold: boolean }; response: null };

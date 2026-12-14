@@ -19,24 +19,31 @@ function Definitions({
   aiEnabled: boolean;
 }) {
   const { entries, word } = card;
+  const lookUpWithAi = aiEnabled && !card.aiLookup && (
+    <>
+      {' '}
+      <button class="glossa-link" onMouseDown={keepFocus} onClick={() => controller.lookupWithAi()}>
+        Look up with AI
+      </button>
+    </>
+  );
   switch (entries.state) {
     case 'loading':
       return <p class="glossa-muted">Looking up…</p>;
     case 'error':
-      return <p class="glossa-muted">Dictionary unavailable: {entries.message}</p>;
+      // Offline or Wiktionary down: the AI model (maybe a local one) can still define the word.
+      return (
+        <p class="glossa-muted">
+          Dictionary unavailable: {entries.message}
+          {lookUpWithAi}
+        </p>
+      );
     case 'done':
       if (entries.value.length === 0) {
         return (
           <p class="glossa-muted">
             No dictionary entry for “{word}”.
-            {aiEnabled && !card.aiLookup && (
-              <>
-                {' '}
-                <button class="glossa-link" onMouseDown={keepFocus} onClick={() => controller.lookupWithAi()}>
-                  Look up with AI
-                </button>
-              </>
-            )}
+            {lookUpWithAi}
           </p>
         );
       }
@@ -114,7 +121,8 @@ export function WordCard({ card, state, controller }: { card: CardState; state: 
     left: `${left}px`,
     width: `${width}px`,
     ...(below
-      ? { top: `${anchor.bottom + 10}px`, maxHeight: `${Math.max(anchor.spaceBelow - 20, 120)}px` }
+      ? // Below the whole subtitles, so the card doesn't cover the line's translation.
+        { top: `${anchor.boxHeight + 10}px`, maxHeight: `${Math.max(anchor.spaceBelow - (anchor.boxHeight - anchor.bottom) - 20, 120)}px` }
       : { bottom: `${anchor.boxHeight - anchor.top + 10}px`, maxHeight: `${Math.max(anchor.spaceAbove - 20, 120)}px` }),
   };
 
