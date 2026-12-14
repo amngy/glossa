@@ -81,6 +81,8 @@ export class YouTubeController extends SubtitleController {
   private readonly demuxers = new Map<number, WebmDemuxer | Mp4Demuxer>();
   private aheadBacklog: { videoId?: string; audio: AheadAudio }[] = [];
   private sendingAhead = false;
+  /** The video whose audio track is encrypted (DRM), so look-ahead can't decode it. */
+  private protectedVideo: string | null = null;
 
   protected onStart(): void {
     this.store.set({ canLoadFile: true });
@@ -171,6 +173,7 @@ export class YouTubeController extends SubtitleController {
     const frames = demuxer.push(bytes);
     if (append.replayed) demuxer.resync();
     const track = demuxer.track;
+    if (track?.encrypted && !append.ad && append.videoId && append.videoId === this.videoId) this.onProtectedAudio(append.videoId);
     const codec = track?.codec === 'A_OPUS' ? 'opus' : track?.codec.startsWith('mp4a.') ? track.codec : null;
     // Ads and AI dubs are read (to keep the stream in step) but not transcribed.
     if (append.ad || append.dubbed || frames.length === 0 || !track || !codec) return;
@@ -186,6 +189,29 @@ export class YouTubeController extends SubtitleController {
     this.aheadBacklog.push({ videoId: append.videoId, audio });
     if (this.aheadBacklog.length > AHEAD_BACKLOG) this.aheadBacklog.shift();
     if (this.sendingAhead && this.transcribing && append.videoId === this.videoId) this.sendAhead(audio);
+  }
+
+  /**
+   * DRM (#44): the player's audio is encrypted, so look-ahead has nothing it can decode. Glossa stops
+   * listening and shows YouTube's subtitles instead. Only the audio's own init segment counts: the
+   * `encrypted` event also fires for a video whose picture alone is protected, whose audio reads fine.
+   */
+  private onProtectedAudio(videoId: string): void {
+    if (this.protectedVideo === videoId) return;
+    this.protectedVideo = videoId;
+    if (this.transcribing && this.recognisingAhead) this.useCaptionsInstead();
+  }
+
+  private useCaptionsInstead(): void {
+    this.sendingAhead = false;
+    const reason = 'This video’s audio is protected (DRM), so Glossa can’t transcribe it ahead.';
+    const preferred = chooseDefaultTrack(this.captionTracks);
+    if (!preferred) {
+      this.stopTranscribing(`${reason} It has no subtitles.`);
+      return;
+    }
+    this.stopTranscribing(`${reason} Showing YouTube’s subtitles.`);
+    this.loadTrack(preferred);
   }
 
   /** Straight to the offscreen document, which only takes it while it transcribes this tab. */
@@ -249,6 +275,11 @@ export class YouTubeController extends SubtitleController {
   protected override onTranscriptionStart(): void {
     this.store.set({ tracks: this.trackOptions() });
     if (!this.store.get().settings.lookAhead) return;
+    if (this.protectedVideo === this.videoId && this.recognisingAhead) {
+      this.sendingAhead = true;
+      this.useCaptionsInstead();
+      return;
+    }
     // In case look-ahead was turned on during this video; then only audio appended from now on is read.
     this.postToPage({ type: 'audio-tap', on: true });
     this.sendingAhead = true;
@@ -258,13 +289,13 @@ export class YouTubeController extends SubtitleController {
 
   // shortcut: "live" = infinite duration or the player's live marker; both unchecked on a real stream.
   // NaN (no metadata yet, e.g. just after navigating) isn't live.
-  private isLive(video: HTMLVideoElement): boolean {
+  protected override isLiveVideo(video: HTMLVideoElement): boolean {
     return video.duration === Infinity || !!document.querySelector('#movie_player .ytp-live');
   }
 
   /** A live stream's timeline doesn't match the recording YouTube keeps under the same ID, so it isn't saved. */
   protected override transcriptCacheKey(): string | null {
-    return this.videoId && !(this.video && this.isLive(this.video)) ? `youtube:${this.videoId}` : null;
+    return this.videoId && !(this.video && this.isLiveVideo(this.video)) ? `youtube:${this.videoId}` : null;
   }
 
   /** Learner delay (#46): on a live stream, step back from the live edge so look-ahead has audio to read. */
@@ -272,7 +303,7 @@ export class YouTubeController extends SubtitleController {
     const video = this.video;
     if (!video || video.seekable.length === 0) return;
     const { length } = video.seekable;
-    if (!this.isLive(video)) return;
+    if (!this.isLiveVideo(video)) return;
     const target = learnerDelayTarget(video.currentTime, video.seekable.start(0), video.seekable.end(length - 1), this.store.get().settings.liveDelay);
     if (target !== null) video.currentTime = target;
   }

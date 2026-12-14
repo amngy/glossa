@@ -64,6 +64,25 @@ importers:
         specifier: 0.21.4
         version: 0.21.4(esbuild@0.28.2)(rolldown@1.2.13)(rollup@4.64.5)(typescript@5.9.3)(vite@7.3.6(@types/node@24.19.2)(jiti@2.7.0)(lightningcss@1.33.0))
 
+  apps/player:
+    dependencies:
+      '@glossa/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      preact:
+        specifier: 10.29.8
+        version: 10.29.8
+    devDependencies:
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+      vite:
+        specifier: 7.3.6
+        version: 7.3.6(@types/node@24.19.2)(jiti@2.7.0)(lightningcss@1.33.0)
+      vitest:
+        specifier: 5.0.3
+        version: 5.0.3(@types/node@24.19.2)(vite@7.3.6(@types/node@24.19.2)(jiti@2.7.0)(lightningcss@1.33.0))
+
   packages/core:
     dependencies:
       '@anthropic-ai/sdk':

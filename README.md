@@ -29,7 +29,7 @@ talks to. You can also run every one of those services yourself.
   If the page also has subtitles in your language, they become the line translation.
   See [Other sites](#other-sites).
 - **Word cards.** Click a word to see its translation, dictionary definitions from Wiktionary (with an
-  AI model, a "Look up with AI" button covers words Wiktionary lacks), and, with an AI model, an explanation of what it means
+  AI model, a "Look up with AI" button covers words Wiktionary lacks, or all words when it can't be reached), and, with an AI model, an explanation of what it means
   *in this sentence*: grammar, conjugation, idioms. The model can run on your own computer, free and
   private. The Listen button reads the word aloud with an on-device voice for its language, if you have
   one, or with the opt-in offline voice pack. Voices that send the text to an online service are never used.
@@ -106,6 +106,20 @@ click **Load unpacked**, and choose `apps/extension/.output/chrome-mv3`.
 **Firefox:** run `pnpm --filter @glossa/extension build:firefox`. Then open `about:debugging#/runtime/this-firefox`,
 click **Load Temporary Add-on**, and choose `apps/extension/.output/firefox-mv3/manifest.json`.
 Firefox removes temporary add-ons when it closes, so load it again after a restart.
+
+**Firefox for Android (experimental, untested):** Glossa isn't on addons.mozilla.org, so on a phone it runs
+only as a temporary add-on loaded from a computer over USB.
+1. On the phone: turn on **Developer options** and **USB debugging** in Android's settings, then in Firefox
+   go to **Settings → Remote debugging via USB** and turn it on.
+2. On the computer: install [Android platform tools](https://developer.android.com/tools/releases/platform-tools)
+   so `adb` works, plug the phone in, accept the prompt on the phone, and run `adb devices` to get its ID.
+3. Run `pnpm android --adb-device <ID> --firefox-apk org.mozilla.firefox` (use `org.mozilla.firefox_beta`
+   for Beta, `org.mozilla.fenix` for Nightly). This builds for Firefox and starts it on the phone with Glossa
+   loaded. Glossa stays until you stop the command.
+
+On a phone the on-device model and tab transcription aren't available, and the keyboard shortcuts have no
+touch equivalent; use the toolbar buttons instead. The built-in translator is Chrome-only too, so choose
+LibreTranslate, DeepL or an AI model (for example Ollama on a computer on your network) on the settings page.
 
 ## Translation and AI options
 
@@ -267,13 +281,50 @@ instead. Cross-site subtitle tracks only load if the site allows it. If a player
 element into fullscreen, nothing can be drawn over it, so the browser shows the subtitles without clickable
 words. Most players put their whole player into fullscreen, and Glossa works there.
 
+## Web player (build it yourself)
+
+`apps/player` is Glossa as a web app (PWA) for your own video files, with the same subtitles, word cards
+and saved words. It's for devices that can't run the extension: tablets, phones, TVs, or a browser you
+don't want an extension in. There's no hosted copy; you build it and serve it yourself.
+
+```bash
+pnpm install
+pnpm --filter @glossa/player build     # static files in apps/player/dist
+pnpm --filter @glossa/player preview   # serves them at http://localhost:4173
+```
+
+Any static file server works too, for example `python3 -m http.server -d apps/player/dist`. Open the page,
+press **Open files** and pick a video together with its subtitle files (.srt, .vtt, .ass or .ttml), or drop
+them on the page. A subtitle file in your own language becomes the translation. Name files like
+`movie.ja.srt` so Glossa knows their language; otherwise it guesses and lets you correct it in the toolbar.
+
+- **Install it as an app** from the browser's menu. Browsers only allow that, and offline use, from
+  `localhost` or an HTTPS address. To use it on a phone or TV, serve `dist` over HTTPS on your network (for
+  example behind a reverse proxy with a certificate). Over plain HTTP the player still works, just not
+  installed or offline.
+- **Translator and AI.** The browser's built-in translator and AI only exist in Chrome and Edge on
+  computers. Elsewhere, point the player at Ollama, LM Studio or LibreTranslate on a computer in your
+  network (see [one server for a household](#translation-and-ai-options)). Because the player is a web page,
+  the server has to allow its address: start Ollama with `OLLAMA_ORIGINS=<the player's address>`, for
+  example `OLLAMA_ORIGINS=http://localhost:4173`. A player served over HTTPS can only reach servers over
+  HTTPS or on `localhost`; browsers block plain HTTP from secure pages. Hosted services work only if they
+  accept requests from web pages; the **Test** button tells you. DeepL doesn't, so it isn't offered.
+- **Videos** play if the browser can play them: MP4 (H.264) and WebM everywhere, MKV often in Chrome.
+  Subtitles inside the video file aren't read; extract them first, e.g. `ffmpeg -i movie.mkv movie.srt`.
+- **Not in the player yet:** Japanese furigana and romaji (pinyin works), subtitles from sound, the offline
+  voice, Glossa's downloadable on-device model, and Jellyfin or Plex libraries.
+
+Keys: <kbd>Space</kbd> or <kbd>K</kbd> play and pause, <kbd>←</kbd> <kbd>→</kbd> jump 5 seconds,
+<kbd>F</kbd> fullscreen, plus the [subtitle shortcuts](#keyboard-shortcuts-while-watching).
+
 ## Privacy
 
 Glossa has no server, collects no analytics, and never sees your data. Only these requests leave your
 browser:
 
 - **Wiktionary** (`en.wiktionary.org`): words you click, to look up definitions.
-- **The translator you chose**: words and lines you look at. The built-in browser translator runs on your
+- **The translator you chose**: words and lines you look at, and, for transcribed Japanese, Korean or Hindi
+  with the word-order gloss on, the pieces of each line. The built-in browser translator runs on your
   device and sends nothing.
 - **The AI model you chose**, if any: the word or line you ask about, with the lines around it, or the
   word when you press "Look up with AI". The two on-device options send nothing.
@@ -291,6 +342,10 @@ browser:
   (models) and GitHub (NVIDIA's NeMo-Speech.cpp release).
 - **YouTube**: Glossa reads the caption files the YouTube player already downloads, and, with
   "transcribe ahead" on, the audio it already downloaded. Neither is a new request.
+- **The server of a video file**, only with "transcribe ahead" on and only after you start transcribing a page
+  that plays a plain MP4 file and allow access to that server: Glossa downloads the file's index and the
+  audio ahead of the playhead from it (see [Subtitles from sound](#subtitles-from-sound)). Nothing is sent
+  to it but the requests for those parts of the file.
 
 On other sites Glossa only reads the subtitle tracks the page already loaded, or the file you pick. It
 sends nothing to those sites. On Stremio Web it reads the subtitle files and list Stremio already downloaded;
@@ -307,6 +362,12 @@ last 30 videos, until you delete them in Settings → Optional packs.
 
 The [desktop app](#desktop-app-mpv) sends the same requests to the same services, talks to mpv on your
 computer only, and keeps API keys in your system's credential store.
+The [web player](#web-player-build-it-yourself) makes the same requests as the extension, and no others: the
+dictionary, and the translator and AI model you chose. Your videos and subtitle files are opened from your
+device and never uploaded. Its settings, keys and saved words are kept in the browser's storage for the
+player's address, on that device only. A web page has no separate background script, so the player's own
+page code reads the keys; nothing else runs on that address if you serve only the player there. If you'd
+rather store no keys at all, use a server on your own network (Ollama, LM Studio, LibreTranslate).
 
 API keys stay in your browser's extension storage on this device. They aren't synced, and only Glossa's
 background script and its settings page read them. Glossa asks for permission to reach a server only when you save a setting
@@ -356,9 +417,11 @@ never starts listening by itself.
 - **Watching again on YouTube.** The recognised lines of the last 30 YouTube videos are saved in the
   extension's storage on this device, so opening the video again shows them at once, before its captions
   (unless the player already has captions on; the transcript is then in the track menu). Transcribing it
-  again recognises the whole video again and adds new lines; a line cut differently the second time can show
-  twice. Live streams aren't saved. Settings → Optional packs → "Delete saved
-  transcripts" removes them.
+  again recognises the whole video again and fills in what's missing. A new line whose time the saved
+  lines mostly cover is dropped, even when the second pass cuts the speech at other points. Live streams
+  aren't saved. Settings → Optional packs → "Delete saved transcripts" removes them. While the transcript
+  is shown, the download button in Glossa's toolbar saves its lines as a `.vtt` subtitle file, which Glossa
+  (or any player) can load again.
 - **Accuracy.** Small models make mistakes. Eight short Japanese sentences played through a tab: the base
   model got three exactly right and tiny one or two; the rest sounded right but had the wrong kanji or
   words. Expect more from clear speech without music. Whisper can also invent text for music or noise.
@@ -373,11 +436,33 @@ never starts listening by itself.
   serves (WebM/Opus, and MP4/AAC as in branded Chrome). With the [desktop companion](#desktop-companion-optional-windows)
   turned on, this audio is recognised by `large-v3` on your GPU instead, which is more accurate, and no
   speech pack is needed. If the companion doesn't answer, Glossa says so and uses the speech pack.
+  When the next line isn't ready (just after you start or skip, or when recognition falls behind), the
+  video pauses for up to 1.5 seconds and shows "Waiting for the next line…", then plays on; after a wait
+  that ran out, it doesn't wait again for 10 seconds unless the lines catch up. Turn this off under
+  "transcribe ahead" in Settings. It never waits on a live stream. If a video's audio is protected (DRM,
+  as on films YouTube sells or rents), Glossa can't read it ahead: it stops listening, says so, and shows
+  YouTube's subtitles instead.
+- **Ahead of time on other sites (experimental).** With "transcribe ahead" on, a page that plays a plain
+  MP4 file (`<video src="….mp4">`, not a stream the site feeds in pieces as most streaming sites do) is read
+  the same way: Glossa reads the file's index, then fetches the audio of the next minute in pieces with
+  Range requests, from the server the video comes from. The popup asks once for access to that server.
+  Only MP4 files with AAC audio; WebM files, streams (HLS, DASH) and protected files use tab audio as before
+  (turn "transcribe ahead" off) or say why they can't be read. Servers that answer multi-range requests
+  (nginx, Apache) send just the audio, about a tenth of the file; others (most CDNs) send the stretch whole,
+  so that part of the file is downloaded a second time. Some servers refuse requests that don't come from
+  their own page; Glossa then says what the server answered.
 - **Live with the desktop companion.** With the companion on, tab audio streams to Nemotron 3.5 on your
   GPU: words show up grey about a second after they're spoken and settle about half a second after the
   sentence ends (eight Japanese sentences played through a tab: five to seven exactly right). Lines land on
   the video's timeline up to a second late. If the companion doesn't answer or has no Nemotron, Glossa says
   so and uses the speech pack.
+- **Word-order gloss for Japanese, Korean and Hindi.** These languages put the verb last, so a translation of
+  a sentence still being spoken can't be right until it ends. Glossa adds a gloss between the line and its
+  translation that follows the speaker piece by piece, the way an interpreter works ("yesterday · at the
+  station · to a friend · met"); hover a piece to see the words it glosses. By default it shows while the line
+  is spoken and until its translation is there; Settings → General can show it always or turn it off. It uses
+  your translator: an AI model glosses the pieces in one request, other translators translate each piece on
+  its own (with DeepL that uses more of your quota).
 - **Chrome and Edge only** for now. Firefox has no tab audio capture for extensions.
 - Pages with protected video (DRM) may give silence. That isn't verified here.
 
@@ -396,9 +481,12 @@ Saved words are on the settings page under **Saved words**:
 ```bash
 pnpm dev            # Chrome with the extension and hot reload, opens YouTube
 pnpm dev:firefox    # same, in Firefox
+pnpm dev:player     # the web player with hot reload, at http://localhost:5173
+pnpm android        # Firefox for Android over USB (see "Firefox for Android" above)
 pnpm test           # unit tests (Vitest)
 pnpm --filter @glossa/core eval qwen3:8b   # Japanese→English translation check against a local Ollama model
                                            # (EVAL_SUITE=es-en.json for Spanish→English)
+pnpm --filter @glossa/core eval:gloss qwen3:8b   # word-order gloss check (Japanese, Korean, Hindi)
 pnpm typecheck
 pnpm build
 pnpm --filter @glossa/extension zip   # a .zip of the build
@@ -421,6 +509,8 @@ packages/core        Platform-independent logic, no browser APIs
 apps/companion       Desktop companion: GPU speech recognition over native messaging (Python, Windows installer)
 apps/desktop         Desktop app (Tauri): the extension's overlay over mpv; see its README
 apps/extension       Browser extension (WXT + Preact, Manifest V3)
+apps/player          Web player (PWA, Vite + Preact): your own video files with the extension's overlay.
+                     src/platform.ts stands in for the extension APIs that overlay code imports
   entrypoints/youtube-hook.content.ts   Runs in YouTube's page; sees caption requests, drives the player API
   entrypoints/youtube.content/          YouTube's controller: loads captions, sizes the overlay to the player
   entrypoints/video.content/            Any page's HTML5 video: <track>s or a subtitle file. Started from the popup
@@ -443,12 +533,15 @@ own API) to load the track you picked. Then it reuses that signed URL to downloa
 YouTube's machine translation of it with `&tlang=<your language>`. YouTube's own caption window is
 hidden while Glossa is on.
 
-`packages/core` doesn't depend on the extension, so a web player can reuse it later.
+`packages/core` doesn't depend on the extension. The web player reuses the extension's overlay files where
+they are: its build points their `#imports` (WXT's storage, messaging and content-script context) at
+`apps/player/src/platform.ts`, and answers the messages the background worker would in
+`apps/player/src/handlers.ts`.
 
 ## Roadmap
 
 Open work is tracked in [GitHub Issues](https://github.com/amngy/glossa/issues): more sites,
-a web player, mobile, learning tools, reading aids (pinyin, romaji), faster speech recognition (GPU,
+Jellyfin and Plex in the web player, mobile, learning tools, reading aids (pinyin, romaji), faster speech recognition (GPU,
 larger models; the plan is [#43](https://github.com/amngy/glossa/issues/43)) and better local models. Every feature keeps a local-first path; remote servers are
 opt-in. Glossa won't be published to the extension stores.
 

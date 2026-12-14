@@ -488,6 +488,21 @@ function Options() {
                   />
                   Translate the line before too (transcribed speech keeps it above the current line)
                 </label>
+                <Field label="Word-order gloss (transcribed Japanese, Korean, Hindi)">
+                  <select
+                    value={settings.sourceGloss}
+                    onChange={(event) => change({ sourceGloss: event.currentTarget.value as Settings['sourceGloss'] })}
+                  >
+                    <option value="pending">Until the translation is ready</option>
+                    <option value="always">Always</option>
+                    <option value="off">Off</option>
+                  </select>
+                </Field>
+                <p class="muted small">
+                  These languages put the verb last, so a translation has to wait for the end of the sentence. The gloss
+                  translates each piece as it’s spoken, in the speaker’s order. It uses your translator: an AI model in one
+                  request, other translators piece by piece (with DeepL, that uses more of your quota).
+                </p>
                 <Field label={`Size: ${Math.round(settings.fontScale * 100)}%`}>
                   <input
                     type="range"
@@ -751,8 +766,14 @@ function Options() {
               <div class="pack">
                 <label class="switch">
                   <input type="checkbox" checked={settings.lookAhead} onChange={(event) => change({ lookAhead: event.currentTarget.checked })} />
-                  On YouTube, transcribe ahead from the audio the player has already loaded (experimental)
+                  Transcribe ahead: on YouTube from the audio the player has already loaded, elsewhere from a plain video file (experimental)
                 </label>
+                {settings.lookAhead && (
+                  <label class="switch">
+                    <input type="checkbox" checked={settings.waitForLines} onChange={(event) => change({ waitForLines: event.currentTarget.checked })} />
+                    Pause briefly (up to 1.5 seconds) when the next line isn’t ready yet
+                  </label>
+                )}
                 {settings.lookAhead && (
                   <Field label="Live streams: stay behind the live edge">
                     <select value={settings.liveDelay} onChange={(event) => change({ liveDelay: Number(event.currentTarget.value) })}>

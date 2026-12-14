@@ -11,6 +11,12 @@ export type TranslatorChoice = 'browser' | 'ai' | 'libretranslate' | 'deepl';
  */
 export type AiProvider = 'none' | 'built-in' | 'on-device' | 'anthropic' | 'openai-compatible';
 export type TranslationDisplay = 'show' | 'blur' | 'hide';
+/**
+ * When transcribed Japanese, Korean or Hindi speech gets a gloss in the speaker's order (#46):
+ * `pending` while the fluent translation can't be final yet (the line is still spoken or its
+ * translation is loading), `always` under every line too.
+ */
+export type SourceGloss = 'off' | 'pending' | 'always';
 
 /** Highest the subtitles can be moved, in percent of the video's height, so they stay on screen. */
 export const MAX_SUBTITLE_POSITION = 80;
@@ -21,8 +27,10 @@ export interface Settings {
   nativeLanguage: string;
   /** The language spoken in videos Glossa transcribes; empty until the viewer picks one. */
   spokenLanguage: string;
-  /** On YouTube, transcribe from the audio the player has already buffered, ahead of the playhead (#44). Experimental. */
+  /** Transcribe ahead of the playhead (#44): on YouTube from the audio the player has buffered, elsewhere from a plain video file. Experimental. */
   lookAhead: boolean;
+  /** With look-ahead, pause briefly (at most 1.5 s) when the next line isn't recognised yet. */
+  waitForLines: boolean;
   /** Seconds to sit behind the live edge when transcribing a live stream with look-ahead, so there is audio to read ahead. 0: off. */
   liveDelay: number;
   /** Recognise speech with Chrome's on-device engine instead of a Whisper pack. Off until the viewer opts in. */
@@ -43,6 +51,7 @@ export interface Settings {
   translationDisplay: TranslationDisplay;
   /** With transcribed speech, also translate the line kept above the current one. */
   showPreviousTranslation: boolean;
+  sourceGloss: SourceGloss;
   pauseOnHover: boolean;
   autoPause: boolean;
   /** Underline words that are neither saved nor marked as known, so new ones stand out. */
@@ -77,6 +86,7 @@ export const DEFAULT_SETTINGS: Settings = {
   nativeLanguage: defaultNativeLanguage(),
   spokenLanguage: '',
   lookAhead: false,
+  waitForLines: true,
   liveDelay: 0,
   chromeSpeech: false,
   companion: false,
@@ -85,6 +95,7 @@ export const DEFAULT_SETTINGS: Settings = {
   ai: { provider: 'none', model: '', baseUrl: 'http://localhost:11434/v1', onDeviceModel: DEFAULT_ON_DEVICE_MODEL },
   translationDisplay: 'show',
   showPreviousTranslation: false,
+  sourceGloss: 'pending',
   pauseOnHover: true,
   autoPause: false,
   markNewWords: false,

@@ -6,7 +6,7 @@ import { MAX_SUBTITLE_POSITION } from '@/lib/settings';
 import { useStore, type Store } from '@/lib/store';
 import { vocabKey } from '@/lib/vocab-store';
 import { LIVE_INDEX, PREVIOUS_LINE_SECONDS, TRANSCRIPT_KEY, type SubtitleController } from './controller';
-import { FileIcon, MouseIcon, MoveIcon, NextIcon, PauseLineIcon, PreviousIcon, ReplayIcon, SettingsIcon, SparkleIcon, TranslateIcon } from './icons';
+import { DownloadIcon, FileIcon, MouseIcon, MoveIcon, NextIcon, PauseLineIcon, PreviousIcon, ReplayIcon, SettingsIcon, SparkleIcon, TranslateIcon } from './icons';
 import type { CardAnchor, OverlayState } from './state';
 import { WordCard } from './WordCard';
 
@@ -173,6 +173,27 @@ function Translation({ index, state, controller }: { index: number; state: Overl
   }
 }
 
+/**
+ * The line glossed piece by piece in the speaker's order (#46), for verb-final speech whose fluent
+ * translation has to wait for the end of the sentence. By default only until that translation is there.
+ */
+function Gloss({ index, state }: { index: number; state: OverlayState }) {
+  const { settings } = state;
+  const pieces = state.glosses.get(index);
+  if (!pieces?.length || settings.sourceGloss === 'off' || settings.translationDisplay === 'hide') return null;
+  if (settings.sourceGloss === 'pending' && index !== LIVE_INDEX && state.lineTranslations.get(index)?.state === 'done') return null;
+  const blurred = settings.translationDisplay === 'blur' ? ' glossa-blurred' : '';
+  return (
+    <div class={`glossa-gloss${blurred}`} aria-label="Word-order gloss">
+      {pieces.map((piece, i) => (
+        <span key={i} class="glossa-gloss-piece" title={piece.source}>
+          {piece.gloss || '…'}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 function Toolbar({
   state,
   controller,
@@ -299,6 +320,17 @@ function Toolbar({
           ))}
         </select>
       )}
+      {state.trackKey === TRANSCRIPT_KEY && !!track?.cues.length && (
+        <button
+          class="glossa-tool"
+          title="Save the transcribed lines as a subtitle file (.vtt)"
+          aria-label="Save the transcribed lines as a subtitle file"
+          onMouseDown={keepFocus}
+          onClick={() => controller.exportTranscript()}
+        >
+          <DownloadIcon />
+        </button>
+      )}
       {state.canLoadFile && (
         <>
           <button
@@ -398,6 +430,7 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
         {cue && (
           <div class="glossa-current">
             <Line cue={cue} index={cueIndex} state={state} controller={controller} anchorFor={anchorFor} settledLength={live?.settledLength} />
+            <Gloss index={cueIndex} state={state} />
             <Translation index={cueIndex} state={state} controller={controller} />
           </div>
         )}

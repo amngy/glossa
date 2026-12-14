@@ -20,7 +20,7 @@ pnpm build
 ## Where things go
 
 - **`packages/core`** is code that doesn't need a browser extension: parsing, text processing, providers,
-  exports. Anything that could also be used by the future web player or server belongs here. Add a Vitest
+  exports. Anything that could also be used by the web player (`apps/player`) or a server belongs here. Add a Vitest
   test next to similar ones in `packages/core/test`.
 - **`apps/extension`** is browser- and site-specific code. Each site gets its own content script in
   `entrypoints/`.

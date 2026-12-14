@@ -96,3 +96,21 @@ describe('mixToMono', () => {
     expect(mixToMono([new Float32Array(960)], 48000)).toHaveLength(320);
   });
 });
+
+describe('WebmDemuxer and DRM', () => {
+  it('marks an encrypted track and returns none of its frames', () => {
+    const encryptedInit = [
+      ...el([0x1a, 0x45, 0xdf, 0xa3], [0x42, 0x82, 0x84, 0x77, 0x65, 0x62, 0x6d]),
+      ...unknownSize([0x18, 0x53, 0x80, 0x67], [
+        ...el([0x16, 0x54, 0xae, 0x6b], el([0xae], [
+          ...el([0x86], [...'A_OPUS'].map((c) => c.charCodeAt(0))),
+          // ContentEncodings > ContentEncoding > ContentEncryption > ContentEncAlgo 5 (AES)
+          ...el([0x6d, 0x80], el([0x62, 0x40], el([0x50, 0x35], el([0x47, 0xe1], [5])))),
+        ])),
+      ]),
+    ];
+    const demuxer = new WebmDemuxer();
+    expect(demuxer.push(Uint8Array.from([...encryptedInit, ...media]))).toEqual([]);
+    expect(demuxer.track).toMatchObject({ codec: 'A_OPUS', encrypted: true });
+  });
+});

@@ -8,11 +8,13 @@ export { addNetflixWebVtt, netflixLoadedUrls, netflixTextTracks, netflixTrack, t
 export { hlsSegments, hlsSubtitles, type HlsSubtitles } from './subtitles/hls';
 export { disneyMainSegments, disneyPlaylistUrl } from './subtitles/disney-plus';
 export { parseYouTubeJson3 } from './subtitles/parse-youtube';
+export { formatWebVtt } from './subtitles/write-vtt';
 export { mergeOverlappingCues } from './subtitles/overlaps';
 export { findActiveCueIndex, findBestOverlap, findCueIndexAtOrBefore } from './subtitles/cue-index';
 export { subtitleContext, type SubtitleContextOptions } from './subtitles/context';
 
 export { tokenize, normalizeWord, type Token } from './text/segment';
+export { glossChunks, settledGlossChunks, wantsSourceOrderGloss } from './text/gloss';
 export { baseLanguage, languageName, languageFromFileName, languageFromSubtitleCode, COMMON_LANGUAGES } from './text/language';
 export { packVoiceInput, pickVoice, type VoiceLike } from './text/voice';
 export { rubyIn, rubyParts, rubySpans, type ReadingToken, type RubyPart, type RubySpan } from './text/ruby';
@@ -33,9 +35,11 @@ export {
   type SpokenLine,
   type Utterance,
 } from './asr/transcribe';
+export { ReadinessGate, type ReadinessAction, type ReadinessOptions } from './asr/readiness';
 export { isWebmInit, WebmDemuxer, type WebmFrame, type WebmTrack } from './asr/webm';
 export { isMp4Init, Mp4Demuxer, type Mp4Frame, type Mp4Track } from './asr/mp4';
-export { localSpeechTag, speechPhrases, startLocalOnly, type LocalRecognizer } from './asr/local-speech';
+export { mp4AudioIndex, readTopBox, sampleAt, sampleRanges, type Mp4AudioIndex, type Mp4AudioResult, type Mp4TopBox } from './asr/mp4-file';
+export { localSpeechTag, speechPhrases, startLocalOnly, videoTitle, type LocalRecognizer } from './asr/local-speech';
 
 export {
   COMPANION_HOST,
@@ -70,13 +74,15 @@ export {
   normalizeOpenAIBaseUrl,
   type OpenAICompatibleConfig,
 } from './providers/openai-compatible';
-export { LlmExplainer, LlmTranslator, cleanTranslation, stripThinking } from './providers/llm';
+export { LlmExplainer, LlmGlosser, LlmTranslator, cleanTranslation, parseGlossReply, stripThinking } from './providers/llm';
 export {
   TRANSLATOR_SYSTEM_PROMPT,
   DICTIONARY_SYSTEM_PROMPT,
+  GLOSS_SYSTEM_PROMPT,
   TUTOR_SYSTEM_PROMPT,
   buildDictionaryPrompt,
   buildExplainPrompt,
+  buildGlossPrompt,
   buildTranslatePrompt,
   tutorSystemPrompt,
 } from './providers/prompts';
