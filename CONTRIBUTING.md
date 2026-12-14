@@ -24,6 +24,8 @@ pnpm build
   test next to similar ones in `packages/core/test`.
 - **`apps/extension`** is browser- and site-specific code. Each site gets its own content script in
   `entrypoints/`.
+- **`apps/desktop`** is the desktop app (Tauri). It imports the extension's overlay and `lib/` as they are,
+  through small stand-ins for WXT's imports in `src/shim`, so keep browser-extension APIs out of the overlay.
 
 ## Guidelines
 

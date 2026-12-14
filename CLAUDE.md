@@ -14,6 +14,9 @@ Manifest V3) on top of YouTube and other video sites. Public repo: https://githu
   providers, prompts, vocab export). `apps/extension`: everything browser-specific.
 - `apps/extension/components/overlay/`: the overlay shared by every site; each site has its own
   controller (`entrypoints/youtube.content/`, `entrypoints/video.content/`) extending `SubtitleController`.
+- `apps/desktop`: Tauri app (#58) that imports that overlay and `lib/` unchanged; `#imports` resolves to
+  `src/shim/imports.ts` there. A new `#imports` use in the overlay's import graph needs a stand-in there.
+  Rust needs `libwebkit2gtk-4.1-dev` to build on Linux; `pnpm build` only builds its pages.
 - `apps/player`: the web player (PWA). It builds the overlay and `lib/settings`, `lib/messages`, `lib/vocab-store`
   straight from `apps/extension`, with `#imports` pointed at `apps/player/src/platform.ts`. Overlay code that
   uses a new WXT API needs a stand-in there; `pnpm typecheck` and `pnpm build` catch it.

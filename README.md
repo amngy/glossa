@@ -16,8 +16,8 @@ the video sites you already use, needs no account, and you choose which translat
 talks to. You can also run every one of those services yourself.
 
 > **Status:** early (v0.1). It works on YouTube, and on any page with an HTML5 video, in Chrome, Edge, Brave
-> and Firefox on desktop. Streaming services, a standalone player and mobile support are on the
-> [roadmap](#roadmap).
+> and Firefox on desktop. An early [desktop app](#desktop-app-mpv) shows Glossa over mpv. Streaming
+> services, a standalone player and mobile support are on the [roadmap](#roadmap).
 
 ## Features
 
@@ -222,6 +222,13 @@ CUDA 13), [uv](https://docs.astral.sh/uv/) and Chrome, Edge or Brave.
 The companion only runs while the browser has it open, has no window, and reads audio only from Glossa
 over the browser's native messaging. After step 1 it never goes online.
 
+## Desktop app (mpv)
+
+An early app that shows Glossa's subtitles over [mpv](https://mpv.io), outside the browser: a transparent
+window follows mpv's, and clicks go through to mpv except on the subtitles. You build it yourself with
+Rust and Tauri. Windows is the main target but it hasn't been tried there yet; see
+[apps/desktop/README.md](apps/desktop/README.md) for building, setting up mpv and what works.
+
 ## Other sites
 
 Glossa doesn't run on other sites until you ask it to, so it needs no access to them at install time.
@@ -353,6 +360,8 @@ was given.
 Transcripts of YouTube videos you transcribed (the video ID and the lines) stay in the same storage, for the
 last 30 videos, until you delete them in Settings → Optional packs.
 
+The [desktop app](#desktop-app-mpv) sends the same requests to the same services, talks to mpv on your
+computer only, and keeps API keys in your system's credential store.
 The [web player](#web-player-build-it-yourself) makes the same requests as the extension, and no others: the
 dictionary, and the translator and AI model you chose. Your videos and subtitle files are opened from your
 device and never uploaded. Its settings, keys and saved words are kept in the browser's storage for the
@@ -498,6 +507,7 @@ packages/core        Platform-independent logic, no browser APIs
   src/asr            Speech: cutting audio at pauses, WebM demuxing, live lines, the companion protocol
   src/vocab.ts       CSV and Anki export
 apps/companion       Desktop companion: GPU speech recognition over native messaging (Python, Windows installer)
+apps/desktop         Desktop app (Tauri): the extension's overlay over mpv; see its README
 apps/extension       Browser extension (WXT + Preact, Manifest V3)
 apps/player          Web player (PWA, Vite + Preact): your own video files with the extension's overlay.
                      src/platform.ts stands in for the extension APIs that overlay code imports
