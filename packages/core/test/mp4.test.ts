@@ -59,3 +59,20 @@ describe('Mp4Demuxer', () => {
     expect(summary(demuxer.push(stream.subarray(second - 5)))).toEqual([expected[2]]);
   });
 });
+
+describe('Mp4Demuxer and DRM', () => {
+  it('marks an encrypted (enca) track and returns no frames', () => {
+    const enca = box('enca', Array(6).fill(0), u16(1), Array(8).fill(0), u16(2), u16(16), Array(4).fill(0), u32(44100 << 16), box('sinf', box('frma', [...'mp4a'].map((c) => c.charCodeAt(0)))));
+    const encrypted = [
+      ...box('ftyp', [...'dash'].map((c) => c.charCodeAt(0)), u32(0)),
+      ...box(
+        'moov',
+        box('trak', box('mdia', full('mdhd', 0, u32(0), u32(0), u32(44100), u32(0), u32(0)), box('minf', box('stbl', full('stsd', 0, u32(1), enca))))),
+        box('mvex', full('trex', 0, u32(1), u32(1), u32(1024), u32(0), u32(0))),
+      ),
+    ];
+    const demuxer = new Mp4Demuxer();
+    expect(demuxer.push(Uint8Array.from([...encrypted, ...fragment(44100, [[1, 1]])]))).toEqual([]);
+    expect(demuxer.track).toEqual({ codec: 'enca', encrypted: true });
+  });
+});

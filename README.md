@@ -298,6 +298,10 @@ browser:
   (models) and GitHub (NVIDIA's NeMo-Speech.cpp release).
 - **YouTube**: Glossa reads the caption files the YouTube player already downloads, and, with
   "transcribe ahead" on, the audio it already downloaded. Neither is a new request.
+- **The server of a video file**, only with "transcribe ahead" on and only after you start transcribing a page
+  that plays a plain MP4 file and allow access to that server: Glossa downloads the file's index and the
+  audio ahead of the playhead from it (see [Subtitles from sound](#subtitles-from-sound)). Nothing is sent
+  to it but the requests for those parts of the file.
 
 On other sites Glossa only reads the subtitle tracks the page already loaded, or the file you pick. It
 sends nothing to those sites. On Stremio Web it reads the subtitle files and list Stremio already downloaded;
@@ -361,8 +365,10 @@ never starts listening by itself.
   extension's storage on this device, so opening the video again shows them at once, before its captions
   (unless the player already has captions on; the transcript is then in the track menu). Transcribing it
   again recognises the whole video again and fills in what's missing. A new line whose time the saved
-  lines mostly cover is dropped, even when the second pass cuts the speech at other points. Live streams aren't saved. Settings → Optional packs → "Delete saved
-  transcripts" removes them.
+  lines mostly cover is dropped, even when the second pass cuts the speech at other points. Live streams
+  aren't saved. Settings → Optional packs → "Delete saved transcripts" removes them. While the transcript
+  is shown, the download button in Glossa's toolbar saves its lines as a `.vtt` subtitle file, which Glossa
+  (or any player) can load again.
 - **Accuracy.** Small models make mistakes. Eight short Japanese sentences played through a tab: the base
   model got three exactly right and tiny one or two; the rest sounded right but had the wrong kanji or
   words. Expect more from clear speech without music. Whisper can also invent text for music or noise.
@@ -377,6 +383,21 @@ never starts listening by itself.
   serves (WebM/Opus, and MP4/AAC as in branded Chrome). With the [desktop companion](#desktop-companion-optional-windows)
   turned on, this audio is recognised by `large-v3` on your GPU instead, which is more accurate, and no
   speech pack is needed. If the companion doesn't answer, Glossa says so and uses the speech pack.
+  When the next line isn't ready (just after you start or skip, or when recognition falls behind), the
+  video pauses for up to 1.5 seconds and shows "Waiting for the next line…", then plays on; after a wait
+  that ran out, it doesn't wait again for 10 seconds unless the lines catch up. Turn this off under
+  "transcribe ahead" in Settings. It never waits on a live stream. If a video's audio is protected (DRM,
+  as on films YouTube sells or rents), Glossa can't read it ahead: it stops listening, says so, and shows
+  YouTube's subtitles instead.
+- **Ahead of time on other sites (experimental).** With "transcribe ahead" on, a page that plays a plain
+  MP4 file (`<video src="….mp4">`, not a stream the site feeds in pieces as most streaming sites do) is read
+  the same way: Glossa reads the file's index, then fetches the audio of the next minute in pieces with
+  Range requests, from the server the video comes from. The popup asks once for access to that server.
+  Only MP4 files with AAC audio; WebM files, streams (HLS, DASH) and protected files use tab audio as before
+  (turn "transcribe ahead" off) or say why they can't be read. Servers that answer multi-range requests
+  (nginx, Apache) send just the audio, about a tenth of the file; others (most CDNs) send the stretch whole,
+  so that part of the file is downloaded a second time. Some servers refuse requests that don't come from
+  their own page; Glossa then says what the server answered.
 - **Live with the desktop companion.** With the companion on, tab audio streams to Nemotron 3.5 on your
   GPU: words show up grey about a second after they're spoken and settle about half a second after the
   sentence ends (eight Japanese sentences played through a tab: five to seven exactly right). Lines land on

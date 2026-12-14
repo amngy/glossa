@@ -11,6 +11,11 @@ export interface WebmTrack {
   codecPrivate?: Uint8Array;
   sampleRate?: number;
   channels?: number;
+  /**
+   * The track is encrypted (DRM: WebM's ContentEncryption, MP4's `enca`). Its frames can't be decoded
+   * here, so none are returned for it.
+   */
+  encrypted?: boolean;
 }
 
 export interface WebmFrame {
@@ -25,7 +30,17 @@ const SEGMENT = 0x18538067;
 const CLUSTER = 0x1f43b675;
 const TRACK_ENTRY = 0xae;
 /** Elements whose children we need; they are entered, not skipped. */
-const MASTERS = new Set([SEGMENT, CLUSTER, 0x1654ae6b /* Tracks */, TRACK_ENTRY, 0xe1 /* Audio */, 0xa0 /* BlockGroup */, 0x1549a966 /* Info */]);
+const MASTERS = new Set([
+  SEGMENT,
+  CLUSTER,
+  0x1654ae6b /* Tracks */,
+  TRACK_ENTRY,
+  0xe1 /* Audio */,
+  0xa0 /* BlockGroup */,
+  0x1549a966 /* Info */,
+  0x6d80 /* ContentEncodings */,
+  0x6240 /* ContentEncoding */,
+]);
 const CLUSTER_ID = [0x1f, 0x43, 0xb6, 0x75];
 /** Unparsed bytes beyond this are dropped: the stream isn't WebM, or it broke. */
 const MAX_PENDING = 1 << 22;
@@ -109,11 +124,14 @@ export class WebmDemuxer {
       case 0xb5: // SamplingFrequency
         if (track) track.sampleRate = readFloat(value);
         break;
+      case 0x5035: // ContentEncryption
+        if (track) track.encrypted = true;
+        break;
       case 0xa3: // SimpleBlock
       case 0xa1: {
         // Block, inside a BlockGroup
         const number = readVint(value, 0, false);
-        if (!number || value.length < number.length + 3) return;
+        if (!number || value.length < number.length + 3 || track?.encrypted) return;
         if (value[number.length + 2]! & 0x06) {
           this.laced++;
           return;
