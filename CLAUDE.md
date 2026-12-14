@@ -14,6 +14,9 @@ Manifest V3) on top of YouTube and other video sites. Public repo: https://githu
   providers, prompts, vocab export). `apps/extension`: everything browser-specific.
 - `apps/extension/components/overlay/`: the overlay shared by every site; each site has its own
   controller (`entrypoints/youtube.content/`, `entrypoints/video.content/`) extending `SubtitleController`.
+- `apps/player`: the web player (PWA). It builds the overlay and `lib/settings`, `lib/messages`, `lib/vocab-store`
+  straight from `apps/extension`, with `#imports` pointed at `apps/player/src/platform.ts`. Overlay code that
+  uses a new WXT API needs a stand-in there; `pnpm typecheck` and `pnpm build` catch it.
 
 ## Communication
 Direct and concise: what changed, what was verified (with results), the recommended next step.

@@ -274,6 +274,42 @@ instead. Cross-site subtitle tracks only load if the site allows it. If a player
 element into fullscreen, nothing can be drawn over it, so the browser shows the subtitles without clickable
 words. Most players put their whole player into fullscreen, and Glossa works there.
 
+## Web player (build it yourself)
+
+`apps/player` is Glossa as a web app (PWA) for your own video files, with the same subtitles, word cards
+and saved words. It's for devices that can't run the extension: tablets, phones, TVs, or a browser you
+don't want an extension in. There's no hosted copy; you build it and serve it yourself.
+
+```bash
+pnpm install
+pnpm --filter @glossa/player build     # static files in apps/player/dist
+pnpm --filter @glossa/player preview   # serves them at http://localhost:4173
+```
+
+Any static file server works too, for example `python3 -m http.server -d apps/player/dist`. Open the page,
+press **Open files** and pick a video together with its subtitle files (.srt, .vtt, .ass or .ttml), or drop
+them on the page. A subtitle file in your own language becomes the translation. Name files like
+`movie.ja.srt` so Glossa knows their language; otherwise it guesses and lets you correct it in the toolbar.
+
+- **Install it as an app** from the browser's menu. Browsers only allow that, and offline use, from
+  `localhost` or an HTTPS address. To use it on a phone or TV, serve `dist` over HTTPS on your network (for
+  example behind a reverse proxy with a certificate). Over plain HTTP the player still works, just not
+  installed or offline.
+- **Translator and AI.** The browser's built-in translator and AI only exist in Chrome and Edge on
+  computers. Elsewhere, point the player at Ollama, LM Studio or LibreTranslate on a computer in your
+  network (see [one server for a household](#translation-and-ai-options)). Because the player is a web page,
+  the server has to allow its address: start Ollama with `OLLAMA_ORIGINS=<the player's address>`, for
+  example `OLLAMA_ORIGINS=http://localhost:4173`. A player served over HTTPS can only reach servers over
+  HTTPS or on `localhost`; browsers block plain HTTP from secure pages. Hosted services work only if they
+  accept requests from web pages; the **Test** button tells you. DeepL doesn't, so it isn't offered.
+- **Videos** play if the browser can play them: MP4 (H.264) and WebM everywhere, MKV often in Chrome.
+  Subtitles inside the video file aren't read; extract them first, e.g. `ffmpeg -i movie.mkv movie.srt`.
+- **Not in the player yet:** Japanese furigana and romaji (pinyin works), subtitles from sound, the offline
+  voice, Glossa's downloadable on-device model, and Jellyfin or Plex libraries.
+
+Keys: <kbd>Space</kbd> or <kbd>K</kbd> play and pause, <kbd>←</kbd> <kbd>→</kbd> jump 5 seconds,
+<kbd>F</kbd> fullscreen, plus the [subtitle shortcuts](#keyboard-shortcuts-while-watching).
+
 ## Privacy
 
 Glossa has no server, collects no analytics, and never sees your data. Only these requests leave your
@@ -316,6 +352,13 @@ was given.
 
 Transcripts of YouTube videos you transcribed (the video ID and the lines) stay in the same storage, for the
 last 30 videos, until you delete them in Settings → Optional packs.
+
+The [web player](#web-player-build-it-yourself) makes the same requests as the extension, and no others: the
+dictionary, and the translator and AI model you chose. Your videos and subtitle files are opened from your
+device and never uploaded. Its settings, keys and saved words are kept in the browser's storage for the
+player's address, on that device only. A web page has no separate background script, so the player's own
+page code reads the keys; nothing else runs on that address if you serve only the player there. If you'd
+rather store no keys at all, use a server on your own network (Ollama, LM Studio, LibreTranslate).
 
 API keys stay in your browser's extension storage on this device. They aren't synced, and only Glossa's
 background script and its settings page read them. Glossa asks for permission to reach a server only when you save a setting
@@ -429,6 +472,7 @@ Saved words are on the settings page under **Saved words**:
 ```bash
 pnpm dev            # Chrome with the extension and hot reload, opens YouTube
 pnpm dev:firefox    # same, in Firefox
+pnpm dev:player     # the web player with hot reload, at http://localhost:5173
 pnpm android        # Firefox for Android over USB (see "Firefox for Android" above)
 pnpm test           # unit tests (Vitest)
 pnpm --filter @glossa/core eval qwen3:8b   # Japanese→English translation check against a local Ollama model
@@ -455,6 +499,8 @@ packages/core        Platform-independent logic, no browser APIs
   src/vocab.ts       CSV and Anki export
 apps/companion       Desktop companion: GPU speech recognition over native messaging (Python, Windows installer)
 apps/extension       Browser extension (WXT + Preact, Manifest V3)
+apps/player          Web player (PWA, Vite + Preact): your own video files with the extension's overlay.
+                     src/platform.ts stands in for the extension APIs that overlay code imports
   entrypoints/youtube-hook.content.ts   Runs in YouTube's page; sees caption requests, drives the player API
   entrypoints/youtube.content/          YouTube's controller: loads captions, sizes the overlay to the player
   entrypoints/video.content/            Any page's HTML5 video: <track>s or a subtitle file. Started from the popup
@@ -477,12 +523,15 @@ own API) to load the track you picked. Then it reuses that signed URL to downloa
 YouTube's machine translation of it with `&tlang=<your language>`. YouTube's own caption window is
 hidden while Glossa is on.
 
-`packages/core` doesn't depend on the extension, so a web player can reuse it later.
+`packages/core` doesn't depend on the extension. The web player reuses the extension's overlay files where
+they are: its build points their `#imports` (WXT's storage, messaging and content-script context) at
+`apps/player/src/platform.ts`, and answers the messages the background worker would in
+`apps/player/src/handlers.ts`.
 
 ## Roadmap
 
 Open work is tracked in [GitHub Issues](https://github.com/amngy/glossa/issues): more sites,
-a web player, mobile, learning tools, reading aids (pinyin, romaji), faster speech recognition (GPU,
+Jellyfin and Plex in the web player, mobile, learning tools, reading aids (pinyin, romaji), faster speech recognition (GPU,
 larger models; the plan is [#43](https://github.com/amngy/glossa/issues/43)) and better local models. Every feature keeps a local-first path; remote servers are
 opt-in. Glossa won't be published to the extension stores.
 

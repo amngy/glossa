@@ -12,6 +12,7 @@
   "scripts": {
     "dev": "pnpm --filter @glossa/extension dev",
     "dev:firefox": "pnpm --filter @glossa/extension dev:firefox",
+    "dev:player": "pnpm --filter @glossa/player dev",
     "android": "pnpm --filter @glossa/extension android",
     "build": "pnpm -r build",
     "test": "pnpm -r test",
