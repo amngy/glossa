@@ -6,7 +6,7 @@ import { MAX_SUBTITLE_POSITION } from '@/lib/settings';
 import { useStore, type Store } from '@/lib/store';
 import { vocabKey } from '@/lib/vocab-store';
 import { LIVE_INDEX, PREVIOUS_LINE_SECONDS, TRANSCRIPT_KEY, type SubtitleController } from './controller';
-import { FileIcon, MouseIcon, MoveIcon, NextIcon, PauseLineIcon, PreviousIcon, ReplayIcon, SettingsIcon, SparkleIcon, TranslateIcon } from './icons';
+import { DownloadIcon, FileIcon, MouseIcon, MoveIcon, NextIcon, PauseLineIcon, PreviousIcon, ReplayIcon, SettingsIcon, SparkleIcon, TranslateIcon } from './icons';
 import type { CardAnchor, OverlayState } from './state';
 import { WordCard } from './WordCard';
 
@@ -319,6 +319,17 @@ function Toolbar({
             </option>
           ))}
         </select>
+      )}
+      {state.trackKey === TRANSCRIPT_KEY && !!track?.cues.length && (
+        <button
+          class="glossa-tool"
+          title="Save the transcribed lines as a subtitle file (.vtt)"
+          aria-label="Save the transcribed lines as a subtitle file"
+          onMouseDown={keepFocus}
+          onClick={() => controller.exportTranscript()}
+        >
+          <DownloadIcon />
+        </button>
       )}
       {state.canLoadFile && (
         <>

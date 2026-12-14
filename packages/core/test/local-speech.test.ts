@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { localSpeechTag, speechPhrases, startLocalOnly } from '../src';
+import { localSpeechTag, speechPhrases, startLocalOnly, videoTitle } from '../src';
 
 describe('speechPhrases', () => {
   const saved = [
@@ -13,6 +13,18 @@ describe('speechPhrases', () => {
   });
   it('caps the list and skips an empty title', () => {
     expect(speechPhrases(undefined, saved, 'ja', 1)).toEqual(['気']);
+  });
+  it('uses the video title without the site name or unread count', () => {
+    expect(speechPhrases('(3) 進撃の巨人 - YouTube', [], 'ja')).toEqual(['進撃の巨人']);
+  });
+});
+
+describe('videoTitle', () => {
+  it('strips site names but keeps dashes inside the title', () => {
+    expect(videoTitle('Spirited Away - Trailer - YouTube')).toBe('Spirited Away - Trailer');
+    expect(videoTitle('Dark | Netflix')).toBe('Dark');
+    expect(videoTitle('YouTube')).toBe('YouTube');
+    expect(videoTitle(undefined)).toBe('');
   });
 });
 

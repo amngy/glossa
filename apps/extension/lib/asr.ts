@@ -8,11 +8,12 @@ import type { Cue, SpokenLine } from '@glossa/core';
 
 export type AsrRequest =
   /**
-   * Without `streamId`, the audio comes from the page as `AheadAudio` (look-ahead on YouTube, #44).
+   * Without `streamId`, the audio comes from the page as `AheadAudio` (look-ahead on YouTube, #44), or,
+   * with `src`, is read ahead from that video file (a plain `<video src>`).
    * `pack` is a Whisper pack id, CHROME_SPEECH, or COMPANION_HOST for the desktop companion.
    * `notice` replaces the usual loading message. `phrases` bias Chrome's recognizer (the video title, saved words).
    */
-  | { type: 'asr-start'; tabId: number; streamId?: string; language: string; pack: string; notice?: string; phrases?: string[] }
+  | { type: 'asr-start'; tabId: number; streamId?: string; src?: string; language: string; pack: string; notice?: string; phrases?: string[] }
   | { type: 'asr-stop' }
   /** While the viewer replays audio that was already transcribed, the recogniser gets silence instead. */
   | { type: 'asr-hold'; hold: boolean };
@@ -24,10 +25,16 @@ export interface AsrStatus {
 
 export type AsrEvent =
   | { kind: 'loading'; message: string }
-  | { kind: 'listening'; language: string }
+  /** `ahead`: the audio comes from the page's player (look-ahead), not from tab capture. */
+  | { kind: 'listening'; language: string; ahead?: boolean }
   | { kind: 'lines'; lines: SpokenLine[] }
   /** Lines already on the video's timeline, from audio read ahead of the playhead. */
   | { kind: 'cues'; cues: Cue[] }
+  /**
+   * Look-ahead only: media time spans (seconds) whose audio is fully recognised, with its lines already sent
+   * (or found to hold no speech). The overlay waits briefly where the next line isn't in one (#44).
+   */
+  | { kind: 'transcribed'; spans: { start: number; end: number }[] }
   /** The current best guess for the line being spoken; it may change with the next update. Empty: the line ended without a final. */
   | { kind: 'partial'; text: string }
   | { kind: 'error'; message: string }
@@ -60,6 +67,16 @@ export interface AheadAudio {
   channels: number;
   description?: string;
   frames: { time: number; data: string }[];
+}
+
+/** The video's time, sent by the tab while look-ahead listens, so audio is read and recognised ahead of it. */
+export interface AheadPlayhead {
+  glossaPlayhead: true;
+  time: number;
+}
+
+export function isAheadPlayhead(message: unknown): message is AheadPlayhead {
+  return typeof message === 'object' && message !== null && (message as AheadPlayhead).glossaPlayhead === true;
 }
 
 export function isAheadAudio(message: unknown): message is AheadAudio {

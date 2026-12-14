@@ -29,7 +29,7 @@ talks to. You can also run every one of those services yourself.
   If the page also has subtitles in your language, they become the line translation.
   See [Other sites](#other-sites).
 - **Word cards.** Click a word to see its translation, dictionary definitions from Wiktionary (with an
-  AI model, a "Look up with AI" button covers words Wiktionary lacks), and, with an AI model, an explanation of what it means
+  AI model, a "Look up with AI" button covers words Wiktionary lacks, or all words when it can't be reached), and, with an AI model, an explanation of what it means
   *in this sentence*: grammar, conjugation, idioms. The model can run on your own computer, free and
   private. The Listen button reads the word aloud with an on-device voice for its language, if you have
   one, or with the opt-in offline voice pack. Voices that send the text to an online service are never used.
@@ -106,6 +106,20 @@ click **Load unpacked**, and choose `apps/extension/.output/chrome-mv3`.
 **Firefox:** run `pnpm --filter @glossa/extension build:firefox`. Then open `about:debugging#/runtime/this-firefox`,
 click **Load Temporary Add-on**, and choose `apps/extension/.output/firefox-mv3/manifest.json`.
 Firefox removes temporary add-ons when it closes, so load it again after a restart.
+
+**Firefox for Android (experimental, untested):** Glossa isn't on addons.mozilla.org, so on a phone it runs
+only as a temporary add-on loaded from a computer over USB.
+1. On the phone: turn on **Developer options** and **USB debugging** in Android's settings, then in Firefox
+   go to **Settings → Remote debugging via USB** and turn it on.
+2. On the computer: install [Android platform tools](https://developer.android.com/tools/releases/platform-tools)
+   so `adb` works, plug the phone in, accept the prompt on the phone, and run `adb devices` to get its ID.
+3. Run `pnpm android --adb-device <ID> --firefox-apk org.mozilla.firefox` (use `org.mozilla.firefox_beta`
+   for Beta, `org.mozilla.fenix` for Nightly). This builds for Firefox and starts it on the phone with Glossa
+   loaded. Glossa stays until you stop the command.
+
+On a phone the on-device model and tab transcription aren't available, and the keyboard shortcuts have no
+touch equivalent; use the toolbar buttons instead. The built-in translator is Chrome-only too, so choose
+LibreTranslate, DeepL or an AI model (for example Ollama on a computer on your network) on the settings page.
 
 ## Translation and AI options
 
@@ -285,6 +299,10 @@ browser:
   (models) and GitHub (NVIDIA's NeMo-Speech.cpp release).
 - **YouTube**: Glossa reads the caption files the YouTube player already downloads, and, with
   "transcribe ahead" on, the audio it already downloaded. Neither is a new request.
+- **The server of a video file**, only with "transcribe ahead" on and only after you start transcribing a page
+  that plays a plain MP4 file and allow access to that server: Glossa downloads the file's index and the
+  audio ahead of the playhead from it (see [Subtitles from sound](#subtitles-from-sound)). Nothing is sent
+  to it but the requests for those parts of the file.
 
 On other sites Glossa only reads the subtitle tracks the page already loaded, or the file you pick. It
 sends nothing to those sites. On Stremio Web it reads the subtitle files and list Stremio already downloaded;
@@ -347,9 +365,11 @@ never starts listening by itself.
 - **Watching again on YouTube.** The recognised lines of the last 30 YouTube videos are saved in the
   extension's storage on this device, so opening the video again shows them at once, before its captions
   (unless the player already has captions on; the transcript is then in the track menu). Transcribing it
-  again recognises the whole video again and adds new lines; a line cut differently the second time can show
-  twice. Live streams aren't saved. Settings → Optional packs → "Delete saved
-  transcripts" removes them.
+  again recognises the whole video again and fills in what's missing. A new line whose time the saved
+  lines mostly cover is dropped, even when the second pass cuts the speech at other points. Live streams
+  aren't saved. Settings → Optional packs → "Delete saved transcripts" removes them. While the transcript
+  is shown, the download button in Glossa's toolbar saves its lines as a `.vtt` subtitle file, which Glossa
+  (or any player) can load again.
 - **Accuracy.** Small models make mistakes. Eight short Japanese sentences played through a tab: the base
   model got three exactly right and tiny one or two; the rest sounded right but had the wrong kanji or
   words. Expect more from clear speech without music. Whisper can also invent text for music or noise.
@@ -364,6 +384,21 @@ never starts listening by itself.
   serves (WebM/Opus, and MP4/AAC as in branded Chrome). With the [desktop companion](#desktop-companion-optional-windows)
   turned on, this audio is recognised by `large-v3` on your GPU instead, which is more accurate, and no
   speech pack is needed. If the companion doesn't answer, Glossa says so and uses the speech pack.
+  When the next line isn't ready (just after you start or skip, or when recognition falls behind), the
+  video pauses for up to 1.5 seconds and shows "Waiting for the next line…", then plays on; after a wait
+  that ran out, it doesn't wait again for 10 seconds unless the lines catch up. Turn this off under
+  "transcribe ahead" in Settings. It never waits on a live stream. If a video's audio is protected (DRM,
+  as on films YouTube sells or rents), Glossa can't read it ahead: it stops listening, says so, and shows
+  YouTube's subtitles instead.
+- **Ahead of time on other sites (experimental).** With "transcribe ahead" on, a page that plays a plain
+  MP4 file (`<video src="….mp4">`, not a stream the site feeds in pieces as most streaming sites do) is read
+  the same way: Glossa reads the file's index, then fetches the audio of the next minute in pieces with
+  Range requests, from the server the video comes from. The popup asks once for access to that server.
+  Only MP4 files with AAC audio; WebM files, streams (HLS, DASH) and protected files use tab audio as before
+  (turn "transcribe ahead" off) or say why they can't be read. Servers that answer multi-range requests
+  (nginx, Apache) send just the audio, about a tenth of the file; others (most CDNs) send the stretch whole,
+  so that part of the file is downloaded a second time. Some servers refuse requests that don't come from
+  their own page; Glossa then says what the server answered.
 - **Live with the desktop companion.** With the companion on, tab audio streams to Nemotron 3.5 on your
   GPU: words show up grey about a second after they're spoken and settle about half a second after the
   sentence ends (eight Japanese sentences played through a tab: five to seven exactly right). Lines land on
@@ -394,6 +429,7 @@ Saved words are on the settings page under **Saved words**:
 ```bash
 pnpm dev            # Chrome with the extension and hot reload, opens YouTube
 pnpm dev:firefox    # same, in Firefox
+pnpm android        # Firefox for Android over USB (see "Firefox for Android" above)
 pnpm test           # unit tests (Vitest)
 pnpm --filter @glossa/core eval qwen3:8b   # Japanese→English translation check against a local Ollama model
                                            # (EVAL_SUITE=es-en.json for Spanish→English)
