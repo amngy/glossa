@@ -6,6 +6,7 @@ import {
   LibreTranslateTranslator,
   LlmDictionary,
   LlmExplainer,
+  LlmGlosser,
   LlmTranslator,
   LruCache,
   OpenAICompatibleChatModel,
@@ -110,6 +111,12 @@ export function startBackground(): void {
       const model = await createChatModel();
       if (!model) throw new Error('Choose an AI model in Glossa’s settings to get explanations.');
       return cached(`e|${model.name}|${JSON.stringify(request)}`, () => new LlmExplainer(model).explain(request));
+    },
+    async gloss(request) {
+      const [model, settings] = await Promise.all([createChatModel(), getSettings()]);
+      if (!model) throw new Error('Choose an AI model in Glossa’s settings.');
+      const key = `g|${settings.ai.provider}:${settings.ai.model}|${request.from}>${request.to}|${JSON.stringify([request.before ?? '', request.chunks])}`;
+      return cached(key, () => new LlmGlosser(model).gloss(request));
     },
     async testAi() {
       const [model, settings] = await Promise.all([createChatModel(), getSettings()]);
