@@ -754,6 +754,12 @@ function Options() {
                   On YouTube, transcribe ahead from the audio the player has already loaded (experimental)
                 </label>
                 {settings.lookAhead && (
+                  <label class="switch">
+                    <input type="checkbox" checked={settings.waitForLines} onChange={(event) => change({ waitForLines: event.currentTarget.checked })} />
+                    Pause briefly (up to 1.5 seconds) when the next line isn’t ready yet
+                  </label>
+                )}
+                {settings.lookAhead && (
                   <Field label="Live streams: stay behind the live edge">
                     <select value={settings.liveDelay} onChange={(event) => change({ liveDelay: Number(event.currentTarget.value) })}>
                       <option value={0}>Off (play at the live edge)</option>

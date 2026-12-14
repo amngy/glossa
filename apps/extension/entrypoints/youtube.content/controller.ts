@@ -258,13 +258,13 @@ export class YouTubeController extends SubtitleController {
 
   // shortcut: "live" = infinite duration or the player's live marker; both unchecked on a real stream.
   // NaN (no metadata yet, e.g. just after navigating) isn't live.
-  private isLive(video: HTMLVideoElement): boolean {
+  protected override isLiveVideo(video: HTMLVideoElement): boolean {
     return video.duration === Infinity || !!document.querySelector('#movie_player .ytp-live');
   }
 
   /** A live stream's timeline doesn't match the recording YouTube keeps under the same ID, so it isn't saved. */
   protected override transcriptCacheKey(): string | null {
-    return this.videoId && !(this.video && this.isLive(this.video)) ? `youtube:${this.videoId}` : null;
+    return this.videoId && !(this.video && this.isLiveVideo(this.video)) ? `youtube:${this.videoId}` : null;
   }
 
   /** Learner delay (#46): on a live stream, step back from the live edge so look-ahead has audio to read. */
@@ -272,7 +272,7 @@ export class YouTubeController extends SubtitleController {
     const video = this.video;
     if (!video || video.seekable.length === 0) return;
     const { length } = video.seekable;
-    if (!this.isLive(video)) return;
+    if (!this.isLiveVideo(video)) return;
     const target = learnerDelayTarget(video.currentTime, video.seekable.start(0), video.seekable.end(length - 1), this.store.get().settings.liveDelay);
     if (target !== null) video.currentTime = target;
   }

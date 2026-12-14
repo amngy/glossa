@@ -23,6 +23,8 @@ export interface Settings {
   spokenLanguage: string;
   /** On YouTube, transcribe from the audio the player has already buffered, ahead of the playhead (#44). Experimental. */
   lookAhead: boolean;
+  /** With look-ahead, pause briefly (at most 1.5 s) when the next line isn't recognised yet. */
+  waitForLines: boolean;
   /** Seconds to sit behind the live edge when transcribing a live stream with look-ahead, so there is audio to read ahead. 0: off. */
   liveDelay: number;
   /** Recognise speech with Chrome's on-device engine instead of a Whisper pack. Off until the viewer opts in. */
@@ -77,6 +79,7 @@ export const DEFAULT_SETTINGS: Settings = {
   nativeLanguage: defaultNativeLanguage(),
   spokenLanguage: '',
   lookAhead: false,
+  waitForLines: true,
   liveDelay: 0,
   chromeSpeech: false,
   companion: false,

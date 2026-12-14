@@ -12,6 +12,8 @@ const MAX_BACKLOG = 4;
 const MAX_AHEAD_BACKLOG = 40;
 /** Decoded audio that doesn't continue the previous chunk within this (seconds) starts a new run, e.g. after a seek. */
 const MAX_GAP = 0.1;
+/** How often (ms) at most the recognised look-ahead spans are reported to the tab. */
+const COVERAGE_INTERVAL_MS = 250;
 /** Look-ahead frames further apart than this (seconds) are from different places in the video, e.g. after a seek. */
 const MAX_INPUT_GAP = 1;
 
@@ -19,6 +21,8 @@ interface Waiting {
   /** Where the utterance starts: wall-clock ms for captured audio, media seconds for look-ahead audio. */
   startWall?: number;
   startMedia?: number;
+  /** The look-ahead SourceBuffer the audio came from. */
+  buffer?: number;
 }
 
 /** One SourceBuffer's look-ahead audio, decoded and cut at pauses on its media timeline. */
@@ -68,6 +72,8 @@ export class AsrSession {
   private readonly ahead = new Map<number, AheadStream>();
   /** The video's time with the latest look-ahead audio. */
   private playhead = 0;
+  private coverageTimer: ReturnType<typeof setTimeout> | undefined;
+  private lastCoverage = '';
 
   constructor(
     readonly tabId: number,
@@ -191,7 +197,7 @@ export class AsrSession {
     const stream = this.ahead.get(buffer);
     if (!stream || this.stopped) return;
     const enqueue = (utterances: { samples: Float32Array; start: number }[]) => {
-      for (const { samples, start } of utterances) this.enqueue({ samples, startMedia: stream.start + start / SAMPLE_RATE });
+      for (const { samples, start } of utterances) this.enqueue({ samples, startMedia: stream.start + start / SAMPLE_RATE, buffer });
     };
     if (Math.abs(time - stream.end) > MAX_GAP) {
       enqueue(stream.endpointer.flush());
@@ -200,11 +206,40 @@ export class AsrSession {
     }
     stream.end = end;
     enqueue(stream.endpointer.push(samples));
+    this.reportCoverage();
+  }
+
+  /**
+   * Tells the tab which stretches of look-ahead audio are done: decoded, cut, and either recognised (lines
+   * sent) or found silent. Each SourceBuffer's run counts from its start up to the first audio still waiting
+   * for the endpointer, in the queue, or in the model. At most every COVERAGE_INTERVAL_MS, and only on change.
+   */
+  private reportCoverage(): void {
+    if (!this.fromPage || this.coverageTimer !== undefined || this.stopped) return;
+    this.coverageTimer = setTimeout(() => {
+      this.coverageTimer = undefined;
+      if (this.stopped) return;
+      const pending = [...this.queue, ...this.waiting.values()];
+      const spans: { start: number; end: number }[] = [];
+      for (const [buffer, stream] of this.ahead) {
+        if (stream.end === -Infinity) continue;
+        let end = Math.min(stream.end, stream.start + stream.endpointer.settled / SAMPLE_RATE);
+        for (const item of pending) {
+          if (item.buffer === buffer && item.startMedia !== undefined && item.startMedia >= stream.start) end = Math.min(end, item.startMedia);
+        }
+        if (end > stream.start) spans.push({ start: Math.round(stream.start * 100) / 100, end: Math.round(end * 100) / 100 });
+      }
+      const key = JSON.stringify(spans);
+      if (key === this.lastCoverage) return;
+      this.lastCoverage = key;
+      this.emit({ kind: 'transcribed', spans });
+    }, COVERAGE_INTERVAL_MS);
   }
 
   stop(): void {
     if (this.stopped) return;
     this.stopped = true;
+    clearTimeout(this.coverageTimer);
     this.worker?.terminate();
     this.live?.disconnect();
     for (const { decoder } of this.ahead.values()) if (decoder.state !== 'closed') decoder.close();
@@ -238,7 +273,7 @@ export class AsrSession {
     if (this.busy || !this.ready || !next || !(this.worker || this.companion)) return;
     this.queue.shift();
     this.busy = true;
-    this.waiting.set(next.id, { startWall: next.startWall, startMedia: next.startMedia });
+    this.waiting.set(next.id, { startWall: next.startWall, startMedia: next.startMedia, buffer: next.buffer });
     if (this.companion) {
       sendMessage('companionTranscribe', { pcm: encodePcm(next.samples), language: this.language }).then(
         ({ segments }) => this.onReply({ type: 'lines', id: next.id, chunks: segments }),
@@ -268,6 +303,7 @@ export class AsrSession {
         this.busy = false;
         this.emit({ kind: 'error', message: reply.message });
         this.pump();
+        this.reportCoverage();
       }
       return;
     }
@@ -289,5 +325,6 @@ export class AsrSession {
       }
     }
     this.pump();
+    this.reportCoverage();
   }
 }

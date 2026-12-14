@@ -348,7 +348,8 @@ never starts listening by itself.
   (unless the player already has captions on; the transcript is then in the track menu). Transcribing it
   again recognises the whole video again and adds new lines; a line cut differently the second time can show
   twice. Live streams aren't saved. Settings → Optional packs → "Delete saved
-  transcripts" removes them.
+  transcripts" removes them. While the transcript is shown, the download button in Glossa's toolbar saves
+  its lines as a `.vtt` subtitle file, which Glossa (or any player) can load again.
 - **Accuracy.** Small models make mistakes. Eight short Japanese sentences played through a tab: the base
   model got three exactly right and tiny one or two; the rest sounded right but had the wrong kanji or
   words. Expect more from clear speech without music. Whisper can also invent text for music or noise.
@@ -363,6 +364,10 @@ never starts listening by itself.
   serves (WebM/Opus, and MP4/AAC as in branded Chrome). With the [desktop companion](#desktop-companion-optional-windows)
   turned on, this audio is recognised by `large-v3` on your GPU instead, which is more accurate, and no
   speech pack is needed. If the companion doesn't answer, Glossa says so and uses the speech pack.
+  When the next line isn't ready (just after you start or skip, or when recognition falls behind), the
+  video pauses for up to 1.5 seconds and shows "Waiting for the next line…", then plays on; after a wait
+  that ran out, it doesn't wait again for 10 seconds unless the lines catch up. Turn this off under
+  "transcribe ahead" in Settings. It never waits on a live stream.
 - **Live with the desktop companion.** With the companion on, tab audio streams to Nemotron 3.5 on your
   GPU: words show up grey about a second after they're spoken and settle about half a second after the
   sentence ends (eight Japanese sentences played through a tab: five to seven exactly right). Lines land on

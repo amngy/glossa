@@ -72,6 +72,14 @@ export class Endpointer {
     return done;
   }
 
+  /**
+   * Samples fed so far that are settled: either handed out in an utterance or dropped as silence or noise.
+   * Everything from here on may still become part of an utterance.
+   */
+  get settled(): number {
+    return this.frames.length > 0 ? this.utteranceStart : this.position;
+  }
+
   /** The utterance in progress, if it has enough speech. Call when the stream ends. */
   flush(): Utterance[] {
     const done: Utterance[] = [];
@@ -151,14 +159,25 @@ export class HeardSpans {
     const span = this.spans.find((s) => time >= s.start && time <= s.end + gap);
     if (span) span.end = Math.max(span.end, time);
     else this.spans.push({ start: time, end: time });
+    this.merge();
+  }
+
+  /** Sorts the spans and joins those that grew into each other. */
+  private merge(): void {
     this.spans.sort((a, b) => a.start - b.start);
-    // Spans that grew into each other become one.
     this.spans = this.spans.reduce<{ start: number; end: number }[]>((merged, s) => {
       const last = merged.at(-1);
       if (last && s.start <= last.end) last.end = Math.max(last.end, s.end);
       else merged.push({ ...s });
       return merged;
     }, []);
+  }
+
+  /** Adds the stretch from `start` to `end`, merging it with any span it touches. */
+  addSpan(start: number, end: number): void {
+    if (!(end > start)) return;
+    this.spans.push({ start, end });
+    this.merge();
   }
 
   /** Whether `time` was heard, and more than `margin` seconds of that span still lie ahead. */
