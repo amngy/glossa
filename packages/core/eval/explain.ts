@@ -5,7 +5,7 @@
  *   pnpm --filter @glossa/core eval:explain                      # Haiku, Haiku at medium effort, Sonnet, Opus
  *   pnpm --filter @glossa/core eval:explain claude-haiku-5-5 claude-sonnet-5-6@medium
  *
- * `model@effort` replaces the effort Glossa sends. Without ANTHROPIC_API_KEY it asks for the key; what you
+ * EVAL_ONLY=word or EVAL_ONLY=line runs only those cases. `model@effort` replaces the effort Glossa sends. Without ANTHROPIC_API_KEY it asks for the key; what you
  * type isn't shown or saved. EVAL_DRY_RUN=1 uses canned answers and calls nothing.
  *
  * Explanations have no single right answer, so nothing is scored here. Each case in explain.json lists the
@@ -44,7 +44,9 @@ const MAX_OUTPUT_TOKENS = 3000;
 /** Cases run at once, each with all setups. More would hit the request limit of a new account. */
 const PARALLEL_CASES = 3;
 
-const cases: Case[] = suite.cases;
+const only = process.env.EVAL_ONLY;
+if (only && only !== 'word' && only !== 'line') throw new Error('EVAL_ONLY must be word or line.');
+const cases: Case[] = (suite.cases as Case[]).filter((c) => !only || (only === 'word') === !!c.word);
 const maxUsd = Number(process.env.EVAL_MAX_USD ?? 1.5);
 if (!(maxUsd > 0)) throw new Error('EVAL_MAX_USD must be a number above 0.');
 const dryRun = process.env.EVAL_DRY_RUN === '1';

@@ -124,9 +124,10 @@ export function buildExplainPrompt(request: ExplainRequest): string {
       `Word: "${request.word}" (in the subtitle line)`,
       '',
       `In ${explainIn}, explain:`,
-      `• what "${request.word}" means in this line`,
-      '• its dictionary form, and the grammar of this form (tense, person, case, gender…) when relevant',
-      '• anything else a learner should notice here (idiom, register, false friend), only if genuinely useful',
+      `• what "${request.word}" means in this line; if it is part of a set phrase or idiom, what the whole phrase means`,
+      '• its dictionary form and how this form is made, only if it differs from the word as shown',
+      '• one more thing, only if a learner would get the line wrong without it (tone, dialect, false friend)',
+      "One short sentence per point, under 45 words in total. Leave out a point that doesn't apply instead of saying so, and don't explain other words or translate the whole line.",
       ...contextNote,
       answerIn(request.explainIn),
     ].join('\n');
