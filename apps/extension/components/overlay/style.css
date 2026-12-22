@@ -231,6 +231,12 @@ rt {
   outline-offset: 1px;
 }
 
+.glossa-tool:disabled {
+  color: #777;
+  background: none;
+  cursor: default;
+}
+
 .glossa-tool-dim {
   color: #aaa;
 }

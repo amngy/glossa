@@ -414,6 +414,16 @@ export abstract class SubtitleController {
     return index === LIVE_INDEX ? this.store.get().live?.cue : this.store.get().track?.cues[index];
   }
 
+  /** The lines around a card's line. The line being recognised comes after all the others. */
+  private contextOf({ cueIndex, sentence }: { cueIndex: number; sentence: string }): ReturnType<typeof subtitleContext> | undefined {
+    const cues = this.store.get().track?.cues;
+    if (!cues || cueIndex !== LIVE_INDEX) return cues && subtitleContext(cues, cueIndex);
+    const now = this.video ? this.time(this.video) : 0;
+    // The sentence so far may include the last finished line.
+    const earlier = this.liveBefore ? cues.slice(0, -1) : cues;
+    return subtitleContext([...earlier, { start: now, end: now, text: sentence }], earlier.length);
+  }
+
   private onAsrEvent(event: AsrEvent): void {
     switch (event.kind) {
       case 'loading':
@@ -1039,7 +1049,7 @@ export abstract class SubtitleController {
           },
         });
       } else {
-        this.translate(word, lang, { sentence: cue.text, context: subtitleContext(track.cues, cueIndex) }).then(
+        this.translate(word, lang, { sentence: cue.text, context: this.contextOf({ cueIndex, sentence: cue.text }) }).then(
           (value) => this.updateCard(id, { translation: { state: 'done', value } }),
           (error: unknown) => this.updateCard(id, { translation: { state: 'error', message: errorMessage(error) } }),
         );
@@ -1076,9 +1086,10 @@ export abstract class SubtitleController {
   }
 
   /** Opens a card explaining the whole line with AI. */
+  /** Also for the line still being recognised: it explains what was understood so far. */
   openLineCard(cueIndex: number, anchor: CardAnchor): void {
     const { track } = this.store.get();
-    const cue = track?.cues[cueIndex];
+    const cue = this.cueAt(cueIndex);
     if (!track || !cue) return;
     this.pauseForCard();
     const id = ++this.cardSequence;
@@ -1101,13 +1112,13 @@ export abstract class SubtitleController {
   }
 
   explainCard(): void {
-    const { card, settings, track } = this.store.get();
+    const { card, settings } = this.store.get();
     if (!card) return;
     const shared = {
       sentence: card.sentence,
       lang: card.lang,
       explainIn: settings.nativeLanguage,
-      context: track ? subtitleContext(track.cues, card.cueIndex) : undefined,
+      context: this.contextOf(card),
     };
     const request: ExplainRequest =
       card.kind === 'word' ? { kind: 'word', word: card.word, ...shared } : { kind: 'sentence', ...shared };

@@ -198,12 +198,14 @@ function Toolbar({
   state,
   controller,
   onExplainLine,
+  hasLine,
   rootRef,
   maxRaise,
 }: {
   state: OverlayState;
   controller: SubtitleController;
   onExplainLine: ((element: Element) => void) | null;
+  hasLine: boolean;
   rootRef: RefObject<HTMLDivElement>;
   maxRaise: number;
 }) {
@@ -281,6 +283,7 @@ function Toolbar({
               class="glossa-tool"
               title="Explain this line with AI"
               aria-label="Explain this line with AI"
+              disabled={!hasLine}
               onMouseDown={keepFocus}
               onClick={(event) => onExplainLine(event.currentTarget)}
             >
@@ -395,7 +398,7 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
       : undefined;
   const previous = previousIndex !== undefined ? track?.cues[previousIndex] : undefined;
   const fontSize = Math.round(Math.min(44, Math.max(15, state.playerHeight * 0.042 * settings.fontScale)));
-  const canExplain = settings.ai.provider !== 'none' && cue !== undefined;
+  const canExplain = settings.ai.provider !== 'none';
   const baseline = state.controlsHeight > 0 ? state.controlsHeight : state.playerHeight * 0.035;
   const roomAbove = ((state.playerHeight - subsHeight - baseline) / state.playerHeight) * 100;
   const maxRaise = Math.max(0, Math.min(MAX_SUBTITLE_POSITION, roomAbove));
@@ -417,7 +420,8 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
         <Toolbar
           state={state}
           controller={controller}
-          onExplainLine={canExplain && !live ? (element) => controller.openLineCard(displayIndex, anchorFor(element)) : null}
+          onExplainLine={canExplain ? (element) => controller.openLineCard(cueIndex, anchorFor(element)) : null}
+          hasLine={cue !== undefined}
           rootRef={rootRef}
           maxRaise={maxRaise}
         />
