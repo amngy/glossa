@@ -1,0 +1,24 @@
+# Temporary measurement, not for main.
+name: music-experiment
+on: { push: { branches: [claude/project-thread-sclrqr] } }
+permissions: { contents: read }
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - run: pip install -q huggingface_hub musdb stempeg soundfile
+      - run: |
+          python - <<'P'
+          from huggingface_hub import list_repo_files, hf_hub_download as d
+          for r in ('moonbox-dev/voice-isolator-realtime-ONNX','inworld/voice-isolator'):
+              print(r, list_repo_files(r))
+          print(open(d('moonbox-dev/voice-isolator-realtime-ONNX','fp16/pipeline.py')).read())
+          print(open(d('moonbox-dev/voice-isolator-realtime-ONNX','README.md')).read()[:9000])
+          P
+      - run: |
+          python - <<'P'
+          import musdb
+          m=musdb.DB(root='mus',download=True)
+          print(len(m), [t.name for t in m][:60], m[0].audio.shape, list(m[0].targets))
+          P
