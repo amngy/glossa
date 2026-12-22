@@ -515,6 +515,7 @@ pnpm test           # unit tests (Vitest)
 pnpm --filter @glossa/core eval qwen3:8b   # Japanese→English translation check against a local Ollama model
                                            # (EVAL_SUITE=es-en.json for Spanish→English)
 pnpm --filter @glossa/core eval:gloss qwen3:8b   # word-order gloss check (Japanese, Korean, Hindi)
+pnpm --filter @glossa/core eval:explain   # compares Claude models on explanations (uses your API key; about $0.70, stops before $1.50)
 pnpm typecheck
 pnpm build
 pnpm --filter @glossa/extension zip   # a .zip of the build
