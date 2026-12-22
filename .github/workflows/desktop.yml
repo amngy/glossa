@@ -102,7 +102,9 @@ jobs:
           7z x mesa.7z -omesa -y | Out-Null
           $driver = (Get-ChildItem mesa -Recurse -Filter 'lvp_icd*.json' | Where-Object FullName -match 'x64|x86_64' | Select-Object -First 1).FullName
           Write-Host "Driver: $driver"
-          Add-Content $env:GITHUB_ENV "VK_DRIVER_FILES=$driver"
+          # As drivers' installers do it. The variable for it (VK_DRIVER_FILES) is ignored for administrators.
+          New-Item 'HKLM:\SOFTWARE\Khronos\Vulkan\Drivers' -Force | Out-Null
+          New-ItemProperty 'HKLM:\SOFTWARE\Khronos\Vulkan\Drivers' -Name $driver -Value 0 -PropertyType DWord | Out-Null
           # The engine leaves such drivers out unless it's told which one to use.
           Add-Content $env:GITHUB_ENV 'GGML_VK_VISIBLE_DEVICES=0'
           Add-Content $env:GITHUB_ENV 'GLOSSA_TEST_VULKAN=1'
