@@ -1,113 +1,97 @@
-import { cleanCueText, type Cue } from '@glossa/core';
-import type { MpvClient } from './mpv';
+/** What the player needs from the system (src-tauri/src/media.rs). */
+export interface MediaControls {
+  /** Pauses whatever plays on the PC. False if nothing could be paused. */
+  pause(): Promise<boolean>;
+  resume(): Promise<void>;
+  /** Whether something Glossa paused plays again, because the viewer pressed play in the app itself. */
+  resumed(): Promise<boolean>;
+}
+
+/** How often to look whether the viewer pressed play in the app. */
+const RESUMED_POLL_MS = 500;
 
 /**
- * Stands in for the `<video>` element the overlay's controller follows, with mpv as the player. Only what
- * SubtitleController uses is here: the time (advanced between mpv's updates, so lines change on the frame),
- * pausing and seeking.
+ * Stands in for the `<video>` element the overlay's controller follows, for sound that can come from any
+ * app. Its time is simply the clock, in seconds since Glossa started: recognised lines carry clock times
+ * too. Pausing stops that time, so the line on screen stays, and asks Windows to pause the app that plays;
+ * playing jumps back to now.
  */
-export class MpvPlayer {
-  private position = 0;
-  /** When `position` was reported, in performance.now() time. */
-  private reportedAt = 0;
-  paused = true;
-  playbackRate = 1;
+export class PcPlayer {
+  readonly playbackRate = 1;
+  private readonly epoch: number;
+  private stoppedAt: number | null = null;
+  /** Whether the app that plays was paused; null while that isn't known yet. */
+  private mediaPaused: boolean | null = null;
+  private lastPoll = 0;
+  /** Changes with every pause and play, so a late answer about an earlier one is dropped. */
+  private turn = 0;
 
   constructor(
-    private readonly mpv: MpvClient,
-    private readonly now: () => number = () => performance.now(),
-  ) {}
-
-  /** mpv's `time-pos` changed. */
-  reportPosition(seconds: number): void {
-    this.position = seconds;
-    this.reportedAt = this.now();
+    private readonly media: MediaControls,
+    private readonly now: () => number = () => Date.now(),
+  ) {
+    this.epoch = now();
   }
 
-  /** mpv's `pause` changed. Keeps the time where it is, so it doesn't run on while paused. */
-  reportPaused(paused: boolean): void {
-    this.position = this.currentTime;
-    this.reportedAt = this.now();
-    this.paused = paused;
+  get paused(): boolean {
+    return this.stoppedAt !== null;
   }
 
-  reportSpeed(speed: number): void {
-    this.position = this.currentTime;
-    this.reportedAt = this.now();
-    this.playbackRate = speed;
+  /** The line on screen stays, but the app plays on because it can't be paused. */
+  get onlyHeld(): boolean {
+    return this.paused && this.mediaPaused === false;
   }
 
   get currentTime(): number {
-    if (this.paused) return this.position;
-    // mpv reports about every frame; this only fills the gaps, so cap it in case updates stall.
-    const elapsed = Math.min(1, (this.now() - this.reportedAt) / 1000);
-    return this.position + elapsed * this.playbackRate;
-  }
-
-  set currentTime(seconds: number) {
-    this.reportPosition(seconds);
-    void this.mpv.command('seek', seconds, 'absolute+exact').catch(() => {});
-  }
-
-  play(): Promise<void> {
-    this.reportPaused(false);
-    return this.mpv.set('pause', false).then(() => undefined, () => undefined);
+    return this.stoppedAt ?? (this.now() - this.epoch) / 1000;
   }
 
   pause(): void {
-    this.reportPaused(true);
-    void this.mpv.set('pause', true).catch(() => {});
-  }
-}
-
-/**
- * Collects the lines mpv shows from a track Glossa can't read as a file (one inside the video file, or
- * downloaded from a URL): each line is added when mpv shows it, with mpv's `sub-start` and `sub-end`.
- * Lines ahead of the playhead aren't known until they play.
- */
-export class ShownLines {
-  private cues: Cue[] = [];
-  private text = '';
-  private start: number | null = null;
-  private end: number | null = null;
-
-  /** All lines seen so far, in time order. */
-  get all(): Cue[] {
-    return this.cues;
+    if (this.paused) return;
+    this.stoppedAt = this.currentTime;
+    this.mediaPaused = null;
+    const turn = ++this.turn;
+    void this.media.pause().then(
+      (paused) => {
+        if (turn === this.turn) this.mediaPaused = paused;
+        // The viewer moved on before the app had paused.
+        else if (paused && !this.paused) void this.media.resume().catch(() => {});
+      },
+      () => {
+        if (turn === this.turn) this.mediaPaused = false;
+      },
+    );
   }
 
-  clear(): void {
-    this.cues = [];
-    this.text = '';
-    this.start = this.end = null;
+  /** Shows the time of an earlier line, paused. The sound itself can't go back. */
+  showTime(seconds: number): void {
+    this.pause();
+    this.stoppedAt = seconds;
   }
 
-  /**
-   * Feeds `sub-text`, `sub-start` or `sub-end`. mpv sends the three one by one when a line changes, so
-   * call `settle` once they've all arrived (a few milliseconds later): otherwise the new text would be
-   * taken with the old line's times.
-   */
-  report(name: 'sub-text' | 'sub-start' | 'sub-end', value: unknown): void {
-    if (name === 'sub-text') this.text = typeof value === 'string' ? value : '';
-    else if (name === 'sub-start') this.start = typeof value === 'number' ? value : null;
-    else this.end = typeof value === 'number' ? value : null;
+  async play(): Promise<void> {
+    if (!this.paused) return;
+    const wasPaused = this.mediaPaused;
+    this.goOn();
+    if (wasPaused) await this.media.resume().catch(() => {});
   }
 
-  /** Takes the line on screen. Returns true when a line was added or changed. */
-  settle(): boolean {
-    const text = cleanCueText(this.text);
-    const { start, end } = this;
-    if (!text || start === null || end === null || end <= start) return false;
-    const index = this.cues.findIndex((cue) => Math.abs(cue.start - start) < 0.01);
-    const existing = index === -1 ? undefined : this.cues[index];
-    if (existing) {
-      if (existing.text === text && existing.end === end) return false;
-      this.cues = this.cues.with(index, { start, end, text });
-      return true;
-    }
-    const previous = this.cues.findLast((cue) => cue.start < start);
-    if (previous && previous.text === text && previous.end > start - 0.01) return false;
-    this.cues = [...this.cues, { start, end, text }].sort((a, b) => a.start - b.start);
-    return true;
+  private goOn(): void {
+    this.turn++;
+    this.stoppedAt = null;
+    this.mediaPaused = null;
+  }
+
+  /** Call regularly: follows the app when the viewer presses play there. */
+  poll(): void {
+    if (!this.mediaPaused || this.now() - this.lastPoll < RESUMED_POLL_MS) return;
+    this.lastPoll = this.now();
+    const turn = this.turn;
+    void this.media.resumed().then(
+      (resumed) => {
+        if (resumed && turn === this.turn) this.goOn();
+      },
+      () => {},
+    );
   }
 }

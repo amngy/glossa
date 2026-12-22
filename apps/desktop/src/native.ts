@@ -1,33 +1,79 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
+import type { AsrEvent } from '@/lib/asr';
+import { getSettings } from '@/lib/settings';
+import type { MediaControls } from './player';
 
 /** Calls into the Rust side (src-tauri/src). */
 
-/** Reads a subtitle file mpv is showing. The Rust side only reads subtitle files, and at most 20 MB. */
-export async function readFileFromDisk(path: string): Promise<File> {
-  const bytes = await invoke<ArrayBuffer>('read_subtitle_file', { path });
-  return new File([bytes], path.replace(/^.*[\\/]/, ''));
+/** Choices only the desktop app has; the rest is in the extension's settings. */
+export interface DesktopPrefs {
+  /** `apps`: every app but Glossa. `device`: all that the default output device plays. */
+  source: 'apps' | 'device';
+  /** Recognise speech on the processor even if there's an NVIDIA graphics card. */
+  processor: boolean;
+  /** Start listening when Glossa opens. */
+  autoStart: boolean;
+  /** The screen the subtitles are on; empty for the main one. */
+  screen: string;
 }
 
-/** Where mpv listens, unless the viewer set another path in Settings. Matches the README's mpv.conf line. */
-export function defaultMpvPath(): string {
-  return /Windows/i.test(navigator.userAgent) ? '\\\\.\\pipe\\mpv-glossa' : '/tmp/mpv-glossa';
+const PREFS_KEY = 'glossa-desktop:prefs';
+const DEFAULT_PREFS: DesktopPrefs = { source: 'apps', processor: false, autoStart: true, screen: '' };
+
+export function getPrefs(): DesktopPrefs {
+  try {
+    return { ...DEFAULT_PREFS, ...(JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') as Partial<DesktopPrefs>) };
+  } catch {
+    return DEFAULT_PREFS;
+  }
 }
 
-export const MPV_PATH_KEY = 'glossa-desktop:mpvPath';
-
-export function mpvPath(): string {
-  return localStorage.getItem(MPV_PATH_KEY) || defaultMpvPath();
+export function updatePrefs(patch: Partial<DesktopPrefs>): DesktopPrefs {
+  const next = { ...getPrefs(), ...patch };
+  localStorage.setItem(PREFS_KEY, JSON.stringify(next));
+  return next;
 }
 
-export const connectMpv = (path: string) => invoke<void>('mpv_connect', { path });
-export const sendToMpv = (line: string) => invoke<void>('mpv_send', { line });
-export const onMpvLine = (listener: (line: string) => void) => listen<string>('mpv-line', (event) => listener(event.payload));
-export const onMpvClosed = (listener: () => void) => listen('mpv-closed', () => listener());
+export interface SpeechStatus {
+  supported: boolean;
+  listening: boolean;
+  downloading: boolean;
+  /** Bytes still to download; 0 when speech recognition is ready. */
+  missingBytes: number;
+  nvidia: boolean;
+  /** Where the engine and the model are kept. */
+  folder: string;
+}
 
-/** Keeps the overlay over the window of this process (mpv), or stops following with null. */
-export const followProcess = (pid: number | null) => invoke<void>('follow_process', { pid });
+export const speechStatus = () => invoke<SpeechStatus>('speech_status');
+export const downloadSpeech = () => invoke<void>('speech_download');
+export const cancelSpeechDownload = () => invoke<void>('speech_cancel_download');
+export const onSpeechProgress = (listener: (progress: { done: number; total: number }) => void) =>
+  listen<{ done: number; total: number }>('speech-progress', (event) => listener(event.payload));
+
+/** Listens to the PC's sound in the language chosen in Settings. Again while listening: starts over with the current choices. */
+export async function startListening(): Promise<void> {
+  const { spokenLanguage } = await getSettings();
+  if (!spokenLanguage) throw new Error('Choose the language you listen to in Glossa’s settings.');
+  const { source, processor } = getPrefs();
+  await invoke('listen_start', { language: spokenLanguage, source, processor });
+}
+export const stopListening = () => invoke<void>('listen_stop');
+export const onAsr = (listener: (event: AsrEvent) => void) => listen<AsrEvent>('asr', (event) => listener(event.payload));
+export const onToggleListening = (listener: () => void) => listen('toggle-listening', () => listener());
+
+/** Puts the overlay on this screen (or the main one). */
+export const useScreen = (screen: string) => invoke<void>('screen_use', { screen });
+export const onScreen = (listener: (screen: string) => void) => listen<string>('screen', (event) => listener(event.payload));
+
+/** The system's media controls, for pausing whatever plays. */
+export const mediaControls: MediaControls = {
+  pause: () => invoke<boolean>('media_pause'),
+  resume: () => invoke<void>('media_resume'),
+  resumed: () => invoke<boolean>('media_resumed'),
+};
 
 /**
  * Sends the page's requests to other servers (translators, AI models, Wiktionary) through the Rust side.

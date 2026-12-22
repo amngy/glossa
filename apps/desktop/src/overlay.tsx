@@ -2,68 +2,69 @@ import { render } from 'preact';
 import { Overlay } from '@/components/overlay/Overlay';
 import '@/components/overlay/style.css';
 import { initialState } from '@/components/overlay/state';
+import type { AsrEnvelope, AsrEvent } from '@/lib/asr';
 import { getSettings } from '@/lib/settings';
 import { createStore } from '@/lib/store';
-import { ContentScriptContext } from '#imports';
+import { browser, ContentScriptContext } from '#imports';
 import { startBackground } from './background';
 import { startClickThrough } from './click-through';
 import { DesktopController } from './controller';
-import { MpvClient } from './mpv';
-import { connectMpv, followProcess, mpvPath, onMpvClosed, onMpvLine, routeFetchThroughApp, sendToMpv } from './native';
+import {
+  getPrefs,
+  mediaControls,
+  onAsr,
+  onScreen,
+  onToggleListening,
+  routeFetchThroughApp,
+  speechStatus,
+  startListening,
+  stopListening,
+  updatePrefs,
+  useScreen,
+} from './native';
 import './overlay.css';
-
-/** How often Glossa looks for mpv while it isn't connected. */
-const RETRY_MS = 1500;
+import { openSettingsWindow } from './windows';
 
 async function main(): Promise<void> {
   routeFetchThroughApp();
   startBackground();
+  await useScreen(getPrefs().screen);
+  await onScreen((screen) => updatePrefs({ screen }));
 
   const ctx = new ContentScriptContext();
   const store = createStore(initialState(await getSettings()));
-  const controller = new DesktopController(ctx, store);
+  // The same message the extension's background worker sends a tab.
+  const show = (event: AsrEvent) => void browser.runtime.sendMessage({ glossaAsr: true, tabId: 0, event } satisfies AsrEnvelope);
+  const controller = new DesktopController(ctx, store, { media: mediaControls, show });
   render(<Overlay store={store} controller={controller} />, document.getElementById('root')!);
   controller.start();
 
   startClickThrough({
-    onMove: () => controller.pointerMoved(),
+    onMove: (x, y) => controller.pointerMoved(x, y),
     onLeave: () => {
       if (store.get().hovering) controller.hoverEnd();
     },
   });
 
-  let client: MpvClient | null = null;
-  await onMpvLine((line) => client?.receive(line));
-  await onMpvClosed(() => {
-    client?.close();
-    client = null;
-    controller.detach(waitingMessage());
-    void followProcess(null);
-    setTimeout(() => void connect(), RETRY_MS);
-  });
-
-  const waitingMessage = () => `Waiting for mpv at ${mpvPath()}. Start it with --input-ipc-server=${mpvPath()}`;
-
-  const connect = async () => {
-    if (client) return;
-    try {
-      await connectMpv(mpvPath());
-    } catch {
-      store.set({ status: 'error', error: waitingMessage() });
-      setTimeout(() => void connect(), RETRY_MS);
-      return;
-    }
-    client = new MpvClient({ send: sendToMpv });
-    controller.attach(client);
-    const pid = await client.get('pid').catch(() => null);
-    if (typeof pid === 'number') void followProcess(pid);
+  await onAsr((event) => controller.receive(event));
+  /** Starts listening, or opens Settings if something is still missing for it. */
+  const start = async () => {
+    const [{ missingBytes }, { spokenLanguage }] = await Promise.all([speechStatus(), getSettings()]);
+    if (missingBytes > 0 || !spokenLanguage) return openSettingsWindow();
+    await startListening();
   };
-  void connect();
-
-  // The settings window changed mpv's address.
-  window.addEventListener('storage', (event) => {
-    if (event.key === 'glossa-desktop:mpvPath' && !client) void connect();
+  const failed = (error: unknown) => controller.receive({ kind: 'error', message: error instanceof Error ? error.message : String(error) });
+  await onToggleListening(async () => {
+    try {
+      if ((await speechStatus()).listening) await stopListening();
+      else await start();
+    } catch (error) {
+      failed(error);
+    }
   });
+
+  const [{ missingBytes }, { spokenLanguage }] = await Promise.all([speechStatus(), getSettings()]);
+  if (getPrefs().autoStart || missingBytes > 0 || !spokenLanguage) await start().catch(failed);
 }
 
 void main();
