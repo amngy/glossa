@@ -17,8 +17,11 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      # The extension's version comes from its package.json, so the tag must match it.
-      - run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./apps/extension/package.json').version")"
+      # The extension's and the app's versions come from their own files, so the tag must match them.
+      - run: |
+          for file in apps/extension/package.json apps/desktop/package.json apps/desktop/src-tauri/tauri.conf.json; do
+            test "$GITHUB_REF_NAME" = "v$(node -p "require('./$file').version")"
+          done
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
       - run: pnpm typecheck
@@ -67,5 +70,39 @@ jobs:
           signed="glossa-${GITHUB_REF_NAME#v}-firefox.xpi"
           mv "$RUNNER_TEMP"/signed/*.xpi "$signed"
           gh release upload "$GITHUB_REF_NAME" "$signed"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  # The Windows app. It waits for the Firefox job because it carries the signed extension if there is one, but
+  # is built without it if that job failed.
+  windows:
+    needs: [release, firefox]
+    if: ${{ !cancelled() && needs.release.result == 'success' }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      # Filled by desktop.yml's runs on main.
+      - uses: actions/cache/restore@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            apps/desktop/src-tauri/target
+          key: desktop-build-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}
+      - run: pnpm install --frozen-lockfile
+      - run: gh release download "$GITHUB_REF_NAME" --pattern '*-firefox.xpi' --dir apps/extension/.output || echo "No signed extension for this version; the app leaves Firefox out."
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: pnpm --filter @glossa/desktop app
+      - run: |
+          app="glossa-desktop-${GITHUB_REF_NAME#v}-windows.exe"
+          cp apps/desktop/src-tauri/target/release/glossa-desktop.exe "$app"
+          gh release upload "$GITHUB_REF_NAME" "$app"
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
