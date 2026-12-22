@@ -498,7 +498,8 @@ pnpm --filter @glossa/core eval:gloss qwen3:8b   # word-order gloss check (Japan
 pnpm typecheck
 pnpm build
 pnpm --filter @glossa/extension zip   # a .zip of the build
-# Release: set the version in apps/extension/package.json, merge, then push the tag v<version>
+# Release: set the version in every package.json and in apps/desktop/src-tauri (tauri.conf.json, Cargo.toml,
+# Cargo.lock), merge, then push the tag v<version>
 ```
 
 `pnpm dev` uses a fresh browser profile. To use a different browser binary or a profile of your own,

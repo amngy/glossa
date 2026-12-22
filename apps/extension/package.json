@@ -1,6 +1,6 @@
 {
   "name": "@glossa/extension",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Glossa browser extension: interactive dual-language subtitles on streaming sites.",
   "license": "AGPL-3.0-or-later",
