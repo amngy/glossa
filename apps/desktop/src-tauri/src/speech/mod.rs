@@ -7,6 +7,8 @@ mod audio;
 mod capture;
 mod engine;
 mod graphics;
+mod punctuate;
+mod sentences;
 mod setup;
 
 pub use graphics::{run_helper, HELPER};

@@ -1,6 +1,7 @@
 //! Fetches the speech engine and its model once, when the viewer asks for it in Settings. The files are the
 //! ones apps/companion/install-windows.ps1 uses, pinned and checked by SHA-256.
 
+use super::punctuate::Punctuation;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::fs::{self, File, OpenOptions};
@@ -23,6 +24,33 @@ const MODEL: Download = Download {
     sha256: "3fc991d3badad7277c11030a7519832cddaf2057aafed6d4b25147e953a070b1",
     bytes: 740_000_000,
 };
+
+/// The punctuation model, which the viewer can add (punctuate.rs), its word list and the program that runs it:
+/// ONNX Runtime, from the Python package, as its own release is five times the size.
+const PUNCTUATION_MODEL: (&str, Download) = (
+    "xlm-roberta-punctuation.onnx",
+    Download {
+        url: "https://huggingface.co/1-800-BAD-CODE/xlm-roberta_punctuation_fullstop_truecase/resolve/d1769a597ce8dfaa070d436bc67d4ee761f58884/model.onnx",
+        sha256: "c43ca686dabc237c3b06be834b9423c07580fef7e2b1a6c09976f7d60caa5d89",
+        bytes: 1_112_481_438,
+    },
+);
+const PUNCTUATION_WORDS: (&str, Download) = (
+    "xlm-roberta-punctuation.model",
+    Download {
+        url: "https://huggingface.co/1-800-BAD-CODE/xlm-roberta_punctuation_fullstop_truecase/resolve/d1769a597ce8dfaa070d436bc67d4ee761f58884/sp.model",
+        sha256: "7f944d0be93b275f62e1913fd409f378ddbba108e57fe4a9cb47e8c047f6bef1",
+        bytes: 5_069_059,
+    },
+);
+const RUNTIME: (&str, Download) = (
+    "onnxruntime-1.31.1",
+    Download {
+        url: "https://files.pythonhosted.org/packages/45/b2/793b4051d8dc6acb379ead9b72050f0ffa283ca49a6904add2e218b83e2e/onnxruntime-1.31.1-cp312-cp312-win_amd64.whl",
+        sha256: "ae8a9a351efda685cc59a66226cdefaa37a126c1d66872ca23a2de9425326130",
+        bytes: 14_888_466,
+    },
+);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Engine {
@@ -110,6 +138,54 @@ impl Files {
     pub fn missing_bytes(&self, graphics: &Graphics) -> u64 {
         let (engines, model) = self.missing(graphics);
         engines.iter().map(|engine| engine.download().bytes).sum::<u64>() + if model { MODEL.bytes } else { 0 }
+    }
+
+    fn runtime(&self) -> PathBuf {
+        self.0.join(RUNTIME.0).join("onnxruntime").join("capi").join("onnxruntime.dll")
+    }
+
+    /// The bytes still to download for punctuation. 0 when it's ready.
+    pub fn punctuation_missing(&self) -> u64 {
+        [(self.0.join(PUNCTUATION_MODEL.0), PUNCTUATION_MODEL.1.bytes), (self.0.join(PUNCTUATION_WORDS.0), PUNCTUATION_WORDS.1.bytes), (self.runtime(), RUNTIME.1.bytes)]
+            .iter()
+            .filter(|(file, _)| !file.is_file())
+            .map(|(_, bytes)| bytes)
+            .sum()
+    }
+
+    pub async fn fetch_punctuation(&self, cancel: &AtomicBool, progress: impl Fn(u64, u64)) -> Result<(), String> {
+        fs::create_dir_all(&self.0).map_err(|e| format!("Couldn’t create {}: {e}", self.0.display()))?;
+        let total = self.punctuation_missing();
+        let mut before = 0;
+        if !self.runtime().is_file() {
+            let archive = self.0.join(format!("{}.zip", RUNTIME.0));
+            fetch_file(&RUNTIME.1, &archive, cancel, |done| progress(done, total)).await?;
+            unpack(&archive, &self.0, RUNTIME.0)?;
+            before += RUNTIME.1.bytes;
+        }
+        for (name, download) in [PUNCTUATION_WORDS, PUNCTUATION_MODEL] {
+            let file = self.0.join(name);
+            if !file.is_file() {
+                fetch_file(&download, &file, cancel, |done| progress(before + done, total)).await?;
+                before += download.bytes;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn punctuation(&self) -> Result<Punctuation, String> {
+        Punctuation::load(&self.runtime(), &self.0.join(PUNCTUATION_MODEL.0), &self.0.join(PUNCTUATION_WORDS.0))
+    }
+
+    /// Deletes the punctuation model. The program that ran it may still be loaded, and is small.
+    pub fn delete_punctuation(&self) -> Result<(), String> {
+        for name in [PUNCTUATION_MODEL.0, PUNCTUATION_WORDS.0] {
+            match fs::remove_file(self.0.join(name)) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(format!("Couldn’t delete the punctuation model: {e}")),
+                _ => {}
+            }
+        }
+        Ok(())
     }
 
     /// Downloads what's missing. `progress` hears the bytes done and the total.
