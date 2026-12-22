@@ -10,15 +10,13 @@ overlay and `packages/core` unchanged.
 
 ## Get it
 
-There's no release yet. Every change to the app is built on GitHub:
+1. From the [latest release](https://github.com/amngy/glossa/releases/latest), download the file ending in
+   `-windows.exe`. It's the whole app, and you can keep it anywhere.
+2. Start it. The app isn't signed, so Windows may warn about it: **More info → Run anyway**.
 
-1. Open the newest green run of [Desktop app](https://github.com/amngy/glossa/actions/workflows/desktop.yml)
-   (you need to be signed in to GitHub).
-2. Download **glossa-desktop-windows** at the bottom and unzip it. It holds one file, `glossa-desktop.exe`,
-   that you can keep anywhere.
-3. Start it. The app isn't signed, so Windows may warn about it: **More info → Run anyway**.
-
-Or [build it yourself](#build).
+For a build of the newest change instead, open the newest green run of
+[Desktop app](https://github.com/amngy/glossa/actions/workflows/desktop.yml) while signed in to GitHub, and download
+**glossa-desktop-windows** at the bottom. Or [build it yourself](#build).
 
 ## Use
 

@@ -1,6 +1,6 @@
 {
   "name": "@glossa/core",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Platform-independent building blocks for Glossa: subtitle parsing, word segmentation, translation/dictionary/explanation providers, vocabulary export.",
   "license": "AGPL-3.0-or-later",
