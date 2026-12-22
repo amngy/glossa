@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        job: ["none clean,inst0,inst-5,songonly", "none song10,song5,song0,song-5", "gtcrn_simple clean,song0,song-5,songonly", "dpdfnet2 clean,inst-5,song5,song0,song-5,songonly", "dpdfnet4 clean,inst-5,song5,song0,song-5,songonly", "dpdfnet8 clean,inst0,inst-5,songonly", "dpdfnet8 song10,song5,song0,song-5", "isolator clean", "isolator inst-5", "isolator song0", "isolator song-5", "isolator songonly"]
+        job: [clean, inst0, inst-5, song5, song0, song-5, gapsong5, gapsong0]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
