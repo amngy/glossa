@@ -1,102 +1,129 @@
-# Glossa desktop (mpv)
+# Glossa desktop (Windows)
 
-Glossa's interactive subtitles over [mpv](https://mpv.io), outside the browser. A transparent window lies
-over mpv's video and shows the same overlay as the extension: click a word for its card, hover to pause,
-jump between lines, translations under each line. Everywhere else, clicks go through to mpv.
+Subtitles for anything that plays on your PC: a browser, a video player, a call. Glossa listens to the PC's
+sound, recognises the speech on your computer and shows each line at the bottom of the screen while it's
+spoken. It's the same overlay as the extension's: click a word for its card, translations under each line.
+Everywhere else, clicks go through to the app below.
 
-It's a [Tauri](https://tauri.app) app that you build yourself. It reuses the extension's overlay and
-`packages/core` unchanged; this folder only adds the window, the link to mpv and a short settings page.
+Nothing else has to be installed or set up. It's a [Tauri](https://tauri.app) app that reuses the extension's
+overlay and `packages/core` unchanged.
+
+## Get it
+
+There's no release yet. Every change to the app is built on GitHub:
+
+1. Open the newest green run of [Desktop app](https://github.com/amngy/glossa/actions/workflows/desktop.yml)
+   (you need to be signed in to GitHub).
+2. Download **glossa-desktop-windows** at the bottom and unzip it. It holds one file, `glossa-desktop.exe`,
+   that you can keep anywhere.
+3. Start it. The app isn't signed, so Windows may warn about it: **More info → Run anyway**.
+
+Or [build it yourself](#build).
+
+## Use
+
+1. On the first start, Settings open. Choose the language you listen to and press **Download**: about 745 MB,
+   or 845 MB with an NVIDIA graphics card, once.
+2. Choose a translator, and an AI model if you like (Ollama, LM Studio, LibreTranslate, DeepL or Claude).
+3. Play something. Words show up grey while they're spoken and turn white once they're settled.
+
+Glossa has no window of its own. Its icon by the clock has a menu: **Start** or **Stop listening**, **Move to
+the next screen**, **Settings** and **Quit**.
+
+- **Hovering over a line pauses what plays**, and it goes on when the mouse leaves or the card closes. This
+  uses Windows' media controls, the same as the play key on a keyboard, so it works for apps that take part,
+  such as browsers. For the others (a call, some players), Glossa keeps the line where it is while you read
+  and catches up afterwards.
+- **Previous line** shows what was said before; the sound can't be rewound. It returns to now when the mouse
+  leaves or you press Next.
+- **The toolbar** shows when the mouse is near the subtitles, and only within half a minute of the last line.
+  Drag "Glossa" to move the subtitles up or down.
+- **An app stays silent for Glossa?** Set **Listen to** in Settings to the output device. Microsoft Teams is
+  [reported](https://github.com/microsoft/Windows-classic-samples/issues/414) to need this.
+
+## What it needs
+
+- **Windows 11.** On Windows 10, leaving Glossa's own Listen voice out of the sound isn't officially
+  supported; if it fails, Glossa listens to the output device instead and hears that voice too.
+- **A fairly fast processor (4 cores or more), or an NVIDIA graphics card** (about 1 GB of its memory) with a recent
+  driver. Glossa uses the graphics card if there is one, and the processor if that fails or if you choose it.
+
+Linux and macOS: the app builds and opens, but can't listen there yet.
+
+## What's been tried
+
+On GitHub's Windows machines, with every change to the app:
+
+- The app runs over another window with scripted lines: they show, hovering holds a line, a click opens the
+  word's card with its Wiktionary entry, the window below keeps the keyboard, and the taskbar stays.
+- The engine and the model download, and a recording made with Windows' own (English) voice is recognised with
+  every word right, 1.2 to 2.2 times faster than real time on 4 processor cores. A much slower PC can't keep
+  up; Glossa then says that it skipped some speech.
+- Windows lets Glossa capture the sound of all other apps. These machines have no sound, so only silence was
+  captured.
+
+Not tried yet: real sound, the graphics card, other languages in this app, pausing a browser or player by
+hovering, video in full screen, more than one screen, and calls.
+
+
+## Not here yet
+
+- Stop and start from the keyboard.
+- Japanese readings, the offline voice, and the browser's built-in translator and models. The settings page
+  offers only what works here.
+- An export page for saved words; the extension's export doesn't see them.
+- Subtitle files. The earlier version followed mpv and could read them; it needed mpv set up first, so
+  listening replaced it.
+
+## Privacy
+
+The PC's sound goes from Windows to the speech engine inside the app. It's never saved and never leaves your
+computer. The recognised lines are kept only while Glossa is open, unless you save them with the download
+button or save a word, which keeps its sentence.
+
+What goes out is the same as with the extension: requests to the translator, AI model and dictionary
+(Wiktionary) you use. Pressing **Download** fetches the speech engine
+([NeMo-Speech.cpp](https://github.com/NVIDIA/NeMo-Speech.cpp), from GitHub) and the model
+([Nemotron 3.5](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b), from Hugging Face) once; both
+are pinned and checked by SHA-256. API keys are kept in Windows Credential Manager, not in a file.
 
 ## Build
 
-You need [Node.js](https://nodejs.org) 22.13 or newer, [pnpm](https://pnpm.io/installation) 11 and
-[Rust](https://rustup.rs) 1.82 or newer, plus Tauri's
-[system prerequisites](https://v2.tauri.app/start/prerequisites/):
-
-- **Windows 10 or 11:** the Microsoft C++ Build Tools ("Desktop development with C++"). WebView2 is
-  already part of Windows.
-- **Linux:** `libwebkit2gtk-4.1-dev`, `build-essential`, `libssl-dev`, `libayatana-appindicator3-dev`,
-  `librsvg2-dev` (Debian and Ubuntu names).
-- **macOS:** Xcode's command line tools.
-
-Then, from the repository's root:
+You need [Node.js](https://nodejs.org) 22.13 or newer, [pnpm](https://pnpm.io/installation) 11,
+[Rust](https://rustup.rs) 1.89 or newer and the Microsoft C++ Build Tools ("Desktop development with C++").
+From the repository's root:
 
 ```bash
 pnpm install
 pnpm --filter @glossa/desktop app
 ```
 
-The first build takes a few minutes. The app is `apps/desktop/src-tauri/target/release/glossa-desktop`
-(`glossa-desktop.exe` on Windows), a single file (8 MB on Linux) that you can move anywhere.
+The app is `apps/desktop/src-tauri/target/release/glossa-desktop.exe`.
 
-## Set up mpv
+To work on the overlay without Windows or the model, start the app with
+`GLOSSA_DEMO=<file>`: it plays scripted events instead of listening. Each line of the file
+is `[milliseconds after the start, event]`, with the events of `apps/extension/lib/asr.ts` and a line's times
+counted back from now:
 
-Glossa talks to mpv through mpv's IPC socket. Add this line to `mpv.conf`, so every mpv window has it:
+```
+[1500, {"kind":"partial","text":"昨日駅で"}]
+[2500, {"kind":"lines","lines":[{"startWall":-1500,"endWall":-500,"text":"昨日駅で会いました。"}]}]
+```
 
-| System | `mpv.conf` | Line |
-| --- | --- | --- |
-| Windows | `%APPDATA%\mpv\mpv.conf` | `input-ipc-server=\\.\pipe\mpv-glossa` |
-| Linux, macOS | `~/.config/mpv/mpv.conf` | `input-ipc-server=/tmp/mpv-glossa` |
-
-Or start mpv with `--input-ipc-server=…`. Another address can be set in Glossa's settings.
-
-## Use
-
-1. Start Glossa. It has no window of its own: it waits for mpv, and its icon in the tray (notification
-   area) opens Settings or quits.
-2. In Settings, choose a translator and, if you like, an AI model (Ollama, LM Studio, LibreTranslate, DeepL
-   or Claude). Settings open from the tray icon or the gear in Glossa's toolbar.
-3. Play a video with subtitles in mpv. Glossa follows mpv's window and shows the subtitle track mpv has
-   selected; mpv's own subtitles are hidden meanwhile. Switch tracks in Glossa's toolbar or in mpv.
-
-Where the lines come from:
-
-- **A subtitle file** next to the video (or loaded with `--sub-file`): Glossa reads the whole file, so
-  next/previous line and translating ahead work as in the browser.
-- **A track inside the video** (most `.mkv` files): Glossa takes each line as mpv shows it. Lines that
-  haven't played yet aren't known, so "next line" stops at the newest one.
-- **A file you pick** with the file button in Glossa's toolbar (`.srt`, `.vtt`, `.ass`, `.ttml`).
-
-The space bar pauses mpv while Glossa's window has the keyboard (after you click a word).
-
-## Platforms
-
-| | Windows | Linux (X11) | Linux (Wayland), macOS |
-| --- | --- | --- | --- |
-| Follows mpv's window | Yes | Yes | No: Glossa covers the main screen, which suits mpv in full screen |
-| Over full-screen mpv | Expected (borderless full screen); not yet tried | Not in the openbox test (see below) | Not tried |
-| API keys | Credential Manager | Secret Service (GNOME Keyring, KWallet) | Keychain on macOS |
-
-Windows is the main target, and none of this has been run on Windows yet: the Windows code compiles, and
-the app was tried on Linux (X11, openbox, mpv 0.37). There, Glossa followed mpv's window as it moved,
-resized and minimized; lines from a file and from a track inside the video showed and translated; words
-opened their card; hovering paused mpv; and clicks elsewhere reached mpv. With mpv in full screen, the
-overlay was sized right but openbox drew mpv over it.
-
-## Not here yet
-
-- Stremio's desktop app, VLC and MPC-HC (#58).
-- Subtitles from sound (the companion), Japanese readings, the offline voice and the browser's built-in
-  translator and models. The settings page offers only what works here.
-- Saved words are kept, but there's no export page yet; the extension's export doesn't see them.
-
-## Privacy
-
-The same as the extension: nothing goes anywhere except to the translator, AI model and dictionary
-(Wiktionary) you use, and nothing else is sent to them. The app talks to mpv on your computer only.
-API keys are kept in your system's credential store, not in a file. Building the app downloads Rust
-crates and npm packages once.
+On Linux that needs `libwebkit2gtk-4.1-dev`, `build-essential`, `libssl-dev`, `libayatana-appindicator3-dev` and
+`librsvg2-dev`.
 
 ## How it fits together
 
 ```
-src/overlay.tsx      The overlay window: the extension's Overlay, a DesktopController, the link to mpv
-src/controller.ts    DesktopController: mpv's tracks, files and clock for the shared SubtitleController
-src/player.ts        MpvPlayer (what the controller expects of a <video>) and ShownLines (embedded tracks)
-src/mpv.ts           mpv's JSON IPC protocol
-src/click-through.ts Lets the mouse through to mpv except over Glossa's own parts
-src/background.ts    The extension's background worker, in the page: translators, AI models, Wiktionary
-src/shim/imports.ts  What the extension imports from WXT: storage, messaging, the page's lifetime
-src/settings.tsx     The settings window
-src-tauri/src/       Rust: mpv's socket or pipe, following mpv's window, subtitle files, the credential store
+src/overlay.tsx       The overlay window: the extension's Overlay, a DesktopController, the lines heard
+src/controller.ts     DesktopController: shows the lines, goes back to earlier ones, holds them while you read
+src/player.ts         PcPlayer: what the controller expects of a <video>, on the clock and the media controls
+src/held.ts           What's said while a line is held
+src/click-through.ts  Lets the mouse through except over Glossa's own parts
+src/background.ts     The extension's background worker, in the page: translators, AI models, Wiktionary
+src/shim/imports.ts   What the extension imports from WXT: storage, messaging, the page's lifetime
+src/settings.tsx      The settings window
+src-tauri/src/speech/ Rust: capturing the sound, the speech engine, its download
+src-tauri/src/        Rust: the media controls, the overlay's place on the screen, the credential store
 ```

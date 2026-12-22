@@ -1,10 +1,10 @@
 [package]
 name = "glossa-desktop"
 version = "0.2.0"
-description = "Glossa's desktop overlay: interactive subtitles over mpv"
+description = "Glossa's desktop overlay: interactive subtitles for anything playing on the PC"
 license = "AGPL-3.0-or-later"
 edition = "2021"
-rust-version = "1.82"
+rust-version = "1.89"
 
 [lib]
 name = "glossa_desktop_lib"
@@ -18,15 +18,25 @@ tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-http = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1", features = ["net", "io-util", "sync", "time"] }
+# The speech engine is downloaded in the app: its archive is checked, unpacked and loaded as a library.
+sha2 = "0.10"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+libloading = "0.9"
 # API keys live in the system's credential store: Windows Credential Manager, macOS Keychain, Secret Service on Linux.
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust", "vendored"] }
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi"] }
-
-[target.'cfg(target_os = "linux")'.dependencies]
-x11rb = "0.13"
+wasapi = "0.28"
+windows = { version = "0.62", features = [
+    "Foundation",
+    "Foundation_Collections",
+    "Media_Control",
+    "Win32_Foundation",
+    "Win32_System_Com",
+    "Win32_System_LibraryLoader",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
 
 [profile.release]
 # Small enough to keep on disk next to a player (#58 asks for under 15 MB).

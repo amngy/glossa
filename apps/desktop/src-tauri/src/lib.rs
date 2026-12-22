@@ -1,15 +1,15 @@
 //! Glossa's desktop overlay. The pages (../src) do the work; this side gives them what a web page can't
-//! have: a transparent window over another app's window, mpv's IPC socket, subtitle files on disk and the
-//! system's credential store.
+//! have: the PC's sound and a speech engine, a transparent window over everything else, the system's media
+//! controls and its credential store.
 
-mod files;
-mod follow;
-mod mpv;
+mod media;
+mod screen;
 mod secrets;
+mod speech;
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
 fn open_settings(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("settings") {
@@ -35,30 +35,34 @@ fn quit(app: AppHandle) {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_http::init())
-        .manage(mpv::Mpv::default())
-        .manage(follow::Follow::default())
+        .manage(speech::Speech::default())
         .invoke_handler(tauri::generate_handler![
-            mpv::mpv_connect,
-            mpv::mpv_send,
-            follow::follow_process,
-            files::read_subtitle_file,
+            speech::speech_status,
+            speech::speech_download,
+            speech::speech_cancel_download,
+            speech::listen_start,
+            speech::listen_stop,
+            media::media_pause,
+            media::media_resume,
+            media::media_resumed,
+            screen::screen_use,
             secrets::secrets_get,
             secrets::secrets_set,
             quit,
         ])
         .setup(|app| {
-            let overlay = app.get_webview_window("overlay").expect("the overlay window is in tauri.conf.json");
-            // Until mpv is found, cover the main screen.
-            if let Ok(Some(monitor)) = overlay.primary_monitor() {
-                let _ = overlay.set_position(*monitor.position());
-                let _ = overlay.set_size(*monitor.size());
-            }
-            follow::start(app.handle().clone());
+            screen::keep_above(app.handle());
 
+            let listen = MenuItem::with_id(app, "listen", "Start listening", true, None::<&str>)?;
+            let next_screen = MenuItem::with_id(app, "screen", "Move to the next screen", true, None::<&str>)?;
             let settings = MenuItem::with_id(app, "settings", "Settings", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit Glossa", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&settings, &quit])?;
+            let menu = Menu::with_items(app, &[&listen, &next_screen, &settings, &quit])?;
+            *app.state::<speech::Speech>().menu_item.lock().unwrap() = Some(listen);
             let mut tray = TrayIconBuilder::new().tooltip("Glossa").menu(&menu).on_menu_event(|app, event| match event.id.as_ref() {
+                // The page knows the language and the other choices, so it starts and stops.
+                "listen" => drop(app.emit("toggle-listening", ())),
+                "screen" => screen::next(app),
                 "settings" => open_settings(app),
                 "quit" => app.exit(0),
                 _ => {}

@@ -1,0 +1,8 @@
+[4000, {"kind":"partial","text":"昨日駅で友達に"}]
+[4500, {"kind":"partial","text":"昨日駅で友達に会いました"}]
+[5000, {"kind":"lines","lines":[{"startWall":-2600,"endWall":-600,"text":"昨日駅で友達に会いました。"}]}]
+[9000, {"kind":"partial","text":"一緒に映画を"}]
+[9500, {"kind":"partial","text":"一緒に映画を見て"}]
+[10000, {"kind":"lines","lines":[{"startWall":-1600,"endWall":-300,"text":"一緒に映画を見て帰りました。"}]}]
+[13000, {"kind":"lines","lines":[{"startWall":-1600,"endWall":-300,"text":"それから寝ました。"}]}]
+[16000, {"kind":"lines","lines":[{"startWall":-1600,"endWall":-300,"text":"今日は雨です。"}]}]

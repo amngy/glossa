@@ -1,0 +1,84 @@
+name: Desktop app
+
+# Builds the Windows app and tries its speech recognition on a real Windows machine. The app is the run's
+# "glossa-desktop-windows" artifact; nothing is published.
+on:
+  push:
+    branches: [main]
+    paths: ['apps/desktop/**', '.github/workflows/desktop.yml']
+  pull_request:
+    paths: ['apps/desktop/**', 'apps/extension/components/overlay/**', 'apps/extension/lib/**', 'packages/core/src/**', '.github/workflows/desktop.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            apps/desktop/src-tauri/target
+          key: desktop-build-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @glossa/desktop app
+      - uses: actions/upload-artifact@v7
+        with:
+          name: glossa-desktop-windows
+          path: apps/desktop/src-tauri/target/release/glossa-desktop.exe
+          if-no-files-found: error
+      # Pictures of the app on Windows, playing scripted lines, since CI machines have no sound.
+      - run: ./try-windows.ps1
+        shell: powershell
+        working-directory: apps/desktop/scripts
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshots
+          path: apps/desktop/scripts/*.png
+
+  speech:
+    runs-on: windows-latest
+    env:
+      GLOSSA_TEST_DIR: ${{ github.workspace }}\speech
+      GLOSSA_TEST_WAV: ${{ github.workspace }}\speech.wav
+      GLOSSA_TEST_WORDS: library train tomorrow
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            apps/desktop/src-tauri/target
+          key: desktop-test-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}
+      # The speech model is 740 MB; its address and hash are in setup.rs.
+      - uses: actions/cache@v5
+        with:
+          path: speech
+          key: desktop-speech-${{ hashFiles('apps/desktop/src-tauri/src/speech/setup.rs') }}
+      - name: Make a recording with Windows' own voice
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName System.Speech
+          $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
+          $format = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(48000, [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, [System.Speech.AudioFormat.AudioChannel]::Stereo)
+          $voice.SetOutputToWaveFile($env:GLOSSA_TEST_WAV, $format)
+          $voice.Speak('Where is the library? I would like to borrow a book about the history of music.')
+          $voice.Speak('The train to the coast leaves tomorrow morning at nine.')
+          $voice.Dispose()
+      - run: mkdir -Force apps/desktop/dist | Out-Null; Set-Content apps/desktop/dist/index.html ''
+      - run: cargo test --lib -- --include-ignored --nocapture --test-threads=1
+        working-directory: apps/desktop/src-tauri

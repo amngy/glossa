@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { ComponentChildren } from 'preact';
 import { render } from 'preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import '@/assets/page.css';
 import '@/entrypoints/options/style.css';
 import { OPENAI_PRESETS } from '@/lib/ai-presets';
@@ -9,7 +9,20 @@ import { languageOptions } from '@/lib/languages';
 import { sendMessage } from '@/lib/messages';
 import { getSecrets, getSettings, updateSecrets, updateSettings, type Secrets, type Settings } from '@/lib/settings';
 import { startBackground } from './background';
-import { defaultMpvPath, MPV_PATH_KEY, routeFetchThroughApp } from './native';
+import {
+  cancelSpeechDownload,
+  downloadSpeech,
+  getPrefs,
+  onAsr,
+  onSpeechProgress,
+  routeFetchThroughApp,
+  speechStatus,
+  startListening,
+  stopListening,
+  updatePrefs,
+  type DesktopPrefs,
+  type SpeechStatus,
+} from './native';
 
 /**
  * The desktop app's settings: a short version of the extension's settings page, with only what the app
@@ -58,15 +71,130 @@ function TestButton({ label, run }: { label: string; run: () => Promise<string> 
   );
 }
 
+const megabytes = (bytes: number) => `${Math.round(bytes / 1e6)} MB`;
+
+/** What Glossa listens to and how: the setup on first use, and starting and stopping. */
+function Listening({ language, saveLanguage }: { language: string; saveLanguage: (language: string) => Promise<unknown> }) {
+  const [status, setStatus] = useState<SpeechStatus | null>(null);
+  const [prefs, setPrefs] = useState(getPrefs());
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const refresh = () => speechStatus().then(setStatus, (e: unknown) => setError(String(e)));
+  const run = (action: Promise<unknown>) => {
+    setError(null);
+    action.catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))).finally(() => void refresh());
+  };
+  useEffect(() => {
+    void refresh();
+    const unlisten = [
+      onSpeechProgress(setProgress),
+      onAsr((event) => {
+        if (event.kind === 'error') setError(event.message);
+        if (event.kind !== 'partial' && event.kind !== 'lines') void refresh();
+      }),
+    ];
+    return () => unlisten.forEach((stop) => void stop.then((f) => f()));
+  }, []);
+  /** A choice changed: listening goes on with it. */
+  const restart = () => (status?.listening ? startListening() : Promise.resolve());
+  const savePrefs = (patch: Partial<DesktopPrefs>, restarts = true) => {
+    setPrefs(updatePrefs(patch));
+    if (restarts) run(restart());
+  };
+  if (!status) return error ? <p class="error">{error}</p> : null;
+  const download = () => {
+    setProgress({ done: 0, total: status.missingBytes });
+    setStatus({ ...status, downloading: true });
+    // The viewer asked for subtitles: start as soon as it's there.
+    run(downloadSpeech().then(async () => {
+      if (language) await startListening();
+    }));
+  };
+
+  return (
+    <Section title="Subtitles from your PC’s sound" intro="Glossa listens to what plays on this PC and writes it down here, on your PC. The sound is never saved or sent anywhere.">
+      {!status.supported && <p class="error">Listening to the PC’s sound only works on Windows so far.</p>}
+      <Field label="Language you listen to">
+        <select value={language} onChange={(event) => run(saveLanguage(event.currentTarget.value).then(restart))}>
+          {!language && <option value="">Choose a language</option>}
+          {languageOptions(language || undefined).map((option) => (
+            <option key={option.code} value={option.code}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </Field>
+      {status.supported && status.missingBytes > 0 && (
+        <>
+          <p class="muted">
+            Speech recognition is a one-time download of {megabytes(status.missingBytes)}: NVIDIA’s Nemotron 3.5 model (Hugging Face) and the
+            program that runs it (GitHub). {status.nvidia ? 'It will use your NVIDIA graphics card.' : 'It will run on your processor.'}
+          </p>
+          <div class="row">
+            {status.downloading ? (
+              <>
+                <progress value={progress?.done ?? 0} max={progress?.total || 1} />
+                <span class="muted">{progress ? `${megabytes(progress.done)} of ${megabytes(progress.total)}` : 'Downloading…'}</span>
+                <button class="button" type="button" onClick={() => void cancelSpeechDownload()}>
+                  Stop
+                </button>
+              </>
+            ) : (
+              <button class="button primary" type="button" onClick={download}>
+                Download
+              </button>
+            )}
+          </div>
+        </>
+      )}
+      {status.missingBytes === 0 && (
+        <div class="row">
+          <button
+            class="button primary"
+            type="button"
+            disabled={!language}
+            onClick={() => run(status.listening ? stopListening() : startListening())}
+          >
+            {status.listening ? 'Stop listening' : 'Start listening'}
+          </button>
+          <span class="muted">{status.listening ? 'Listening. Play something.' : 'Also in the menu of Glossa’s icon by the clock.'}</span>
+        </div>
+      )}
+      {error && <p class="error">{error}</p>}
+      <Field
+        label="Listen to"
+        hint="If an app stays silent for Glossa (Microsoft Teams can), choose the output device. Glossa’s own Listen voice is then heard too."
+      >
+        <select value={prefs.source} onChange={(event) => savePrefs({ source: event.currentTarget.value as DesktopPrefs['source'] })}>
+          <option value="apps">Every app except Glossa</option>
+          <option value="device">Everything on the output device</option>
+        </select>
+      </Field>
+      {status.nvidia && (
+        <Field label="Recognise speech on" hint="The graphics card is faster. The processor leaves its memory free, for example for Ollama.">
+          <select value={prefs.processor ? 'processor' : 'gpu'} onChange={(event) => savePrefs({ processor: event.currentTarget.value === 'processor' })}>
+            <option value="gpu">The graphics card</option>
+            <option value="processor">The processor</option>
+          </select>
+        </Field>
+      )}
+      <label class="row">
+        <input type="checkbox" checked={prefs.autoStart} onChange={(event) => savePrefs({ autoStart: event.currentTarget.checked }, false)} />
+        Start listening when Glossa opens
+      </label>
+      {status.missingBytes === 0 && <p class="muted">The speech model is in {status.folder}. Quit Glossa and delete that folder to remove it.</p>}
+    </Section>
+  );
+}
+
 function App({ initial, initialSecrets, secretsError }: { initial: Settings; initialSecrets: Secrets; secretsError?: string }) {
   const [settings, setSettings] = useState(initial);
   const [secrets, setSecrets] = useState(initialSecrets);
   const [keyError, setKeyError] = useState(secretsError);
-  const [mpvAddress, setMpvAddress] = useState(localStorage.getItem(MPV_PATH_KEY) ?? '');
 
   const save = (patch: Partial<Settings>) => {
     setSettings((current) => ({ ...current, ...patch }));
-    void updateSettings(patch);
+    return updateSettings(patch);
   };
   const saveAi = (patch: Partial<Settings['ai']>) => save({ ai: { ...settings.ai, ...patch } });
   const saveSecret = (patch: Partial<Secrets>) => {
@@ -83,24 +211,10 @@ function App({ initial, initialSecrets, secretsError }: { initial: Settings; ini
       <h1>Glossa settings</h1>
       {keyError && <p class="error">{keyError}</p>}
 
-      <Section title="Player" intro="Glossa follows mpv through its IPC socket. Start mpv with the option below, or put it in mpv.conf.">
-        <Field label="mpv’s IPC address" hint={`Default: ${defaultMpvPath()}. mpv option: input-ipc-server=${mpvAddress || defaultMpvPath()}`}>
-          <input
-            type="text"
-            value={mpvAddress}
-            placeholder={defaultMpvPath()}
-            onChange={(event) => {
-              const value = event.currentTarget.value.trim();
-              setMpvAddress(value);
-              if (value) localStorage.setItem(MPV_PATH_KEY, value);
-              else localStorage.removeItem(MPV_PATH_KEY);
-            }}
-          />
-        </Field>
-      </Section>
+      <Listening language={settings.spokenLanguage} saveLanguage={(spokenLanguage) => save({ spokenLanguage })} />
 
-      <Section title="Language">
-        <Field label="Your language" hint="Translations and explanations are written in it.">
+      <Section title="Your language">
+        <Field label="Translate into" hint="Translations and explanations are written in it.">
           <select value={settings.nativeLanguage} onChange={(event) => save({ nativeLanguage: event.currentTarget.value })}>
             {languageOptions(settings.nativeLanguage).map((option) => (
               <option key={option.code} value={option.code}>
