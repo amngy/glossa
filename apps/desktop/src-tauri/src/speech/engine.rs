@@ -185,10 +185,12 @@ impl Nemotron {
         let api = Arc::new(unsafe { Api::load(library)? });
         let path = CString::new(model.to_string_lossy().as_bytes()).map_err(|e| e.to_string())?;
         let model = Model { size: size_of::<Model>(), path: path.as_ptr(), name: null() };
-        // Measured for the companion (#48): 160 ms steps, and a line ends after 500 ms without speech.
+        // 320 ms steps, and a line ends after 800 ms without speech. Against the 80 ms and 500 ms before, on four
+        // minutes each of read Japanese, German and English and six of a talk show: as many words right or a few
+        // more, twice the full stops in German, and about half as many lines, so fewer are cut in mid-sentence.
         let streaming =
-            Streaming { size: size_of::<Streaming>(), chunk_size: 0.16, ctc_left_padding: 1.92, ctc_right_padding: 1.92, rnnt_right_context: 0 };
-        let endpointing = Endpointing { size: size_of::<Endpointing>(), enable: true, vad_based: false, stop_history_eou_ms: 500 };
+            Streaming { size: size_of::<Streaming>(), chunk_size: 0.16, ctc_left_padding: 1.92, ctc_right_padding: 1.92, rnnt_right_context: 3 };
+        let endpointing = Endpointing { size: size_of::<Endpointing>(), enable: true, vad_based: false, stop_history_eou_ms: 800 };
         let mut last = String::new();
         for device in if gpu { &[0, -1][..] } else { &[-1][..] } {
             let backend = Backend { size: size_of::<Backend>(), gpu: *device };
