@@ -28,6 +28,15 @@ const RECORDING: &[u8] = include_bytes!("fellow-americans.wav");
 const WORDS: [&str; 2] = ["fellow", "americans"];
 const WAV_HEADER: usize = 44;
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Device {
+    Processor,
+    Graphics,
+    /// Without the driver's matrix functions (cooperative matrices). With them, Mesa's software driver
+    /// recognised nothing from version 26.2 on, without an error; without them, every word was right.
+    PlainGraphics,
+}
+
 #[derive(Serialize, Deserialize)]
 enum Answer {
     /// Loaded, on this device.
@@ -90,10 +99,18 @@ pub struct Helper {
 }
 
 impl Helper {
-    pub fn start(library: &Path, model: &Path, graphics: bool) -> Result<Self, String> {
+    pub fn start(library: &Path, model: &Path, device: Device) -> Result<Self, String> {
         let program = std::env::current_exe().map_err(|e| e.to_string())?;
         let mut command = Command::new(program);
-        command.arg(HELPER).env(LIBRARY, library).env(MODEL, model).env(DEVICE, if graphics { "graphics" } else { "processor" });
+        command.arg(HELPER);
+        Self::load(command, library, model, device)
+    }
+
+    fn load(mut command: Command, library: &Path, model: &Path, device: Device) -> Result<Self, String> {
+        command.env(LIBRARY, library).env(MODEL, model).env(DEVICE, if device == Device::Processor { "processor" } else { "graphics" });
+        if device == Device::PlainGraphics {
+            command.env("GGML_VK_DISABLE_COOPMAT", "1");
+        }
         Self::run(command)
     }
 
@@ -239,6 +256,8 @@ fn serve(engine: Result<(impl Recognizer, String), String>) {
     }
 }
 
+pub const SLOWER: &str = "it’s slower than the processor";
+
 /// After this many failures of graphics that worked at first, Glossa stops trying them.
 const FAILURES: u32 = 3;
 
@@ -249,6 +268,8 @@ pub struct Verdict {
     pc: String,
     engine: String,
     works: bool,
+    /// It works as `Device::PlainGraphics`.
+    plain: bool,
     failures: u32,
     /// Why the processor is used instead.
     pub problem: Option<String>,
@@ -297,23 +318,29 @@ impl Verdicts {
         self.save(&verdict);
     }
 
-    /// Starts the engine on the graphics card if it does better there than on the processor. `processor`
-    /// starts one there to compare with, the first time only.
-    pub fn start(&self, graphics: impl Fn() -> Result<Helper, String>, processor: impl Fn() -> Result<Helper, String>) -> Result<Helper, String> {
-        let verdict = self.get();
+    /// Starts the engine on the graphics card if it does better there than on the processor. The
+    /// processor is only started to compare with, the first time.
+    pub fn start(&self, start: impl Fn(Device) -> Result<Helper, String>) -> Result<Helper, String> {
+        let mut verdict = self.get();
         if let Some(problem) = verdict.problem {
             return Err(problem);
         }
         let tried: Result<Helper, String> = (|| {
-            let helper = graphics()?;
-            helper.check()?;
+            let ready = |device| start(device).and_then(|helper| helper.check().map(|_| helper));
+            let mut helper = ready(if verdict.plain { Device::PlainGraphics } else { Device::Graphics });
+            if let (Err(error), false) = (&helper, verdict.works) {
+                eprintln!("On the graphics card: {error}. Trying without its matrix functions.");
+                verdict.plain = true;
+                helper = ready(Device::PlainGraphics);
+            }
+            let helper = helper?;
             if !verdict.works {
                 // The second time, since the first includes the driver's preparations.
                 let took = helper.check()?;
-                let other = processor().and_then(|other| other.check().and_then(|_| other.check()));
+                let other = start(Device::Processor).and_then(|other| other.check().and_then(|_| other.check()));
                 eprintln!("The test recording took {took:?} on {}, and {other:?} on the processor.", helper.device);
                 if other.is_ok_and(|other| other <= took) {
-                    return Err("it’s slower than the processor".into());
+                    return Err(SLOWER.into());
                 }
             }
             Ok(helper)
@@ -352,10 +379,8 @@ pub mod tests {
 
     /// A helper with the real engine, for the test in mod.rs.
     #[cfg(windows)]
-    pub fn real(library: &Path, model: &Path, graphics: bool) -> Result<Helper, String> {
-        let mut command = command("real");
-        command.env(LIBRARY, library).env(MODEL, model).env(DEVICE, if graphics { "graphics" } else { "processor" });
-        Helper::run(command)
+    pub fn real(library: &Path, model: &Path, device: Device) -> Result<Helper, String> {
+        Helper::load(command("real"), library, model, device)
     }
 
     fn fake(mode: &str) -> Result<Helper, String> {
@@ -429,26 +454,33 @@ pub mod tests {
     #[test]
     fn graphics_are_used_only_if_right_and_faster_than_the_processor() {
         let verdicts = verdicts("trial");
-        let never = || -> Result<Helper, String> { panic!("already decided") };
+        let modes = |graphics: &'static str, plain: &'static str, processor: &'static str| {
+            move |device| fake(match device { Device::Graphics => graphics, Device::PlainGraphics => plain, Device::Processor => processor })
+        };
+        let never = |_| -> Result<Helper, String> { panic!("already decided") };
         for (mode, problem) in [("wrong", "it got a test recording wrong"), ("slow", "it’s slower than the processor"), ("crash", "it stopped unexpectedly")] {
-            assert_eq!(verdicts.start(|| fake(mode), || fake("fast")).err().unwrap(), problem);
+            assert_eq!(verdicts.start(modes(mode, mode, "fast")).err().unwrap(), problem);
             // Not tried again.
-            assert_eq!(verdicts.start(never, never).err().unwrap(), problem);
+            assert_eq!(verdicts.start(never).err().unwrap(), problem);
             verdicts.forget();
         }
-        verdicts.start(|| fake("fast"), || fake("slow")).unwrap();
+        // Right only without the matrix functions, which is remembered.
+        verdicts.start(modes("wrong", "fast", "slow")).unwrap();
+        verdicts.start(|device| if device == Device::PlainGraphics { fake("fast") } else { never(device) }).unwrap();
+        verdicts.forget();
+        verdicts.start(modes("fast", "wrong", "slow")).unwrap();
         // The processor isn't measured again.
-        verdicts.start(|| fake("fast"), never).unwrap();
+        verdicts.start(|device| if device == Device::Graphics { fake("fast") } else { never(device) }).unwrap();
         // A new driver: from the start.
         let updated = Verdicts { file: verdicts.file.clone(), pc: "card 1, new driver".into(), engine: "engine 1" };
-        assert!(updated.start(|| fake("slow"), || fake("fast")).is_err());
+        assert!(updated.start(modes("slow", "slow", "fast")).is_err());
         updated.forget();
     }
 
     #[test]
     fn graphics_that_worked_get_more_than_one_chance() {
         let verdicts = verdicts("chances");
-        verdicts.start(|| fake("fast"), || fake("slow")).unwrap();
+        verdicts.start(|device| fake(if device == Device::Processor { "slow" } else { "fast" })).unwrap();
         for _ in 1..FAILURES {
             verdicts.failed("device lost".into());
             assert_eq!(verdicts.get().problem, None);

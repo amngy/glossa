@@ -255,13 +255,16 @@ fn load_engine(files: &setup::Files, engine: setup::Engine) -> Result<Loaded, St
         let on = if loaded.on_gpu { "graphics card" } else { "processor" };
         Ok(Loaded { engine: Box::new(loaded), on: on.into(), wanted: engine, helped: false })
     };
-    let start = |engine, graphics| graphics::Helper::start(&files.library(engine), &files.model(), graphics);
+    let start = |device| {
+        let engine = if device == graphics::Device::Processor { Engine::Cpu } else { Engine::Vulkan };
+        graphics::Helper::start(&files.library(engine), &files.model(), device)
+    };
     let on_graphics = match engine {
         Engine::Cpu => return here(Engine::Cpu),
         Engine::Cuda => here(Engine::Cuda),
         Engine::Vulkan => verdicts(files)
             .ok_or_else(|| "there are no such graphics".to_owned())
-            .and_then(|verdicts| verdicts.start(|| start(Engine::Vulkan, true), || start(Engine::Cpu, false)))
+            .and_then(|verdicts| verdicts.start(start))
             .map(|helper| Loaded { on: helper.device.clone(), engine: Box::new(helper), wanted: engine, helped: true }),
     };
     on_graphics.or_else(|error| {
@@ -413,25 +416,17 @@ mod tests {
         }
 
         // The same through the helper process. CI's machines have no graphics card; there, `GLOSSA_TEST_VULKAN`
-        // says that a driver that does it all on the processor is installed.
-        let start = |engine, graphics| graphics::tests::real(&files.library(engine), &files.model(), graphics);
-        let processor = start(setup::Engine::Cpu, false).unwrap();
-        println!("helper on the {}: the test recording took {:?}", processor.device, processor.check().unwrap());
-        drop(processor);
-        if std::env::var_os("GLOSSA_TEST_VULKAN").is_none() {
-            println!("without graphics: {}", start(setup::Engine::Vulkan, true).err().unwrap());
-            return;
+        // says that a driver that does it all on the processor is installed: it has to get the words right, and lose.
+        if std::env::var_os("GLOSSA_TEST_VULKAN").is_some() {
+            let verdicts = graphics::Verdicts { file: files.0.join("graphics-test.json"), pc: "CI".into(), engine: setup::Engine::Vulkan.name() };
+            verdicts.forget();
+            let chosen = verdicts.start(|device| {
+                let engine = if device == graphics::Device::Processor { setup::Engine::Cpu } else { setup::Engine::Vulkan };
+                graphics::tests::real(&files.library(engine), &files.model(), device)
+            });
+            verdicts.forget();
+            assert_eq!(chosen.map(|helper| helper.device).unwrap_err(), graphics::SLOWER);
         }
-        let vulkan = start(setup::Engine::Vulkan, true).unwrap();
-        println!("helper on {}: the test recording took {:?}, then {:?}", vulkan.device, vulkan.check().unwrap(), vulkan.check().unwrap());
-        recognise(&vulkan);
-        drop(vulkan);
-        let verdicts = graphics::Verdicts { file: files.0.join("graphics-test.json"), pc: "CI".into(), engine: setup::Engine::Vulkan.name() };
-        verdicts.forget();
-        let chosen = verdicts.start(|| start(setup::Engine::Vulkan, true), || start(setup::Engine::Cpu, false));
-        println!("chosen: {:?}", chosen.map(|helper| helper.device));
-        println!("noted: {:?}", verdicts.get());
-        verdicts.forget();
     }
 
     /// Whether Windows lets Glossa listen at all. Prints what happened, since CI machines may have no sound.
