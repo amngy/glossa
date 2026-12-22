@@ -1,0 +1,568 @@
+{
+  "cases": [
+    {
+      "id": "ja-w-kao",
+      "lang": "ja",
+      "explainIn": "en",
+      "sentence": "あの人は顔が広いから、聞いてみたら？",
+      "word": "顔",
+      "facts": [
+        "part of the idiom 顔が広い: knows many people, well connected",
+        "literal meaning of 顔 is face"
+      ],
+      "traps": [
+        "only \"face\", or a wide face"
+      ]
+    },
+    {
+      "id": "ja-w-akan",
+      "lang": "ja",
+      "explainIn": "en",
+      "sentence": "そんなんしたらあかんで。",
+      "word": "あかん",
+      "facts": [
+        "no good / must not, like だめ or いけない",
+        "Kansai dialect"
+      ]
+    },
+    {
+      "id": "ja-w-omie",
+      "lang": "ja",
+      "explainIn": "en",
+      "sentence": "先生がお見えになりました。",
+      "word": "お見え",
+      "facts": [
+        "has come / arrived",
+        "honorific, respectful toward the teacher"
+      ],
+      "traps": [
+        "\"was seen\" or \"can be seen\""
+      ]
+    },
+    {
+      "id": "ja-w-hanasenai",
+      "lang": "ja",
+      "explainIn": "en",
+      "sentence": "ごめん、今手が離せないんだ。",
+      "word": "離せない",
+      "before": [
+        "ちょっと手伝ってくれる？"
+      ],
+      "facts": [
+        "手が離せない: tied up, too busy to stop",
+        "negative potential form of 離す"
+      ],
+      "traps": [
+        "from 話す, to speak",
+        "from 離れる"
+      ]
+    },
+    {
+      "id": "ja-w-yarareta",
+      "lang": "ja",
+      "explainIn": "en",
+      "sentence": "うわ、蚊にやられた。",
+      "word": "やられた",
+      "facts": [
+        "here: got bitten by a mosquito",
+        "passive of やる, used for suffering something"
+      ],
+      "traps": [
+        "potential or honorific form"
+      ]
+    },
+    {
+      "id": "ja-w-sasuga",
+      "lang": "ja",
+      "explainIn": "en",
+      "sentence": "はいはい、さすがですね。",
+      "word": "さすが",
+      "before": [
+        "また寝坊して遅刻しちゃった。"
+      ],
+      "facts": [
+        "normally praise: as expected of you, impressive",
+        "sarcastic here, because of the oversleeping"
+      ],
+      "traps": [
+        "sincere praise here"
+      ]
+    },
+    {
+      "id": "ja-w-kekkou",
+      "lang": "ja",
+      "explainIn": "en",
+      "sentence": "いえ、もう結構です。",
+      "word": "結構",
+      "before": [
+        "お茶のおかわり、いかがですか？"
+      ],
+      "facts": [
+        "here: no thank you, I have had enough",
+        "polite refusal"
+      ],
+      "traps": [
+        "\"fine, good\" as an acceptance"
+      ]
+    },
+    {
+      "id": "ja-w-ikareta",
+      "lang": "ja",
+      "explainIn": "en",
+      "sentence": "先に行かれたよ、もう間に合わない。",
+      "word": "行かれた",
+      "before": [
+        "ライバルに追いつけると思ったのに。"
+      ],
+      "facts": [
+        "someone went ahead of us, and that is bad for the speaker",
+        "suffering (adversative) passive of 行く"
+      ],
+      "traps": [
+        "only honorific",
+        "potential"
+      ]
+    },
+    {
+      "id": "ja-l-subject",
+      "lang": "ja",
+      "explainIn": "en",
+      "sentence": "まだ口をきいてくれないんだ。",
+      "before": [
+        "昨日、彼女と喧嘩しちゃってさ。"
+      ],
+      "facts": [
+        "口をきく: to speak to someone",
+        "～てくれない: does not do it for the speaker",
+        "the unstated subject is the girlfriend / she"
+      ],
+      "traps": [
+        "the speaker is the one not talking"
+      ]
+    },
+    {
+      "id": "ja-l-zaru",
+      "lang": "ja",
+      "explainIn": "en",
+      "sentence": "行かざるを得ないよな。",
+      "before": [
+        "部長に呼ばれたら、"
+      ],
+      "facts": [
+        "～ざるを得ない: cannot avoid doing, have no choice",
+        "ざる is an old negative on the stem 行か"
+      ],
+      "traps": [
+        "must not go, or does not have to go"
+      ]
+    },
+    {
+      "id": "ja-l-wake",
+      "lang": "ja",
+      "explainIn": "en",
+      "sentence": "ここで諦めるわけにはいかない。",
+      "facts": [
+        "～わけにはいかない: cannot allow oneself to, for social or moral reasons"
+      ],
+      "traps": [
+        "simply unable to give up"
+      ]
+    },
+    {
+      "id": "ja-l-monoka",
+      "lang": "ja",
+      "explainIn": "en",
+      "sentence": "こんなところで負けるものか！",
+      "facts": [
+        "～ものか: strong refusal, no way I will lose"
+      ],
+      "traps": [
+        "a real question",
+        "～もの as thing"
+      ]
+    },
+    {
+      "id": "ja-l-kansai",
+      "lang": "ja",
+      "explainIn": "en",
+      "sentence": "知らんがな。なんで俺に聞くねん。",
+      "facts": [
+        "Kansai dialect",
+        "知らん = 知らない",
+        "がな / ねん are Kansai endings adding emphasis or explanation",
+        "blunt or irritated tone"
+      ]
+    },
+    {
+      "id": "ja-l-asr",
+      "lang": "ja",
+      "explainIn": "en",
+      "sentence": "えっとそれでさあ昨日駅で会った人がさあ実は先輩の弟だったんだよね",
+      "facts": [
+        "昨日駅で会った modifies 人",
+        "さあ is a casual filler that keeps the listener",
+        "だったんだよね: explaining and seeking agreement"
+      ],
+      "traps": [
+        "昨日駅で会った treated as a separate main clause"
+      ]
+    },
+    {
+      "id": "ja-l-causative",
+      "lang": "ja",
+      "explainIn": "en",
+      "sentence": "勝手に帰らせてもらうわ。",
+      "before": [
+        "もうあなたとはやっていけない。"
+      ],
+      "facts": [
+        "causative 帰らせる + てもらう: literally receive permission to leave",
+        "really announces the speaker is leaving, no permission asked",
+        "勝手に: on my own, without asking"
+      ],
+      "traps": [
+        "someone makes the speaker go home"
+      ]
+    },
+    {
+      "id": "ja-l-pun",
+      "lang": "ja",
+      "explainIn": "en",
+      "sentence": "布団が吹っ飛んだ！",
+      "before": [
+        "お父さん、また変なこと言ってる。"
+      ],
+      "after": [
+        "寒い…"
+      ],
+      "facts": [
+        "pun: futon ga / futtonda sound alike",
+        "吹っ飛ぶ: to be blown away"
+      ],
+      "traps": [
+        "misses the wordplay"
+      ]
+    },
+    {
+      "id": "ja-l-young",
+      "lang": "ja",
+      "explainIn": "en",
+      "sentence": "それな。マジでワンチャンあるって。",
+      "facts": [
+        "それな: exactly, so true (slang)",
+        "ワンチャン: slang, there is a chance (from one chance)",
+        "って here: insisting"
+      ],
+      "traps": [
+        "ワンちゃん, a dog"
+      ]
+    },
+    {
+      "id": "ja-l-negq",
+      "lang": "ja",
+      "explainIn": "en",
+      "sentence": "来ないんじゃない？",
+      "before": [
+        "田中さん、遅いね。"
+      ],
+      "facts": [
+        "んじゃない？ is a guess seeking agreement: probably, I think",
+        "so: I think they are not coming"
+      ],
+      "traps": [
+        "double negative meaning they are coming"
+      ]
+    },
+    {
+      "id": "es-w-gordo",
+      "lang": "es",
+      "explainIn": "en",
+      "sentence": "Me cae gordo ese tipo.",
+      "word": "gordo",
+      "facts": [
+        "caer gordo a alguien: to dislike someone",
+        "ese tipo is the grammatical subject"
+      ],
+      "traps": [
+        "the man is fat"
+      ]
+    },
+    {
+      "id": "es-w-se",
+      "lang": "es",
+      "explainIn": "en",
+      "sentence": "Se lo dije ayer, pero no me hizo caso.",
+      "word": "Se",
+      "facts": [
+        "se = le/les, to him/her/them (indirect object)",
+        "le changes to se before lo"
+      ],
+      "traps": [
+        "reflexive"
+      ]
+    },
+    {
+      "id": "es-l-constipado",
+      "lang": "es",
+      "explainIn": "en",
+      "sentence": "Estoy muy constipado, no puedo respirar.",
+      "facts": [
+        "constipado: having a cold, blocked nose",
+        "false friend of constipated"
+      ],
+      "traps": [
+        "constipated"
+      ]
+    },
+    {
+      "id": "es-l-subj",
+      "lang": "es",
+      "explainIn": "en",
+      "sentence": "Como llegues tarde otra vez, me voy sin ti.",
+      "facts": [
+        "como + subjunctive: if, as a threat or warning",
+        "llegues is present subjunctive of llegar"
+      ],
+      "traps": [
+        "como = since, or like"
+      ]
+    },
+    {
+      "id": "es-l-seme",
+      "lang": "es",
+      "explainIn": "en",
+      "sentence": "Se me ha caído el móvil al agua.",
+      "facts": [
+        "accidental se: it happened to me, not on purpose",
+        "me marks the person affected",
+        "el móvil is the subject"
+      ],
+      "traps": [
+        "plain reflexive"
+      ]
+    },
+    {
+      "id": "de-w-doch",
+      "lang": "de",
+      "explainIn": "en",
+      "sentence": "Komm doch mit!",
+      "word": "doch",
+      "before": [
+        "Wir gehen heute ins Kino."
+      ],
+      "facts": [
+        "modal particle softening the command into a friendly invitation"
+      ],
+      "traps": [
+        "\"but\" or \"however\""
+      ]
+    },
+    {
+      "id": "de-l-hase",
+      "lang": "de",
+      "explainIn": "en",
+      "sentence": "Ach, da liegt der Hase im Pfeffer!",
+      "facts": [
+        "idiom: that is the real problem",
+        "literal: there lies the hare in the pepper"
+      ],
+      "traps": [
+        "taken literally"
+      ]
+    },
+    {
+      "id": "de-l-konj",
+      "lang": "de",
+      "explainIn": "en",
+      "sentence": "Er meinte, er habe davon nichts gewusst.",
+      "facts": [
+        "habe is Konjunktiv I: reported speech",
+        "the speaker does not vouch for it"
+      ],
+      "traps": [
+        "a mistake for hat",
+        "simple present"
+      ]
+    },
+    {
+      "id": "fr-w-plus",
+      "lang": "fr",
+      "explainIn": "en",
+      "sentence": "T'inquiète, y en a plus.",
+      "word": "plus",
+      "before": [
+        "Il reste du pain ?"
+      ],
+      "after": [
+        "Je vais en acheter."
+      ],
+      "facts": [
+        "with ne dropped, plus = no more, none left",
+        "spoken French drops ne; pronounced without the s"
+      ],
+      "traps": [
+        "more, there is more"
+      ]
+    },
+    {
+      "id": "fr-l-lapin",
+      "lang": "fr",
+      "explainIn": "en",
+      "sentence": "Il m'a encore posé un lapin.",
+      "facts": [
+        "poser un lapin: to stand someone up",
+        "passé composé with me as indirect object"
+      ],
+      "traps": [
+        "a rabbit, literally"
+      ]
+    },
+    {
+      "id": "ko-w-nunchi",
+      "lang": "ko",
+      "explainIn": "en",
+      "sentence": "너는 왜 이렇게 눈치가 없어?",
+      "word": "눈치가",
+      "facts": [
+        "눈치: sense for others' feelings or the situation",
+        "눈치가 없다: tactless, clueless"
+      ],
+      "traps": [
+        "only \"eye\""
+      ]
+    },
+    {
+      "id": "ko-l-honor",
+      "lang": "ko",
+      "explainIn": "en",
+      "sentence": "할머니께서 주무시고 계세요.",
+      "facts": [
+        "honorific verbs: 주무시다 for 자다, 계시다 for 있다",
+        "께서: honorific subject particle",
+        "-고 계세요: in progress"
+      ]
+    },
+    {
+      "id": "zh-w-le",
+      "lang": "zh",
+      "explainIn": "en",
+      "sentence": "下雨了，我们别去了。",
+      "word": "了",
+      "facts": [
+        "了 marks a change: now it is raining",
+        "not simply past tense"
+      ],
+      "traps": [
+        "only past tense"
+      ]
+    },
+    {
+      "id": "zh-l-cu",
+      "lang": "zh",
+      "explainIn": "en",
+      "sentence": "你这是吃醋了吧？",
+      "before": [
+        "她昨天跟别的男生去看电影了。"
+      ],
+      "facts": [
+        "吃醋: to be jealous, in love",
+        "literal: eat vinegar",
+        "吧: a guess"
+      ],
+      "traps": [
+        "taken literally"
+      ]
+    },
+    {
+      "id": "tr-w-yuzunden",
+      "lang": "tr",
+      "explainIn": "en",
+      "sentence": "Bu sınav yüzünden kafayı yiyeceğim.",
+      "word": "yüzünden",
+      "facts": [
+        "yüzünden: because of, for something bad"
+      ],
+      "traps": [
+        "face",
+        "a hundred"
+      ]
+    },
+    {
+      "id": "tr-l-mis",
+      "lang": "tr",
+      "explainIn": "en",
+      "sentence": "Meğer adam haklıymış.",
+      "facts": [
+        "-mış: found out or heard, not witnessed",
+        "meğer: it turns out"
+      ],
+      "traps": [
+        "plain past only"
+      ]
+    },
+    {
+      "id": "ja-w-shimatta-de",
+      "lang": "ja",
+      "explainIn": "de",
+      "sentence": "ごめん、全部食べちゃった。",
+      "word": "食べちゃった",
+      "before": [
+        "あ、それ私のケーキ！"
+      ],
+      "facts": [
+        "～ちゃった = ～てしまった",
+        "here regret, or done completely",
+        "answer is in German"
+      ]
+    },
+    {
+      "id": "en-l-same",
+      "lang": "en",
+      "explainIn": "en",
+      "sentence": "Well, that went south real quick.",
+      "facts": [
+        "go south: go wrong, get worse",
+        "real quick: informal for really quickly",
+        "answer is in English and does not restate the line"
+      ],
+      "traps": [
+        "moved to the south"
+      ]
+    },
+    {
+      "id": "en-l-turbo",
+      "lang": "en",
+      "explainIn": "en",
+      "sentence": "But adding a turbo and more than doubling the horsepower in the process but you might be thinking wow that sure sounds like a lot of work for next five days",
+      "before": [
+        "so this week we're not only making this enginess car run"
+      ],
+      "after": [
+        "and you'd be right"
+      ],
+      "facts": [
+        "at most three points",
+        "useful candidates: \"not only … but\" continuing from the line before; \"sure\" as casual emphasis; turbo = turbocharger"
+      ],
+      "traps": [
+        "explains easy wording such as \"in the process\" or \"you might be thinking\"",
+        "explains or corrects a word that is only in the nearby lines (\"enginess\")"
+      ]
+    },
+    {
+      "id": "es-l-easy",
+      "lang": "es",
+      "explainIn": "en",
+      "sentence": "La casa de mi hermano es muy grande.",
+      "before": [
+        "¿Dónde vamos a dormir?"
+      ],
+      "facts": [
+        "says nothing is tricky, or gives one short point (such as de for possession)"
+      ],
+      "traps": [
+        "pads the answer with several obvious points"
+      ]
+    }
+  ]
+}
