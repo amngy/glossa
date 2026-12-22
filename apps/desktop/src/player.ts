@@ -9,10 +9,15 @@ export interface MediaControls {
   resumed(): Promise<boolean>;
   /** Whether any app plays, or none does and one is paused. */
   state(): Promise<MediaState>;
+  /** Which window or browser tab is in front; empty if it's Glossa. */
+  inFront(): Promise<string>;
 }
 
 /** How often to look whether the viewer pressed pause or play in the app. */
 const POLL_MS = 250;
+
+/** Without the count of new messages that some pages put before their title, which changes by itself. */
+const sameWindow = (a: string, b: string) => a.replace(/\(\d+\+?\) /, '') === b.replace(/\(\d+\+?\) /, '');
 
 /**
  * Stands in for the `<video>` element the overlay's controller follows, for sound that can come from any
@@ -31,6 +36,10 @@ export class PcPlayer {
   private mediaPaused: boolean | null = null;
   /** The viewer paused the app itself, not Glossa. */
   private pausedInApp = false;
+  /** What was in front when the viewer paused the app. */
+  private pausedIn = '';
+  /** The viewer paused the app and went on to another window, where a line would be in the way. */
+  away = false;
   /** An app was seen playing since the last pause. */
   private sawPlaying = false;
   private lastPoll = 0;
@@ -98,6 +107,7 @@ export class PcPlayer {
     this.stoppedAt = null;
     this.mediaPaused = null;
     this.pausedInApp = false;
+    this.away = false;
     this.sawPlaying = false;
   }
 
@@ -115,17 +125,22 @@ export class PcPlayer {
       );
       return;
     }
-    void this.media.state().then(
-      (state) => {
+    void Promise.all([this.media.state(), this.media.inFront()]).then(
+      ([state, inFront]) => {
         if (turn !== this.turn) return;
         if (this.paused) {
           if (state !== 'paused') this.goOn();
+          else if (inFront) {
+            this.pausedIn ||= inFront;
+            this.away = !sameWindow(this.pausedIn, inFront);
+          }
         } else if (state === 'playing') this.sawPlaying = true;
         else if (state === 'paused' && this.sawPlaying) {
           this.turn++;
           this.stoppedAt = this.pausedTime = this.currentTime;
           this.mediaPaused = true;
           this.pausedInApp = true;
+          this.pausedIn = inFront;
         }
       },
       () => {},

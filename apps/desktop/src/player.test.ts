@@ -5,13 +5,14 @@ const settle = () => new Promise((resolve) => setTimeout(resolve));
 
 function setup(canPause = true) {
   const calls: string[] = [];
-  const state = { now: 1000, resumed: false, media: 'playing' as MediaState };
+  const state = { now: 1000, resumed: false, media: 'playing' as MediaState, inFront: '1 Video' };
   const player = new PcPlayer(
     {
       pause: async () => (calls.push('pause'), canPause),
       resume: async () => void calls.push('resume'),
       resumed: async () => state.resumed,
       state: async () => state.media,
+      inFront: async () => state.inFront,
     },
     () => state.now,
   );
@@ -99,6 +100,12 @@ describe('PcPlayer', () => {
     expect(player.paused).toBe(true);
     const time = player.currentTime;
     expect(player.appStoppedAt).toBe(time);
+    // Out of the way in another tab, back with the video; Glossa's own windows don't count.
+    for (const [inFront, away] of [['1 Mail', true], ['1 (2) Video', false], ['', false], ['2 Notes', true]] as const) {
+      state.inFront = inFront;
+      await poll();
+      expect(player.away).toBe(away);
+    }
     state.now += 60_000;
     await poll();
     expect(player.currentTime).toBe(time);
@@ -106,6 +113,7 @@ describe('PcPlayer', () => {
     await poll();
     expect(player.paused).toBe(false);
     expect(player.currentTime).toBe(time);
+    expect(player.away).toBe(false);
     expect(calls).toEqual([]);
   });
 });

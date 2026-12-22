@@ -201,7 +201,7 @@ function SavedWords() {
                     <strong lang={word.lang}>{word.word}</strong>
                     <div class="muted small">{languageName(word.lang)}</div>
                   </td>
-                  <td>{word.translation ?? <span class="muted">—</span>}</td>
+                  <td>{word.translation ?? word.definition ?? <span class="muted">—</span>}</td>
                   <td lang={word.lang}>
                     {word.sentence}
                     {word.sentenceTranslation && <div class="muted small">{word.sentenceTranslation}</div>}

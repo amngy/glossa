@@ -52,6 +52,7 @@ pub fn run() {
             media::media_resumed,
             media::media_state,
             screen::screen_use,
+            screen::window_in_front,
             secrets::secrets_get,
             secrets::secrets_set,
             quit,

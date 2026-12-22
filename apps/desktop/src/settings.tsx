@@ -68,7 +68,7 @@ function TestButton({ label, run }: { label: string; run: () => Promise<string> 
       >
         {label}
       </button>
-      {result && <span class={result.ok ? 'muted' : 'error'}>{result.text}</span>}
+      {result && <span class={`lines ${result.ok ? 'muted' : 'error'}`}>{result.text}</span>}
     </div>
   );
 }
