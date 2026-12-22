@@ -16,6 +16,7 @@ import {
 } from '@glossa/core';
 import { handleMessages } from '@/lib/messages';
 import { getSecrets, getSettings } from '@/lib/settings';
+import { changeWords } from '@/lib/vocab-store';
 
 /** Fired when the overlay's settings button is pressed; the app opens its settings. */
 export const OPEN_SETTINGS_EVENT = 'glossa:open-settings';
@@ -147,6 +148,10 @@ export function startHandlers(): void {
         .translate({ text: 'Where is the library?', from: 'en', to: settings.nativeLanguage })
         .catch((error: unknown) => Promise.reject(describeNetworkError(error)));
     },
+
+    changeWords,
+    // The player's words aren't shared with the desktop app.
+    syncWords: async () => ({ on: false }),
 
     async openOptions() {
       window.dispatchEvent(new Event(OPEN_SETTINGS_EVENT));

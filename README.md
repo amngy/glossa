@@ -46,7 +46,8 @@ a [browser extension](#browser-extension) and a [Windows app](#windows-app).
   "line" pause buttons). Jump to the previous or next line, or replay the current one.
 - **Explain a line.** Ask the AI to break down a whole sentence.
 - **Saved words.** Star words as you watch. They stay highlighted in later videos. Export them as CSV or
-  as an Anki deck, along with the sentence they appeared in. Mark words you already know with the check on
+  as an Anki deck, along with the sentence they appeared in, or [back them up](#saved-words-and-anki) and restore them. The
+  desktop app can share the same list. Mark words you already know with the check on
   the word card: they're never highlighted. In Settings you can also underline every word you haven't
   saved or marked, so the new ones stand out.
 - **Readings (optional).** Chinese lines can show pinyin over each character, with the tone marks the word
@@ -241,8 +242,8 @@ CUDA 13), [uv](https://docs.astral.sh/uv/) and Chrome, Edge or Brave.
    740 MB, Hugging Face) into `apps/companion/nemotron`. Both Nemotron files are pinned and checked by SHA-256.
 2. Restart the browser and reload Glossa. The extension ID is fixed by the `key` in `wxt.config.ts`.
 3. In Settings → Optional packs, turn on **Use the desktop companion for speech recognition**. The
-   browser asks for the "nativeMessaging" permission, and the switch shows whether the companion answers
-   and which models it runs (the first answer takes a few seconds while it loads the model).
+   switch shows whether the companion answers and which models it runs (the first answer takes a few seconds
+   while it loads the model).
 
 The companion only runs while the browser has it open, has no window, and reads audio only from Glossa
 over the browser's native messaging. After step 1 it never goes online.
@@ -398,6 +399,10 @@ player's address, on that device only. A web page has no separate background scr
 page code reads the keys; nothing else runs on that address if you serve only the player there. If you'd
 rather store no keys at all, use a server on your own network (Ollama, LM Studio, LibreTranslate).
 
+Saved words that you [share with the desktop app](#saved-words-and-anki) stay on this computer, in a file in the app's
+folder. The browser itself starts the app's program to read and write it (native messaging), so there's no
+network connection and no port that a website could reach. Only Glossa's extension is let in.
+
 API keys stay in your browser's extension storage on this device. They aren't synced, and only Glossa's
 background script and its settings page read them. Glossa asks for permission to reach a server only when you save a setting
 that uses it.
@@ -504,6 +509,15 @@ Saved words are on the settings page under **Saved words**:
 - **Export for Anki**: a text file. In Anki, choose **File → Import** and pick it. The fields, HTML and tags
   are set up automatically. Each card shows the word and its sentence on the front, and the translation,
   definition and translated sentence on the back.
+- **Back up** and **Restore a backup**: one file with your saved and known words, without settings or API keys.
+  Restoring only adds words. It works in the extension and in the desktop app, in either direction.
+- **Share words with Glossa's desktop app**: one list for the extension and the [desktop app](#desktop-app-windows)
+  on this computer. It's on by itself if the app set the extension up. Each keeps a full copy, so both work
+  alone, and removing the extension or changing browsers doesn't lose words: a newly added extension gets them from
+  the app. A word deleted in one is deleted in the other. It works while the app is closed, as long as the app has
+  been opened once. Firefox asks for permission to exchange messages with the app.
+
+Without the desktop app, removing the extension deletes its words, so make a backup first.
 
 ## Development
 
@@ -536,6 +550,7 @@ packages/core        Platform-independent logic, no browser APIs
   src/providers      Translators, Wiktionary, AI models (Claude, OpenAI-compatible, the browser's built-in model), prompts
   src/asr            Speech: cutting audio at pauses, WebM demuxing, live lines, the companion protocol
   src/vocab.ts       CSV and Anki export
+  src/word-list.ts   Merging two copies of the saved words, and the file format of backups
 apps/companion       Desktop companion: GPU speech recognition over native messaging (Python, Windows installer)
 apps/desktop         Desktop app (Tauri, Windows): the extension's overlay over anything that plays, from the PC's sound; see its README
 apps/extension       Browser extension (WXT + Preact, Manifest V3)

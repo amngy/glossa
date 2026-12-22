@@ -16,6 +16,8 @@ import {
 } from '@glossa/core';
 import { handleMessages } from '@/lib/messages';
 import { getSecrets as readSecrets, getSettings, type Secrets } from '@/lib/settings';
+import { changeWords } from '@/lib/vocab-store';
+import { sharingError, syncSharedWords } from './shared-words';
 import { openSettingsWindow } from './windows';
 
 /**
@@ -130,6 +132,15 @@ export function startBackground(): void {
       return (await createTranslator())
         .translate({ text: 'Where is the library?', from: 'en', to: settings.nativeLanguage })
         .catch((error: unknown) => Promise.reject(describeError(error)));
+    },
+    async changeWords(change) {
+      await changeWords(change);
+      void syncSharedWords();
+      return null;
+    },
+    async syncWords() {
+      await syncSharedWords();
+      return { on: true, error: sharingError };
     },
     async openOptions() {
       await openSettingsWindow();

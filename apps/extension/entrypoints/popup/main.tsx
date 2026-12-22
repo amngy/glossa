@@ -207,6 +207,7 @@ function Popup() {
 
   useEffect(() => {
     void updateWaiting().then(setUpdate);
+    void sendMessage('syncWords', null).catch(() => {});
     void getSettings().then(setSettings);
     void getVocab().then((words) => setSavedCount(words.length));
     void browser.tabs.query({ active: true, currentWindow: true }).then(([active]) => setTab(active ?? null));

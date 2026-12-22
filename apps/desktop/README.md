@@ -58,6 +58,18 @@ you. It can't do these steps itself: browsers only let programs add extensions f
   Mozilla's store, and an app built after its version's release carries that file. **Add to Firefox** then opens it in
   Firefox, where you press **Add**. Do the same after an update of the app. Other builds don't show the button.
 
+## Saved words
+
+The app and the extension share one list of saved and known words, and removing the extension doesn't lose them.
+This is on by itself for an extension that the app set up; otherwise turn on **Share words with Glossa's desktop
+app** in the extension's settings, under **Saved words**. **Back up** and **Restore a backup** are in the app's
+settings too; backups go to your Downloads folder.
+
+The list is the file `words.json` in `%LOCALAPPDATA%\org.glossa.desktop`. When it starts, the app tells Chrome, Edge,
+Brave and Firefox where it is, for your user only, under `HKCU\Software\…\NativeMessagingHosts\com.glossa.words`. The browser
+starts `glossa-desktop.exe` for a moment, without a window, when the extension saves a word or you come back to the
+browser. If you move the app, open it once from its new place.
+
 ## What it needs
 
 - **Windows 11.** On Windows 10, leaving Glossa's own Listen voice out of the sound isn't officially
@@ -83,8 +95,11 @@ On GitHub's Windows machines, with every change to the app:
 - Windows lets Glossa capture the sound of all other apps. These machines have no sound, so only silence was
   captured.
 
+- The app is started as each browser would, and saves and returns the list of words.
+
 The extension was added to Chromium on Linux with the steps above, and picked up new files from its folder, both
-at a restart and from the popup. Chrome, Edge and Brave on Windows haven't been tried.
+at a restart and from the popup. There it also shared words with the app
+both ways, with the app open and closed. Chrome, Edge, Brave and Firefox on Windows haven't been tried.
 
 Not tried yet: real sound, any real graphics card (NVIDIA, AMD or Intel), other languages in this app, pausing a browser or player by
 hovering, video in full screen, more than one screen, and calls.
@@ -95,7 +110,7 @@ hovering, video in full screen, more than one screen, and calls.
 - Stop and start from the keyboard.
 - Japanese readings, the offline voice, and the browser's built-in translator and models. The settings page
   offers only what works here.
-- An export page for saved words; the extension's export doesn't see them.
+- A page that lists and exports saved words. The extension's does it for both once they share their words.
 - Subtitle files. The earlier version followed mpv and could read them; it needed mpv set up first, so
   listening replaced it.
 
@@ -153,8 +168,11 @@ src/click-through.ts  Lets the mouse through except over Glossa's own parts
 src/background.ts     The extension's background worker, in the page: translators, AI models, Wiktionary
 src/shim/imports.ts   What the extension imports from WXT: storage, messaging, the page's lifetime
 src/settings.tsx      The settings window
+src/words.tsx         Its part about saved words
+src/shared-words.ts   Sharing them with the extension; the merging is apps/extension/lib/word-sync.ts
 src/browser-extension.tsx  Its part about the browser extension
 src-tauri/src/speech/ Rust: capturing the sound, the speech engine, its download, AMD and Intel graphics
 src-tauri/src/extension.rs Rust: the browser extension's files; apps/extension/lib/app-update.ts notices new ones
+src-tauri/src/words.rs Rust: the shared words' file, and the browser's way to it
 src-tauri/src/        Rust: the media controls, the overlay's place on the screen, the credential store
 ```

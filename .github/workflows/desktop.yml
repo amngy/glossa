@@ -56,6 +56,8 @@ jobs:
       - run: ./try-windows.ps1
         shell: powershell
         working-directory: apps/desktop/scripts
+      # The app has run, so it has told the browsers where it is.
+      - run: node apps/desktop/scripts/try-words.mjs
       - uses: actions/upload-artifact@v7
         if: always()
         with:

@@ -1,7 +1,8 @@
 import { browser } from '#imports';
-import type { DictionaryEntry, ExplainRequest, GlossRequest, ReadingToken, SpeechSegment, TranslationRequest } from '@glossa/core';
+import type { DictionaryEntry, ExplainRequest, GlossRequest, ReadingToken, SpeechSegment, TranslationRequest, WordChange } from '@glossa/core';
 import type { AsrStatus } from './asr';
 import type { OnDeviceStatus } from './on-device';
+import type { SharingStatus } from './word-sync';
 
 /** Requests that pages and content scripts send to the background worker. */
 export interface MessageMap {
@@ -16,6 +17,10 @@ export interface MessageMap {
   testAi: { request: null; response: string };
   /** Runs a tiny request against the configured translator. */
   testTranslator: { request: null; response: string };
+  /** Saves, removes or marks words. */
+  changeWords: { request: WordChange; response: null };
+  /** Brings the words shared between the extension and the desktop app up to date. */
+  syncWords: { request: null; response: SharingStatus };
   openOptions: { request: null; response: null };
   /** The on-device model, by id from ON_DEVICE_MODELS. */
   onDeviceStatus: { request: { model: string }; response: OnDeviceStatus };
