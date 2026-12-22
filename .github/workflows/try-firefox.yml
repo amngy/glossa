@@ -24,7 +24,15 @@ jobs:
             $p.Save("$pwd\$name.jpg", [System.Drawing.Imaging.ImageFormat]::Jpeg)
             Write-Host "IMG $name $([Convert]::ToBase64String([IO.File]::ReadAllBytes("$pwd\$name.jpg")))"
           }
-          Start-Process $firefox -ArgumentList "`"$dir\test.xpi`""
-          Start-Sleep 25; Save-Picture 'cold'
+          Add-Type -Namespace N -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);'
+          Start-Process $firefox
+          Start-Sleep 15
+          [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point 512, 327
+          [N.U]::mouse_event(2,0,0,0,[UIntPtr]::Zero); [N.U]::mouse_event(4,0,0,0,[UIntPtr]::Zero)
+          Start-Sleep 4
+          [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 2
           Start-Process $firefox -ArgumentList "`"$dir\test.xpi`""
           Start-Sleep 8; Save-Picture 'running'
+          Get-Process firefox | Stop-Process -Force; Start-Sleep 3
+          Start-Process $firefox -ArgumentList "`"$dir\test.xpi`""
+          Start-Sleep 12; Save-Picture 'cold'
