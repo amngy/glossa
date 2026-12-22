@@ -13,6 +13,8 @@ export interface DesktopPrefs {
   source: 'apps' | 'device';
   /** Recognise speech on the processor even if there's a graphics card for it. */
   processor: boolean;
+  /** Correct the lines with the second model, if it's downloaded. */
+  second: boolean;
   /** Start listening when Glossa opens. */
   autoStart: boolean;
   /** The screen the subtitles are on; empty for the main one. */
@@ -20,7 +22,7 @@ export interface DesktopPrefs {
 }
 
 const PREFS_KEY = 'glossa-desktop:prefs';
-const DEFAULT_PREFS: DesktopPrefs = { source: 'apps', processor: false, autoStart: true, screen: '' };
+const DEFAULT_PREFS: DesktopPrefs = { source: 'apps', processor: false, second: true, autoStart: true, screen: '' };
 
 export function getPrefs(): DesktopPrefs {
   try {
@@ -44,6 +46,8 @@ export interface SpeechStatus {
   ready: boolean;
   /** Bytes still to download for the best this PC can do. */
   missingBytes: number;
+  /** Bytes still to download for the second model. */
+  secondMissingBytes: number;
   /** The graphics that can recognise speech. `other`: AMD or Intel. */
   graphics: { kind: 'none' } | { kind: 'nvidia' } | { kind: 'other'; name: string };
   /** Why AMD or Intel graphics aren't used, once they've been tried. */
@@ -55,7 +59,8 @@ export interface SpeechStatus {
 }
 
 export const speechStatus = () => invoke<SpeechStatus>('speech_status');
-export const downloadSpeech = () => invoke<void>('speech_download');
+/** Downloads the engine and its model, or the second model. */
+export const downloadSpeech = (second: boolean) => invoke<void>('speech_download', { second });
 /** Has the next start try the AMD or Intel graphics again. */
 export const retryGraphics = () => invoke<void>('speech_retry_graphics');
 export const cancelSpeechDownload = () => invoke<void>('speech_cancel_download');
@@ -66,8 +71,8 @@ export const onSpeechProgress = (listener: (progress: { done: number; total: num
 export async function startListening(): Promise<void> {
   const { spokenLanguage } = await getSettings();
   if (!spokenLanguage) throw new Error('Choose the language you listen to in Glossa’s settings.');
-  const { source, processor } = getPrefs();
-  await invoke('listen_start', { language: spokenLanguage, source, processor });
+  const { source, processor, second } = getPrefs();
+  await invoke('listen_start', { language: spokenLanguage, source, processor, second });
 }
 export const stopListening = () => invoke<void>('listen_stop');
 export const onAsr = (listener: (event: AsrEvent) => void) => listen<AsrEvent>('asr', (event) => listener(event.payload));

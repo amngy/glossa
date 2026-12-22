@@ -4,7 +4,7 @@ version = "0.3.0"
 description = "Glossa's desktop overlay: interactive subtitles for anything playing on the PC"
 license = "AGPL-3.0-or-later"
 edition = "2021"
-rust-version = "1.92"
+rust-version = "1.89"
 
 [lib]
 name = "glossa_desktop_lib"
@@ -23,9 +23,6 @@ serde_json = "1"
 sha2 = "0.10"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 libloading = "0.9"
-# The punctuation model runs in ONNX Runtime, which is downloaded with it.
-ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-20"] }
-unicode-normalization = "0.1"
 # API keys live in the system's credential store: Windows Credential Manager, macOS Keychain, Secret Service on Linux.
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust", "vendored"] }
 

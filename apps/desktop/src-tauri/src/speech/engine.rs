@@ -2,6 +2,7 @@
 //! the app's data folder (see setup.rs). The bindings match include/nemo_speech/asr.h of the pinned release
 //! and apps/companion/glossa_companion.py, which uses the same engine.
 
+use super::parakeet::Word;
 use libloading::Library;
 use serde::{Deserialize, Serialize};
 use std::ffi::{c_char, c_void, CStr, CString};
@@ -25,6 +26,10 @@ pub trait Stream {
     /// 16 kHz mono.
     fn push(&mut self, samples: &[f32]) -> Result<Vec<Heard>, String>;
     fn finish(&mut self) -> Result<Vec<Heard>, String>;
+    /// Called now and then while no sound comes, because the app that plays is paused.
+    fn rest(&mut self) -> Result<Vec<Heard>, String> {
+        Ok(Vec::new())
+    }
 }
 
 type Handle = *mut c_void;
@@ -91,6 +96,7 @@ struct Api {
     create: unsafe extern "C" fn(*const Config, *mut Handle) -> i32,
     last_error: unsafe extern "C" fn() -> *const c_char,
     options_default: unsafe extern "C" fn() -> Options,
+    recognize: unsafe extern "C" fn(Handle, *const Options, *const f32, usize, i32, *mut Handle) -> i32,
     streaming_recognize: unsafe extern "C" fn(Handle, *const Options, *mut Handle) -> i32,
     push: unsafe extern "C" fn(Handle, *const f32, usize, i32) -> i32,
     next: unsafe extern "C" fn(Handle, *mut Handle) -> i32,
@@ -100,6 +106,7 @@ struct Api {
     is_final: unsafe extern "C" fn(Handle) -> bool,
     audio_processed: unsafe extern "C" fn(Handle) -> f32,
     word_count: unsafe extern "C" fn(Handle, usize) -> usize,
+    word_text: unsafe extern "C" fn(Handle, usize, usize) -> *const c_char,
     word_start: unsafe extern "C" fn(Handle, usize, usize) -> i32,
     word_end: unsafe extern "C" fn(Handle, usize, usize) -> i32,
     destroy_result: unsafe extern "C" fn(Handle),
@@ -139,6 +146,7 @@ impl Api {
             create: symbol!("create"),
             last_error: symbol!("last_error"),
             options_default: symbol!("recognition_options_default"),
+            recognize: symbol!("recognize_f32"),
             streaming_recognize: symbol!("streaming_recognize"),
             push: symbol!("stream_push_f32"),
             next: symbol!("stream_next"),
@@ -148,6 +156,7 @@ impl Api {
             is_final: symbol!("result_is_final"),
             audio_processed: symbol!("result_audio_processed"),
             word_count: symbol!("result_word_count"),
+            word_text: symbol!("result_word_text"),
             word_start: symbol!("result_word_start_time"),
             word_end: symbol!("result_word_end_time"),
             destroy_result: symbol!("result_destroy"),
@@ -170,6 +179,34 @@ unsafe fn text(pointer: *const c_char) -> String {
     CStr::from_ptr(pointer).to_string_lossy().trim().to_owned()
 }
 
+/// Loads a model on the first of `devices` that works: a graphics card's number, or -1 for the processor.
+fn create(api: &Api, model: &Path, streaming: Option<&Streaming>, endpointing: Option<&Endpointing>, devices: &[i32]) -> Result<(Handle, bool), String> {
+    let path = CString::new(model.to_string_lossy().as_bytes()).map_err(|e| e.to_string())?;
+    let model = Model { size: size_of::<Model>(), path: path.as_ptr(), name: null() };
+    let mut last = String::new();
+    for device in devices {
+        let backend = Backend { size: size_of::<Backend>(), gpu: *device };
+        let config = Config {
+            size: size_of::<Config>(),
+            backend: &backend,
+            model: &model,
+            streaming: streaming.map_or(null(), |streaming| streaming),
+            decoder: null(),
+            vad: null(),
+            endpointing: endpointing.map_or(null(), |endpointing| endpointing),
+            postproc: null(),
+            diar: null(),
+            batching: null(),
+        };
+        let mut recognizer = null_mut();
+        match api.check(unsafe { (api.create)(&config, &mut recognizer) }) {
+            Ok(()) => return Ok((recognizer, *device >= 0)),
+            Err(error) => last = error,
+        }
+    }
+    Err(last)
+}
+
 /// The loaded model. Kept for as long as the app runs, since loading takes seconds.
 /// Dropping it leaves the model in memory: destroying it before its library unloads crashed on Windows.
 pub struct Nemotron {
@@ -183,39 +220,63 @@ unsafe impl Send for Nemotron {}
 unsafe impl Sync for Nemotron {}
 
 impl Nemotron {
-    /// `devices` are tried in this order: a graphics card's number, or -1 for the processor.
     pub fn load(library: &Path, model: &Path, devices: &[i32]) -> Result<Self, String> {
         let api = Arc::new(unsafe { Api::load(library)? });
-        let path = CString::new(model.to_string_lossy().as_bytes()).map_err(|e| e.to_string())?;
-        let model = Model { size: size_of::<Model>(), path: path.as_ptr(), name: null() };
         // 320 ms steps, and a line ends after 800 ms without speech. Against the 80 ms and 500 ms before, on four
         // minutes each of read Japanese, German and English and six of a talk show: as many words right or a few
         // more, twice the full stops in German, and about half as many lines, so fewer are cut in mid-sentence.
         let streaming =
             Streaming { size: size_of::<Streaming>(), chunk_size: 0.16, ctc_left_padding: 1.92, ctc_right_padding: 1.92, rnnt_right_context: 3 };
         let endpointing = Endpointing { size: size_of::<Endpointing>(), enable: true, vad_based: false, stop_history_eou_ms: 800 };
-        let mut last = String::new();
-        for device in devices {
-            let backend = Backend { size: size_of::<Backend>(), gpu: *device };
-            let config = Config {
-                size: size_of::<Config>(),
-                backend: &backend,
-                model: &model,
-                streaming: &streaming,
-                decoder: null(),
-                vad: null(),
-                endpointing: &endpointing,
-                postproc: null(),
-                diar: null(),
-                batching: null(),
-            };
-            let mut recognizer = null_mut();
-            match api.check(unsafe { (api.create)(&config, &mut recognizer) }) {
-                Ok(()) => return Ok(Self { api, recognizer, on_gpu: *device >= 0 }),
-                Err(error) => last = error,
-            }
+        let (recognizer, on_gpu) = create(&api, model, Some(&streaming), Some(&endpointing), devices)?;
+        Ok(Self { api, recognizer, on_gpu })
+    }
+}
+
+/// The second model (parakeet.rs). Like the first, it stays in memory until Glossa quits.
+pub struct Parakeet {
+    api: Arc<Api>,
+    recognizer: Handle,
+    pub on_gpu: bool,
+}
+
+// Used by one thread at a time, the second model's worker.
+unsafe impl Send for Parakeet {}
+unsafe impl Sync for Parakeet {}
+
+impl Parakeet {
+    pub fn load(library: &Path, model: &Path, devices: &[i32]) -> Result<Self, String> {
+        let api = Arc::new(unsafe { Api::load(library)? });
+        let (recognizer, on_gpu) = create(&api, model, None, None, devices)?;
+        let loaded = Self { api, recognizer, on_gpu };
+        // The first time takes longer.
+        loaded.listen(&vec![0.0; super::audio::RATE])?;
+        Ok(loaded)
+    }
+
+    /// 16 kHz mono.
+    pub fn listen(&self, sound: &[f32]) -> Result<Vec<Word>, String> {
+        let api = &self.api;
+        let mut options = unsafe { (api.options_default)() };
+        options.enable_word_time_offsets = true;
+        options.enable_automatic_punctuation = true;
+        let mut result = null_mut();
+        api.check(unsafe { (api.recognize)(self.recognizer, &options, sound.as_ptr(), sound.len(), super::audio::RATE as i32, &mut result) })?;
+        if result.is_null() {
+            return Ok(Vec::new());
         }
-        Err(last)
+        let seconds = |ms: i32| ms as f32 / 1000.0;
+        unsafe {
+            let words = (0..(api.word_count)(result, 0))
+                .map(|at| Word {
+                    text: text((api.word_text)(result, 0, at)),
+                    start: seconds((api.word_start)(result, 0, at)),
+                    end: seconds((api.word_end)(result, 0, at)),
+                })
+                .collect();
+            (api.destroy_result)(result);
+            Ok(words)
+        }
     }
 }
 

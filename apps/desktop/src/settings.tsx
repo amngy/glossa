@@ -82,6 +82,9 @@ function willUse({ graphics }: SpeechStatus): string {
   return `It will try your graphics (${graphics.name}) and use them if they’re faster than your processor.`;
 }
 
+/** What Parakeet knows (src-tauri/src/speech/parakeet.rs). */
+const SECOND_MODEL_LANGUAGES = 'bg cs da de el en es et fi fr hr hu it lt lv mt nl pl pt ro ru sk sl sv uk'.split(' ');
+
 const megabytes = (bytes: number) => `${Math.round(bytes / 1e6)} MB`;
 
 /** What Glossa listens to and how: the setup on first use, and starting and stopping. */
@@ -113,14 +116,25 @@ function Listening({ language, saveLanguage }: { language: string; saveLanguage:
     if (restarts) run(restart());
   };
   if (!status) return error ? <p class="error">{error}</p> : null;
-  const download = () => {
-    setProgress({ done: 0, total: status.missingBytes });
+  const download = (second: boolean) => {
+    setProgress({ done: 0, total: second ? status.secondMissingBytes : status.missingBytes });
     setStatus({ ...status, downloading: true });
-    // The viewer asked for subtitles: start as soon as it's there.
-    run(downloadSpeech().then(async () => {
-      if (language) await startListening();
+    run(downloadSpeech(second).then(async () => {
+      if (second) await restart();
+      // The viewer asked for subtitles: start as soon as they're there.
+      else if (language) await startListening();
     }));
   };
+  const downloading = (
+    <>
+      <progress value={progress?.done ?? 0} max={progress?.total || 1} />
+      <span class="muted">{progress ? `${megabytes(progress.done)} of ${megabytes(progress.total)}` : 'Downloading…'}</span>
+      <button class="button" type="button" onClick={() => void cancelSpeechDownload()}>
+        Stop
+      </button>
+    </>
+  );
+  const correctable = !language || SECOND_MODEL_LANGUAGES.includes(language.split('-')[0]!);
 
   return (
     <Section title="Subtitles from your PC’s sound" intro="Glossa listens to what plays on this PC and writes it down here, on your PC. The sound is never saved or sent anywhere.">
@@ -145,15 +159,9 @@ function Listening({ language, saveLanguage }: { language: string; saveLanguage:
           </p>
           <div class="row">
             {status.downloading ? (
-              <>
-                <progress value={progress?.done ?? 0} max={progress?.total || 1} />
-                <span class="muted">{progress ? `${megabytes(progress.done)} of ${megabytes(progress.total)}` : 'Downloading…'}</span>
-                <button class="button" type="button" onClick={() => void cancelSpeechDownload()}>
-                  Stop
-                </button>
-              </>
+              downloading
             ) : (
-              <button class={status.ready ? 'button' : 'button primary'} type="button" onClick={download}>
+              <button class={status.ready ? 'button' : 'button primary'} type="button" onClick={() => download(false)}>
                 Download
               </button>
             )}
@@ -174,6 +182,32 @@ function Listening({ language, saveLanguage }: { language: string; saveLanguage:
         </div>
       )}
       {error && <p class="error">{error}</p>}
+      {status.ready && status.missingBytes === 0 && correctable && (
+        <>
+          <h3>More accurate lines</h3>
+          <p class="muted">
+            A second model, NVIDIA’s Parakeet, listens to each sentence again and corrects its words and punctuation while you watch. It knows 25
+            European languages and needs about 1 GB more memory{status.graphics.kind === 'nvidia' && !prefs.processor ? ' on the graphics card' : ''}{' '}
+            while Glossa runs.
+          </p>
+          {status.secondMissingBytes > 0 ? (
+            <div class="row">
+              {status.downloading ? (
+                downloading
+              ) : (
+                <button class="button" type="button" onClick={() => download(true)}>
+                  Download ({megabytes(status.secondMissingBytes)}, Hugging Face)
+                </button>
+              )}
+            </div>
+          ) : (
+            <label class="row">
+              <input type="checkbox" checked={prefs.second} onChange={(event) => savePrefs({ second: event.currentTarget.checked })} />
+              Correct lines with the second model
+            </label>
+          )}
+        </>
+      )}
       <Field
         label="Listen to"
         hint="If an app stays silent for Glossa (Microsoft Teams can), choose the output device. Glossa’s own Listen voice is then heard too."
@@ -210,7 +244,7 @@ function Listening({ language, saveLanguage }: { language: string; saveLanguage:
         <input type="checkbox" checked={prefs.autoStart} onChange={(event) => savePrefs({ autoStart: event.currentTarget.checked }, false)} />
         Start listening when Glossa opens
       </label>
-      {status.ready && <p class="muted">The speech model is in {status.folder}. Quit Glossa and delete that folder to remove it.</p>}
+      {status.ready && <p class="muted">What was downloaded is in {status.folder}. Quit Glossa and delete that folder to remove it.</p>}
     </Section>
   );
 }

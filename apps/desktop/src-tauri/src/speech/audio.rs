@@ -120,6 +120,11 @@ impl Open {
         Ok(self.say(heard))
     }
 
+    fn rest(&mut self) -> Result<Vec<Said>, String> {
+        let heard = self.stream.rest()?;
+        Ok(self.say(heard))
+    }
+
     fn give_held(&mut self) -> Result<Vec<Said>, String> {
         let held = std::mem::take(&mut self.held);
         if held == 0 { Ok(Vec::new()) } else { self.give(&vec![0.0; held]) }
@@ -221,11 +226,11 @@ impl<'a> Feeder<'a> {
             open.paused = true;
             open.resumed = None;
             open.held = 0;
-            return Ok(Vec::new());
+            return open.rest();
         }
         if open.paused {
             if at - *open.resumed.get_or_insert(at) < RESUME_MS {
-                return Ok(Vec::new());
+                return open.rest();
             }
             // It plays without sound, or was closed: the line ends after all.
             open.paused = false;
@@ -237,7 +242,7 @@ impl<'a> Feeder<'a> {
         open.quiet_ms += ms(samples);
         open.held += samples;
         if open.played && open.quiet_ms < PAUSE_NEWS_MS {
-            return Ok(Vec::new());
+            return open.rest();
         }
         let mut said = open.give_held()?;
         if open.quiet_ms >= REST_MS {

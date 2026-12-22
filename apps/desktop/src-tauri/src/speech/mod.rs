@@ -7,8 +7,8 @@ mod audio;
 mod capture;
 mod engine;
 mod graphics;
-mod punctuate;
-mod sentences;
+mod lines;
+mod parakeet;
 mod setup;
 
 pub use graphics::{run_helper, HELPER};
@@ -46,6 +46,8 @@ struct Loaded {
     wanted: setup::Engine,
     /// It runs in a helper process, on AMD or Intel graphics.
     helped: bool,
+    /// The second model, once it was wanted.
+    second: Option<Arc<engine::Parakeet>>,
 }
 
 #[derive(Serialize)]
@@ -58,6 +60,8 @@ pub struct Status {
     ready: bool,
     /// Still to download for the best this PC can do.
     missing_bytes: u64,
+    /// Still to download for the second model.
+    second_missing_bytes: u64,
     graphics: setup::Graphics,
     /// Why AMD or Intel graphics aren't used, once they've been tried.
     graphics_problem: Option<String>,
@@ -109,6 +113,7 @@ pub fn speech_status(app: AppHandle, state: State<'_, Speech>) -> Result<Status,
         downloading: state.downloading.load(Ordering::Relaxed),
         ready: demo().is_some() || files.ready(),
         missing_bytes: if demo().is_some() { 0 } else { files.missing_bytes(graphics) },
+        second_missing_bytes: files.second_missing(),
         graphics: graphics.clone(),
         graphics_problem: verdicts(&files).and_then(|verdicts| verdicts.get().problem),
         folder: files.0.display().to_string(),
@@ -116,9 +121,9 @@ pub fn speech_status(app: AppHandle, state: State<'_, Speech>) -> Result<Status,
     })
 }
 
-/// Downloads the engine and the model, reporting `speech-progress` as it goes.
+/// Downloads the engine and the model, or the second model, reporting `speech-progress` as it goes.
 #[tauri::command]
-pub async fn speech_download(app: AppHandle, state: State<'_, Speech>) -> Result<(), String> {
+pub async fn speech_download(app: AppHandle, state: State<'_, Speech>, second: bool) -> Result<(), String> {
     if state.downloading.swap(true, Ordering::Relaxed) {
         return Err("The download is already running.".into());
     }
@@ -133,6 +138,7 @@ pub async fn speech_download(app: AppHandle, state: State<'_, Speech>) -> Result
         }
     };
     let result = match files(&app) {
+        Ok(files) if second => files.fetch_second(&state.cancel_download, report).await,
         Ok(files) => files.fetch(setup::graphics(), &state.cancel_download, report).await,
         Err(error) => Err(error),
     };
@@ -146,9 +152,9 @@ pub fn speech_cancel_download(state: State<'_, Speech>) {
 }
 
 /// Starts listening, ending the session before it. `source` is `apps` or `device` (capture.rs); with
-/// `processor`, the graphics card is left alone.
+/// `processor`, the graphics card is left alone; with `second`, the second model corrects the lines if it's here.
 #[tauri::command]
-pub fn listen_start(app: AppHandle, state: State<'_, Speech>, language: String, source: String, processor: bool) -> Result<(), String> {
+pub fn listen_start(app: AppHandle, state: State<'_, Speech>, language: String, source: String, processor: bool, second: bool) -> Result<(), String> {
     if !cfg!(windows) && demo().is_none() {
         return Err("Listening to the PC’s sound only works on Windows so far.".into());
     }
@@ -158,7 +164,7 @@ pub fn listen_start(app: AppHandle, state: State<'_, Speech>, language: String, 
     }
     set_listening(&app, true);
     std::thread::spawn(move || {
-        let result = listen(&app, &language, &source, processor, &stop);
+        let result = listen(&app, &language, &source, processor, second, &stop);
         let state = app.state::<Speech>();
         // A newer session may have replaced this one; then the overlay is already following that.
         let current = {
@@ -220,7 +226,7 @@ fn play_demo(app: &AppHandle, language: &str, path: &str, stop: &AtomicBool) -> 
 }
 
 #[cfg(not(windows))]
-fn listen(app: &AppHandle, language: &str, _source: &str, _processor: bool, stop: &AtomicBool) -> Result<(), String> {
+fn listen(app: &AppHandle, language: &str, _source: &str, _processor: bool, _second: bool, stop: &AtomicBool) -> Result<(), String> {
     match demo() {
         Some(path) => play_demo(app, language, &path, stop),
         None => Err("Listening to the PC’s sound only works on Windows so far.".into()),
@@ -253,7 +259,7 @@ fn load_engine(files: &setup::Files, engine: setup::Engine) -> Result<Loaded, St
     let here = |engine| {
         let loaded = load_here(files, engine)?;
         let on = if loaded.on_gpu { "graphics card" } else { "processor" };
-        Ok(Loaded { engine: Box::new(loaded), on: on.into(), wanted: engine, helped: false })
+        Ok(Loaded { engine: Box::new(loaded), on: on.into(), wanted: engine, helped: false, second: None })
     };
     let start = |device| {
         let engine = if device == graphics::Device::Processor { Engine::Cpu } else { Engine::Vulkan };
@@ -265,7 +271,7 @@ fn load_engine(files: &setup::Files, engine: setup::Engine) -> Result<Loaded, St
         Engine::Vulkan => verdicts(files)
             .ok_or_else(|| "there are no such graphics".to_owned())
             .and_then(|verdicts| verdicts.start(start))
-            .map(|helper| Loaded { on: helper.device.clone(), engine: Box::new(helper), wanted: engine, helped: true }),
+            .map(|helper| Loaded { on: helper.device.clone(), engine: Box::new(helper), wanted: engine, helped: true, second: None }),
     };
     on_graphics.or_else(|error| {
         // A driver that's too old, for example. The processor is slower but works.
@@ -275,8 +281,22 @@ fn load_engine(files: &setup::Files, engine: setup::Engine) -> Result<Loaded, St
     })
 }
 
+/// The second model runs beside the first. AMD and Intel graphics only run the first, in their helper process.
 #[cfg(windows)]
-fn listen(app: &AppHandle, language: &str, source: &str, processor: bool, stop: &AtomicBool) -> Result<(), String> {
+fn load_second(files: &setup::Files, loaded: &mut Loaded) -> Result<Arc<engine::Parakeet>, String> {
+    if let Some(second) = &loaded.second {
+        return Ok(second.clone());
+    }
+    let engine = if loaded.wanted == setup::Engine::Cuda { setup::Engine::Cuda } else { setup::Engine::Cpu };
+    let devices = if engine == setup::Engine::Cuda { &[0, -1][..] } else { &[-1] };
+    let second = Arc::new(engine::Parakeet::load(&files.library(engine), &files.second_model(), devices)?);
+    eprintln!("The second model runs on the {}.", if second.on_gpu { "graphics card" } else { "processor" });
+    loaded.second = Some(second.clone());
+    Ok(second)
+}
+
+#[cfg(windows)]
+fn listen(app: &AppHandle, language: &str, source: &str, processor: bool, second: bool, stop: &AtomicBool) -> Result<(), String> {
     use audio::{Chunk, Feeder, Said};
     use std::sync::mpsc::{channel, RecvTimeoutError};
     use std::time::Duration;
@@ -303,6 +323,17 @@ fn listen(app: &AppHandle, language: &str, source: &str, processor: bool, stop: 
     }
     let loaded = loaded.as_mut().expect("loaded above");
     eprintln!("Recognising speech on the {}.", loaded.on);
+    let mut passes: Option<Arc<dyn parakeet::Passes>> = None;
+    if second && parakeet::knows(language) && files.second_missing() == 0 {
+        if loaded.second.is_none() {
+            emit(app, json!({ "kind": "loading", "message": "Loading the second speech model…" }));
+        }
+        match load_second(&files, loaded) {
+            Ok(model) => passes = Some(Arc::new(parakeet::Worker::new(move |sound| model.listen(sound)))),
+            // The lines are only less good without it.
+            Err(error) => eprintln!("The second model isn't used: {error}"),
+        }
+    }
     if stop.load(Ordering::Relaxed) {
         return Ok(());
     }
@@ -323,7 +354,8 @@ fn listen(app: &AppHandle, language: &str, source: &str, processor: bool, stop: 
                 .map_err(|e| format!("Glossa couldn’t listen to this PC’s sound: {e}"))
         });
         let recognise = |engine: &dyn engine::Recognizer| -> Result<(), String> {
-            let mut feeder = Feeder::new(engine, language.to_owned(), &crate::media::state);
+            let cutting = lines::Cutting { engine, second: passes.clone() };
+            let mut feeder = Feeder::new(&cutting, language.to_owned(), &crate::media::state);
             loop {
                 match chunks.recv_timeout(Duration::from_millis(200)) {
                     Ok(chunk) => {
@@ -352,7 +384,7 @@ fn listen(app: &AppHandle, language: &str, source: &str, processor: bool, stop: 
             emit(app, json!({ "kind": "loading", "message": "Your graphics card stopped recognising speech. Going on with the processor…" }));
             recognised = load_engine(&files, setup::Engine::Cpu).and_then(|on_processor| {
                 // Not tried again until Glossa restarts or the choice changes.
-                *loaded = Loaded { wanted: choose(&files, processor), ..on_processor };
+                *loaded = Loaded { wanted: choose(&files, processor), second: loaded.second.take(), ..on_processor };
                 while chunks.try_recv().is_ok() {}
                 emit(app, json!({ "kind": "listening", "language": language }));
                 recognise(loaded.engine.as_ref())
@@ -426,6 +458,50 @@ mod tests {
             });
             verdicts.forget();
             assert_eq!(chosen.map(|helper| helper.device).unwrap_err(), graphics::SLOWER);
+        }
+    }
+
+    /// Runs WAV files (16 kHz mono, 16 bit; `GLOSSA_TEST_WAVS`, separated by `;`) through both models as fast as
+    /// they go, in `GLOSSA_TEST_LANGUAGE`, and writes the lines to a `.json` beside each: `[start, end, text]`, and how
+    /// the shown text changed. `GLOSSA_TEST_SECOND=0` leaves the second model out, `GLOSSA_TEST_PROCESSOR=1` the graphics card.
+    #[test]
+    #[ignore = "needs the models and recordings"]
+    fn writes_lines() {
+        let var = |name: &str| std::env::var(name).unwrap_or_default();
+        let files = setup::Files(var("GLOSSA_TEST_DIR").into());
+        let engine = if var("GLOSSA_TEST_PROCESSOR") == "1" { setup::Engine::Cpu } else { setup::Engine::Cuda };
+        let mut loaded = load_engine(&files, engine).unwrap();
+        let second = (var("GLOSSA_TEST_SECOND") != "0").then(|| load_second(&files, &mut loaded).unwrap());
+        for path in var("GLOSSA_TEST_WAVS").split(';') {
+            let wav = std::fs::read(path).unwrap();
+            let data = wav.windows(4).position(|w| w == b"data").unwrap() + 8;
+            let samples: Vec<f32> = wav[data..].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect();
+            let passes = second.clone().map(|model| {
+                let listen = move |sound: &[f32]| model.listen(sound);
+                Arc::new(lines::tests::Now(listen, Mutex::new(None))) as Arc<dyn parakeet::Passes>
+            });
+            let cutting = lines::Cutting { engine: loaded.engine.as_ref(), second: passes };
+            let started = std::time::Instant::now();
+            let mut stream = cutting.open(&var("GLOSSA_TEST_LANGUAGE")).unwrap();
+            let (mut said, mut shown) = (Vec::new(), Vec::new());
+            let mut take = |at: usize, heard: Vec<Heard>| {
+                let at = at as f32 / audio::RATE as f32;
+                for item in heard {
+                    match item {
+                        Heard::Partial(text) => shown.push(json!([at, text])),
+                        Heard::Final { start, end, text } => {
+                            shown.push(json!([at, null]));
+                            said.push(json!([start, end, text]));
+                        }
+                    }
+                }
+            };
+            for (at, piece) in samples.chunks(1600).enumerate() {
+                take((at + 1) * 1600, stream.push(piece).unwrap());
+            }
+            take(samples.len(), stream.finish().unwrap());
+            println!("{path}: {} lines, {:.1}x real time", said.len(), samples.len() as f32 / audio::RATE as f32 / started.elapsed().as_secs_f32());
+            std::fs::write(format!("{path}.json"), json!({ "lines": said, "shown": shown }).to_string()).unwrap();
         }
     }
 
