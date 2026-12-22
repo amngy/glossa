@@ -9,6 +9,8 @@ import { languageOptions } from '@/lib/languages';
 import { sendMessage } from '@/lib/messages';
 import { getSecrets, getSettings, updateSecrets, updateSettings, type Secrets, type Settings } from '@/lib/settings';
 import { startBackground } from './background';
+import { BrowserExtension } from './browser-extension';
+import './settings.css';
 import {
   cancelSpeechDownload,
   downloadSpeech,
@@ -304,6 +306,8 @@ function App({ initial, initialSecrets, secretsError }: { initial: Settings; ini
         )}
         {settings.ai.provider !== 'none' && <TestButton label="Test AI model" run={() => sendMessage('testAi', null)} />}
       </Section>
+
+      <BrowserExtension />
 
       <Section title="Glossa">
         <div class="row">

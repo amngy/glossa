@@ -1,0 +1,16 @@
+/* What the desktop app's settings add to the extension's settings page. */
+.steps {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding-left: 22px;
+}
+
+.steps .row {
+  margin-top: 6px;
+}
+
+.folder {
+  user-select: all;
+  overflow-wrap: anywhere;
+}

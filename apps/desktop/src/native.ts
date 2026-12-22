@@ -99,3 +99,21 @@ export function routeFetchThroughApp(): void {
     return isExternal(url, location.origin) ? tauriFetch(input, init) : pageFetch(input, init);
   };
 }
+
+export interface ExtensionStatus {
+  /** This build of the app carries the browser extension. */
+  included: boolean;
+  /** Its files are in `folder`. Whether a browser uses them can't be told from here. */
+  unpacked: boolean;
+  folder: string;
+  browsers: { id: string; name: string }[];
+  /** This build carries the file for Firefox, signed by Mozilla. */
+  firefox: boolean;
+}
+
+export const extensionStatus = () => invoke<ExtensionStatus>('extension_status');
+/** Puts the extension's files in their folder; updates them if they're there. */
+export const unpackExtension = () => invoke<void>('extension_unpack');
+/** Opens the signed file in Firefox. `opened` is false if Firefox wasn't found; `path` is the file. */
+export const openInFirefox = () => invoke<{ path: string; opened: boolean }>('extension_open_firefox');
+export const openBrowser = (id: string) => invoke<void>('extension_open_browser', { id });

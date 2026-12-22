@@ -1,6 +1,7 @@
 import { browser, defineBackground } from '#imports';
 import { baseLanguage, chineseReadings, COMPANION_HOST, decodePcm, LlmDictionary, LlmExplainer, LlmGlosser, LruCache, packVoiceInput, WiktionaryDictionary } from '@glossa/core';
 import { COMPANION_STREAM, CompanionSpeechModel, type CompanionStreamMessage } from '@/lib/companion';
+import { applyUpdate, updateWaiting } from '@/lib/app-update';
 import { isAsrEnvelope, type AsrEnvelope } from '@/lib/asr';
 import { handleMessages, type MessageMap } from '@/lib/messages';
 import { askOffscreen } from '@/lib/on-device-client';
@@ -41,6 +42,13 @@ export default defineBackground(() => {
   browser.runtime.onStartup.addListener(() => void syncVideoSites());
   browser.permissions.onAdded.addListener(() => void syncVideoSites());
   browser.permissions.onRemoved.addListener(() => void syncVideoSites());
+
+  // New files from the desktop app. Only when the browser starts, since a reload takes Glossa off open
+  // pages; during the day the popup offers it. The first call notes which files are running.
+  void updateWaiting();
+  browser.runtime.onStartup.addListener(async () => {
+    if (await updateWaiting()) await applyUpdate();
+  });
 
   browser.runtime.onInstalled.addListener(async ({ reason }) => {
     if (reason !== 'install') return;

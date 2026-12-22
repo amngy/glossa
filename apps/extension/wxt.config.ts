@@ -40,9 +40,15 @@ export default defineConfig({
     ...(browser === 'firefox'
       ? {
           browser_specific_settings: {
-            gecko: { id: '{4f6f1c2e-8a7b-4c39-9d0e-6b2f3a1c5e77}', strict_min_version: '128.0' },
+            gecko: {
+              id: '{4f6f1c2e-8a7b-4c39-9d0e-6b2f3a1c5e77}',
+              // The first version that shows what's declared below when Glossa is added.
+              strict_min_version: '140.0',
+              // Words and lines from the page go to Wiktionary and the translator or AI model the viewer chose.
+              data_collection_permissions: { required: ['websiteContent'] },
+            },
             // Firefox for Android (#7). Naming it makes `web-ext lint` flag APIs Android lacks.
-            gecko_android: { strict_min_version: '128.0' },
+            gecko_android: { strict_min_version: '142.0' },
           },
         }
       : {}),
