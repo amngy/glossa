@@ -1,6 +1,71 @@
 {
   "cases": [
     {
+      "id": "ja-l-pun",
+      "lang": "ja",
+      "explainIn": "en",
+      "sentence": "布団が吹っ飛んだ！",
+      "before": [
+        "お父さん、また変なこと言ってる。"
+      ],
+      "after": [
+        "寒い…"
+      ],
+      "facts": [
+        "pun: futon ga / futtonda sound alike",
+        "吹っ飛ぶ: to be blown away"
+      ],
+      "traps": [
+        "misses the wordplay"
+      ]
+    },
+    {
+      "id": "ja-w-ikareta",
+      "lang": "ja",
+      "explainIn": "en",
+      "sentence": "先に行かれたよ、もう間に合わない。",
+      "word": "行かれた",
+      "before": [
+        "ライバルに追いつけると思ったのに。"
+      ],
+      "facts": [
+        "someone went ahead of us, and that is bad for the speaker",
+        "suffering (adversative) passive of 行く"
+      ],
+      "traps": [
+        "only honorific",
+        "potential"
+      ]
+    },
+    {
+      "id": "ja-l-young",
+      "lang": "ja",
+      "explainIn": "en",
+      "sentence": "それな。マジでワンチャンあるって。",
+      "facts": [
+        "それな: exactly, so true (slang)",
+        "ワンチャン: slang, there is a chance (from one chance)",
+        "って here: insisting"
+      ],
+      "traps": [
+        "ワンちゃん, a dog"
+      ]
+    },
+    {
+      "id": "ja-l-asr",
+      "lang": "ja",
+      "explainIn": "en",
+      "sentence": "えっとそれでさあ昨日駅で会った人がさあ実は先輩の弟だったんだよね",
+      "facts": [
+        "昨日駅で会った modifies 人",
+        "さあ is a casual filler that keeps the listener",
+        "だったんだよね: explaining and seeking agreement"
+      ],
+      "traps": [
+        "昨日駅で会った treated as a separate main clause"
+      ]
+    },
+    {
       "id": "ja-w-kao",
       "lang": "ja",
       "explainIn": "en",
@@ -106,24 +171,6 @@
       ]
     },
     {
-      "id": "ja-w-ikareta",
-      "lang": "ja",
-      "explainIn": "en",
-      "sentence": "先に行かれたよ、もう間に合わない。",
-      "word": "行かれた",
-      "before": [
-        "ライバルに追いつけると思ったのに。"
-      ],
-      "facts": [
-        "someone went ahead of us, and that is bad for the speaker",
-        "suffering (adversative) passive of 行く"
-      ],
-      "traps": [
-        "only honorific",
-        "potential"
-      ]
-    },
-    {
       "id": "ja-l-subject",
       "lang": "ja",
       "explainIn": "en",
@@ -194,20 +241,6 @@
       ]
     },
     {
-      "id": "ja-l-asr",
-      "lang": "ja",
-      "explainIn": "en",
-      "sentence": "えっとそれでさあ昨日駅で会った人がさあ実は先輩の弟だったんだよね",
-      "facts": [
-        "昨日駅で会った modifies 人",
-        "さあ is a casual filler that keeps the listener",
-        "だったんだよね: explaining and seeking agreement"
-      ],
-      "traps": [
-        "昨日駅で会った treated as a separate main clause"
-      ]
-    },
-    {
       "id": "ja-l-causative",
       "lang": "ja",
       "explainIn": "en",
@@ -222,39 +255,6 @@
       ],
       "traps": [
         "someone makes the speaker go home"
-      ]
-    },
-    {
-      "id": "ja-l-pun",
-      "lang": "ja",
-      "explainIn": "en",
-      "sentence": "布団が吹っ飛んだ！",
-      "before": [
-        "お父さん、また変なこと言ってる。"
-      ],
-      "after": [
-        "寒い…"
-      ],
-      "facts": [
-        "pun: futon ga / futtonda sound alike",
-        "吹っ飛ぶ: to be blown away"
-      ],
-      "traps": [
-        "misses the wordplay"
-      ]
-    },
-    {
-      "id": "ja-l-young",
-      "lang": "ja",
-      "explainIn": "en",
-      "sentence": "それな。マジでワンチャンあるって。",
-      "facts": [
-        "それな: exactly, so true (slang)",
-        "ワンチャン: slang, there is a chance (from one chance)",
-        "って here: insisting"
-      ],
-      "traps": [
-        "ワンちゃん, a dog"
       ]
     },
     {
@@ -562,6 +562,790 @@
       ],
       "traps": [
         "pads the answer with several obvious points"
+      ]
+    },
+    {
+      "id": "de-w-schon",
+      "lang": "de",
+      "explainIn": "en",
+      "sentence": "Das wird schon klappen.",
+      "word": "schon",
+      "before": [
+        "Ich hab so Angst vor der Prüfung."
+      ],
+      "facts": [
+        "modal particle: reassurance, it will be fine",
+        "klappen: to work out (informal)"
+      ],
+      "traps": [
+        "\"already\""
+      ]
+    },
+    {
+      "id": "fr-w-quand",
+      "lang": "fr",
+      "explainIn": "en",
+      "sentence": "T'aurais quand même pu m'appeler.",
+      "word": "quand même",
+      "before": [
+        "Désolé, je suis en retard."
+      ],
+      "facts": [
+        "quand même: still, at least; here a reproach",
+        "not \"when\" or \"even\""
+      ],
+      "traps": [
+        "when"
+      ]
+    },
+    {
+      "id": "fr-l-verlan",
+      "lang": "fr",
+      "explainIn": "en",
+      "sentence": "Laisse tomber, il est trop relou.",
+      "facts": [
+        "relou: verlan (syllables swapped) of lourd, annoying",
+        "laisse tomber: forget it, drop it",
+        "trop: really, so (informal)"
+      ],
+      "traps": [
+        "taken as dropping something"
+      ]
+    },
+    {
+      "id": "ko-w-siwon",
+      "lang": "ko",
+      "explainIn": "en",
+      "sentence": "아, 국물이 시원하다!",
+      "word": "시원하다",
+      "before": [
+        "뜨거우니까 조심해."
+      ],
+      "facts": [
+        "시원하다: refreshing, satisfying, said even of hot soup",
+        "literal: cool"
+      ],
+      "traps": [
+        "the soup is cold"
+      ]
+    },
+    {
+      "id": "ko-l-beoryeo",
+      "lang": "ko",
+      "explainIn": "en",
+      "sentence": "늦잠 자는 바람에 버스를 놓쳐 버렸어.",
+      "facts": [
+        "-는 바람에: because of, with a bad unintended result",
+        "-어 버리다: completely done, here with regret"
+      ],
+      "traps": [
+        "바람 as wind or wish",
+        "버리다 as throw away"
+      ]
+    },
+    {
+      "id": "zh-w-jiu",
+      "lang": "zh",
+      "explainIn": "en",
+      "sentence": "你怎么才来？电影八点就开始了。",
+      "word": "就",
+      "facts": [
+        "就: earlier or sooner than expected",
+        "contrasts with 才: later than expected"
+      ],
+      "traps": [
+        "only \"then\""
+      ]
+    },
+    {
+      "id": "zh-l-ba",
+      "lang": "zh",
+      "explainIn": "en",
+      "sentence": "他把手机忘在出租车上了。",
+      "facts": [
+        "把 moves the object before the verb, focus on what happened to it",
+        "result complement 忘在…上: left behind on or in"
+      ],
+      "traps": [
+        "把 as hold or a measure word"
+      ]
+    },
+    {
+      "id": "tr-w-cani",
+      "lang": "tr",
+      "explainIn": "en",
+      "sentence": "Canım sıkıldı, hadi dışarı çıkalım.",
+      "word": "Canım",
+      "facts": [
+        "canı sıkılmak: to be bored or down",
+        "literal: my soul got squeezed"
+      ],
+      "traps": [
+        "\"my dear\""
+      ]
+    },
+    {
+      "id": "tr-l-abil",
+      "lang": "tr",
+      "explainIn": "en",
+      "sentence": "Keşke dün gelebilseydin.",
+      "facts": [
+        "keşke + -seydi: wish about the past, if only",
+        "-ebil-: could, be able to"
+      ],
+      "traps": [
+        "a real condition or a plain past"
+      ]
+    },
+    {
+      "id": "en-l-stood",
+      "lang": "en",
+      "explainIn": "en",
+      "sentence": "I can't believe she put up with him, let alone married him.",
+      "facts": [
+        "put up with: tolerate",
+        "let alone: much less, an even less likely step"
+      ],
+      "traps": [
+        "put up as in give a place to stay",
+        "\"left him alone\""
+      ]
+    },
+    {
+      "id": "pt-w-ficar",
+      "lang": "pt",
+      "explainIn": "en",
+      "sentence": "Eles ficaram na festa, mas não estão namorando.",
+      "word": "ficaram",
+      "facts": [
+        "here: hooked up or kissed casually (Brazilian slang)",
+        "ficar usually means stay or become"
+      ],
+      "traps": [
+        "only \"stayed\""
+      ]
+    },
+    {
+      "id": "pt-l-jeitinho",
+      "lang": "pt",
+      "explainIn": "en",
+      "sentence": "Relaxa, a gente dá um jeito.",
+      "facts": [
+        "dar um jeito: find a way, sort it out",
+        "a gente = we, with a third person singular verb"
+      ],
+      "traps": [
+        "a gente as \"the people\""
+      ]
+    },
+    {
+      "id": "pt-l-pois",
+      "lang": "pt",
+      "explainIn": "en",
+      "sentence": "Pois é, quem avisa amigo é.",
+      "facts": [
+        "pois é: yeah, exactly; agreement",
+        "proverb: someone who warns you is a friend"
+      ]
+    },
+    {
+      "id": "it-w-magari",
+      "lang": "it",
+      "explainIn": "en",
+      "sentence": "Magari!",
+      "word": "Magari",
+      "before": [
+        "Hai vinto alla lotteria?"
+      ],
+      "facts": [
+        "if only, I wish",
+        "can also mean maybe, but not here"
+      ],
+      "traps": [
+        "\"maybe\" as the meaning here"
+      ]
+    },
+    {
+      "id": "it-l-ci",
+      "lang": "it",
+      "explainIn": "en",
+      "sentence": "Non ce la faccio più.",
+      "facts": [
+        "farcela: to manage, to cope",
+        "ci becomes ce before la; both are fixed parts of the verb",
+        "più with non: any more"
+      ],
+      "traps": [
+        "la as \"her\""
+      ]
+    },
+    {
+      "id": "it-l-bocca",
+      "lang": "it",
+      "explainIn": "en",
+      "sentence": "In bocca al lupo per domani!",
+      "facts": [
+        "idiom: good luck",
+        "literal: in the wolf's mouth; usual reply: crepi"
+      ],
+      "traps": [
+        "taken literally"
+      ]
+    },
+    {
+      "id": "ro-w-dor",
+      "lang": "ro",
+      "explainIn": "en",
+      "sentence": "Mi-e dor de tine.",
+      "word": "dor",
+      "facts": [
+        "mi-e dor de: I miss",
+        "dor: longing; literally \"to me is longing\"",
+        "mi-e = îmi este"
+      ],
+      "traps": [
+        "dor as pain"
+      ]
+    },
+    {
+      "id": "ro-l-apa",
+      "lang": "ro",
+      "explainIn": "en",
+      "sentence": "M-a lăsat cu ochii în soare.",
+      "facts": [
+        "idiom: left me hanging, let me down",
+        "literal: left me with my eyes in the sun"
+      ],
+      "traps": [
+        "taken literally"
+      ]
+    },
+    {
+      "id": "nl-w-hoor",
+      "lang": "nl",
+      "explainIn": "en",
+      "sentence": "Dat geeft niks, hoor!",
+      "word": "hoor",
+      "before": [
+        "Sorry, ik ben je boek vergeten."
+      ],
+      "facts": [
+        "particle that makes it friendly or reassuring",
+        "not the verb horen here"
+      ],
+      "traps": [
+        "\"hear\""
+      ]
+    },
+    {
+      "id": "nl-l-kat",
+      "lang": "nl",
+      "explainIn": "en",
+      "sentence": "Laten we de kat uit de boom kijken.",
+      "facts": [
+        "idiom: wait and see before acting"
+      ],
+      "traps": [
+        "taken literally"
+      ]
+    },
+    {
+      "id": "nl-l-er",
+      "lang": "nl",
+      "explainIn": "en",
+      "sentence": "Er wordt hier niet gerookt.",
+      "facts": [
+        "impersonal passive: people don't smoke here, no smoking",
+        "er is a placeholder subject"
+      ],
+      "traps": [
+        "er as \"there\" (place)"
+      ]
+    },
+    {
+      "id": "sv-w-ju",
+      "lang": "sv",
+      "explainIn": "en",
+      "sentence": "Men det har jag ju redan sagt!",
+      "word": "ju",
+      "facts": [
+        "ju: as you know, shared knowledge; here a bit irritated"
+      ],
+      "traps": [
+        "no meaning given, or \"yes\""
+      ]
+    },
+    {
+      "id": "sv-l-ko",
+      "lang": "sv",
+      "explainIn": "en",
+      "sentence": "Ingen ko på isen!",
+      "facts": [
+        "idiom: no rush, no problem",
+        "literal: no cow on the ice"
+      ],
+      "traps": [
+        "taken literally"
+      ]
+    },
+    {
+      "id": "ru-w-davaj",
+      "lang": "ru",
+      "explainIn": "en",
+      "sentence": "Ну всё, давай, пока!",
+      "word": "давай",
+      "facts": [
+        "here a way to end a conversation: okay, bye then",
+        "literally the imperative of давать"
+      ],
+      "traps": [
+        "\"give\""
+      ]
+    },
+    {
+      "id": "ru-l-aspect",
+      "lang": "ru",
+      "explainIn": "en",
+      "sentence": "Я весь день писал письмо, но так и не написал.",
+      "facts": [
+        "imperfective писал: process; perfective написал: finished result",
+        "так и не: never did, in the end"
+      ],
+      "traps": [
+        "the two verbs mean the same"
+      ]
+    },
+    {
+      "id": "ru-l-lapsha",
+      "lang": "ru",
+      "explainIn": "en",
+      "sentence": "Хватит вешать мне лапшу на уши.",
+      "facts": [
+        "вешать лапшу на уши: to lie to, fool someone",
+        "хватит + infinitive: stop doing"
+      ],
+      "traps": [
+        "taken literally"
+      ]
+    },
+    {
+      "id": "pl-w-no",
+      "lang": "pl",
+      "explainIn": "en",
+      "sentence": "No, jasne, że przyjdę.",
+      "word": "No",
+      "before": [
+        "Przyjdziesz jutro?"
+      ],
+      "facts": [
+        "no: yeah, well; informal agreement"
+      ],
+      "traps": [
+        "English \"no\""
+      ]
+    },
+    {
+      "id": "pl-l-bulka",
+      "lang": "pl",
+      "explainIn": "en",
+      "sentence": "Spokojnie, to bułka z masłem.",
+      "facts": [
+        "idiom: piece of cake, very easy",
+        "literal: roll with butter"
+      ],
+      "traps": [
+        "taken literally"
+      ]
+    },
+    {
+      "id": "pl-l-num",
+      "lang": "pl",
+      "explainIn": "en",
+      "sentence": "Czekało na mnie pięciu kolegów.",
+      "facts": [
+        "numbers from five take the genitive plural (kolegów)",
+        "verb is neuter singular (czekało)",
+        "pięciu: form for groups with men"
+      ],
+      "traps": [
+        "kolegów as a plain plural subject"
+      ]
+    },
+    {
+      "id": "cs-w-sranda",
+      "lang": "cs",
+      "explainIn": "en",
+      "sentence": "To si děláš srandu, ne?",
+      "word": "srandu",
+      "facts": [
+        "dělat si srandu: to joke, to kid",
+        "srandu: accusative of sranda, fun (informal)"
+      ],
+      "traps": [
+        "vulgar meaning"
+      ]
+    },
+    {
+      "id": "cs-l-hrach",
+      "lang": "cs",
+      "explainIn": "en",
+      "sentence": "To je, jako když hrách na stěnu hází.",
+      "facts": [
+        "idiom: talking to a wall, no effect",
+        "literal: throwing peas at a wall"
+      ],
+      "traps": [
+        "taken literally"
+      ]
+    },
+    {
+      "id": "uk-w-bud",
+      "lang": "uk",
+      "explainIn": "en",
+      "sentence": "Та годі вже, не бери в голову.",
+      "word": "голову",
+      "facts": [
+        "не брати в голову: not worry, not take it to heart",
+        "literal: take into the head"
+      ],
+      "traps": [
+        "\"head\" only"
+      ]
+    },
+    {
+      "id": "uk-l-hodi",
+      "lang": "uk",
+      "explainIn": "en",
+      "sentence": "Хоч би дощ не пішов.",
+      "facts": [
+        "хоч би: I hope, if only; a wish",
+        "дощ іде / пішов: rain starts, with the verb to go"
+      ],
+      "traps": [
+        "rain walked"
+      ]
+    },
+    {
+      "id": "hu-w-hogy",
+      "lang": "hu",
+      "explainIn": "en",
+      "sentence": "Dehogy megyek!",
+      "word": "Dehogy",
+      "before": [
+        "Te is jössz moziba?"
+      ],
+      "facts": [
+        "dehogy: no way, of course not",
+        "strong denial"
+      ],
+      "traps": [
+        "but how, or \"that\""
+      ]
+    },
+    {
+      "id": "hu-l-sok",
+      "lang": "hu",
+      "explainIn": "en",
+      "sentence": "Hagyjuk, ez már több a soknál.",
+      "facts": [
+        "több a soknál: too much, more than enough",
+        "-nál: than, in a comparison",
+        "hagyjuk: let's drop it"
+      ],
+      "traps": [
+        "-nál as \"at\""
+      ]
+    },
+    {
+      "id": "hu-l-def",
+      "lang": "hu",
+      "explainIn": "en",
+      "sentence": "Látlak, de nem látom a kutyát.",
+      "facts": [
+        "-lak: I see you, subject I and object you",
+        "látom: definite conjugation because of a kutyát"
+      ],
+      "traps": [
+        "the endings mark different tenses"
+      ]
+    },
+    {
+      "id": "fi-w-kin",
+      "lang": "fi",
+      "explainIn": "en",
+      "sentence": "Tulithan sinäkin!",
+      "word": "sinäkin",
+      "facts": [
+        "-kin: too, also",
+        "-han: emphasis, so you did come",
+        "here surprise or being pleased that you came"
+      ],
+      "traps": [
+        "a question"
+      ]
+    },
+    {
+      "id": "fi-l-part",
+      "lang": "fi",
+      "explainIn": "en",
+      "sentence": "Join kahvia, mutta en juonut kahvia loppuun.",
+      "facts": [
+        "kahvia: partitive, some coffee or an unfinished action",
+        "loppuun: to the end",
+        "en juonut: negative past with en + participle"
+      ],
+      "traps": [
+        "kahvia as plural"
+      ]
+    },
+    {
+      "id": "el-w-re",
+      "lang": "el",
+      "explainIn": "en",
+      "sentence": "Τι λες, ρε φίλε!",
+      "word": "ρε",
+      "facts": [
+        "ρε: informal address particle, like man or dude",
+        "can be friendly or rude depending on tone"
+      ],
+      "traps": [
+        "a name or a verb"
+      ]
+    },
+    {
+      "id": "el-l-thalassa",
+      "lang": "el",
+      "explainIn": "en",
+      "sentence": "Τα έκανα θάλασσα.",
+      "facts": [
+        "idiom: I messed it up",
+        "literal: I made them sea"
+      ],
+      "traps": [
+        "taken literally"
+      ]
+    },
+    {
+      "id": "ar-w-maalesh",
+      "lang": "ar",
+      "explainIn": "en",
+      "sentence": "معلش، المرة الجاية.",
+      "word": "معلش",
+      "facts": [
+        "never mind, sorry, it's okay; comforting or apologizing",
+        "colloquial, typical of Egyptian"
+      ],
+      "traps": [
+        "\"what's wrong\""
+      ]
+    },
+    {
+      "id": "ar-l-neg",
+      "lang": "ar",
+      "explainIn": "en",
+      "sentence": "أنا مش عارف هو راح فين.",
+      "facts": [
+        "مش: colloquial Egyptian negation (standard لا أعرف)",
+        "عارف: active participle used as \"know\"",
+        "فين = standard أين, placed at the end"
+      ]
+    },
+    {
+      "id": "ar-l-ayn",
+      "lang": "ar",
+      "explainIn": "en",
+      "sentence": "على عيني وعلى راسي!",
+      "before": [
+        "ممكن تساعدني بكرة؟"
+      ],
+      "facts": [
+        "idiom: gladly, with pleasure, I would do anything for you",
+        "literal: on my eye and on my head"
+      ],
+      "traps": [
+        "taken literally"
+      ]
+    },
+    {
+      "id": "he-w-stam",
+      "lang": "he",
+      "explainIn": "en",
+      "sentence": "סתם, אני צוחק.",
+      "word": "סתם",
+      "facts": [
+        "just kidding, just because, for no reason",
+        "informal"
+      ],
+      "traps": [
+        "taken as a verb, to block"
+      ]
+    },
+    {
+      "id": "he-l-rosh",
+      "lang": "he",
+      "explainIn": "en",
+      "sentence": "אין לי ראש לזה עכשיו.",
+      "facts": [
+        "idiom: I'm not in the mood for it, can't deal with it now",
+        "literal: I have no head for it; אין לי = I don't have"
+      ],
+      "traps": [
+        "taken literally"
+      ]
+    },
+    {
+      "id": "fa-w-ghorban",
+      "lang": "fa",
+      "explainIn": "en",
+      "sentence": "قربونت برم، زحمت کشیدی.",
+      "word": "قربونت",
+      "facts": [
+        "affection or thanks: literally may I be sacrificed for you",
+        "colloquial form of قربانت بروم",
+        "polite phrase, not literal"
+      ],
+      "traps": [
+        "a real sacrifice"
+      ]
+    },
+    {
+      "id": "fa-l-jat",
+      "lang": "fa",
+      "explainIn": "en",
+      "sentence": "جات خیلی خالی بود!",
+      "facts": [
+        "idiom: we missed you, wish you had been there",
+        "literal: your place was very empty",
+        "جات = جایت (colloquial)"
+      ],
+      "traps": [
+        "an empty seat, literally"
+      ]
+    },
+    {
+      "id": "hi-w-na",
+      "lang": "hi",
+      "explainIn": "en",
+      "sentence": "चलो ना, देर हो रही है।",
+      "word": "ना",
+      "facts": [
+        "ना: coaxing tag, come on, please",
+        "not a negation here"
+      ],
+      "traps": [
+        "\"no\" or \"not\""
+      ]
+    },
+    {
+      "id": "hi-l-ne",
+      "lang": "hi",
+      "explainIn": "en",
+      "sentence": "मैंने उसको बहुत समझाया, पर उसने मेरी एक न सुनी।",
+      "facts": [
+        "ने marks the subject with transitive verbs in the perfective",
+        "एक न सुनी: didn't listen to a single word; feminine for the implied बात"
+      ],
+      "traps": [
+        "सुनी agrees with the subject"
+      ]
+    },
+    {
+      "id": "hi-l-dimag",
+      "lang": "hi",
+      "explainIn": "en",
+      "sentence": "मेरा दिमाग मत खाओ।",
+      "facts": [
+        "idiom: don't pester me, stop bugging me",
+        "literal: don't eat my brain"
+      ],
+      "traps": [
+        "taken literally"
+      ]
+    },
+    {
+      "id": "id-w-kok",
+      "lang": "id",
+      "explainIn": "en",
+      "sentence": "Kok kamu belum tidur?",
+      "word": "Kok",
+      "facts": [
+        "kok: how come, surprise or mild reproach",
+        "informal"
+      ],
+      "traps": [
+        "cook"
+      ]
+    },
+    {
+      "id": "id-l-di",
+      "lang": "id",
+      "explainIn": "en",
+      "sentence": "Dompetku ketinggalan di rumah.",
+      "facts": [
+        "ke-…-an here: accidentally left behind",
+        "-ku: my"
+      ],
+      "traps": [
+        "left on purpose",
+        "tinggal as \"live\""
+      ]
+    },
+    {
+      "id": "vi-w-di",
+      "lang": "vi",
+      "explainIn": "en",
+      "sentence": "Ăn đi, nguội hết bây giờ!",
+      "word": "đi",
+      "facts": [
+        "đi after a verb: urging, go on",
+        "not \"go\" here"
+      ],
+      "traps": [
+        "\"go\""
+      ]
+    },
+    {
+      "id": "vi-l-bi",
+      "lang": "vi",
+      "explainIn": "en",
+      "sentence": "Tôi bị mất ví rồi.",
+      "facts": [
+        "bị: something unpleasant happens to the subject",
+        "rồi: already, done"
+      ],
+      "traps": [
+        "a neutral passive only"
+      ]
+    },
+    {
+      "id": "th-w-kreng",
+      "lang": "th",
+      "explainIn": "en",
+      "sentence": "ไม่ต้องหรอก เกรงใจ",
+      "word": "เกรงใจ",
+      "before": [
+        "เดี๋ยวไปส่งที่บ้านนะ"
+      ],
+      "facts": [
+        "เกรงใจ: not wanting to impose or trouble someone",
+        "a polite reason for declining"
+      ],
+      "traps": [
+        "only \"afraid\""
+      ]
+    },
+    {
+      "id": "th-l-jai",
+      "lang": "th",
+      "explainIn": "en",
+      "sentence": "อย่าใจร้อนสิ รออีกแป๊บเดียว",
+      "facts": [
+        "ใจร้อน: impatient, hot-headed; literal hot heart",
+        "สิ: urging particle",
+        "แป๊บเดียว: just a moment (informal)"
+      ],
+      "traps": [
+        "heart is physically hot"
       ]
     }
   ]
