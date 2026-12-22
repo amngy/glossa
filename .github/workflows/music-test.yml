@@ -3,22 +3,17 @@ name: music-experiment
 on: { push: { branches: [claude/project-thread-sclrqr] } }
 permissions: { contents: read }
 jobs:
-  probe:
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
+  run:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        job: ["none clean,inst0,inst-5,songonly", "none song10,song5,song0,song-5", "gtcrn_simple clean,song0,song-5,songonly", "dpdfnet2 clean,inst-5,song5,song0,song-5,songonly", "dpdfnet4 clean,inst-5,song5,song0,song-5,songonly", "dpdfnet8 clean,inst0,inst-5,songonly", "dpdfnet8 song10,song5,song0,song-5", "isolator clean", "isolator inst-5", "isolator song0", "isolator song-5", "isolator songonly"]
     steps:
-      - run: pip install -q huggingface_hub musdb stempeg soundfile
-      - run: |
-          python - <<'P'
-          from huggingface_hub import list_repo_files, hf_hub_download as d
-          for r in ('moonbox-dev/voice-isolator-realtime-ONNX','inworld/voice-isolator'):
-              print(r, list_repo_files(r))
-          print(open(d('moonbox-dev/voice-isolator-realtime-ONNX','fp16/pipeline.py')).read())
-          print(open(d('moonbox-dev/voice-isolator-realtime-ONNX','README.md')).read()[:9000])
-          P
-      - run: |
-          python - <<'P'
-          import musdb
-          m=musdb.DB(root='mus',download=True)
-          print(len(m), [t.name for t in m][:60], m[0].audio.shape, list(m[0].targets))
-          P
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.13" }
+      - run: choco install ffmpeg -y --no-progress | Select-Object -Last 2
+      - run: pip install -q pyarrow soundfile numpy scipy huggingface_hub jiwer whisper-normalizer musdb stempeg onnxruntime sherpa-onnx
+      - run: python -X utf8 music_exp.py ${{ matrix.job }}
