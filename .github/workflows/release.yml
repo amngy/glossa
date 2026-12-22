@@ -74,7 +74,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
   # The Windows app. It waits for the Firefox job because it carries the signed extension if there is one, but
-  # is built without it if that job failed.
+  # is built without it if that job failed. Keys added after the release: re-run the Firefox job, which runs this
+  # one again and replaces the app.
   windows:
     needs: [release, firefox]
     if: ${{ !cancelled() && needs.release.result == 'success' }}
@@ -102,7 +103,7 @@ jobs:
       - run: |
           app="glossa-desktop-${GITHUB_REF_NAME#v}-windows.exe"
           cp apps/desktop/src-tauri/target/release/glossa-desktop.exe "$app"
-          gh release upload "$GITHUB_REF_NAME" "$app"
+          gh release upload "$GITHUB_REF_NAME" "$app" --clobber
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
