@@ -1,0 +1,30 @@
+# Temporary: does Firefox ask to add a signed extension when its file is passed on the command line?
+name: Try Firefox
+on:
+  push:
+    branches: [claude/project-thread-0wogx3]
+permissions:
+  contents: read
+jobs:
+  try:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - shell: powershell
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $firefox = "$env:ProgramFiles\Mozilla Firefox\firefox.exe"
+          (Get-Item $firefox).VersionInfo.ProductVersion
+          $dir = New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\org.glossa.desktop\firefox-extension"
+          Invoke-WebRequest https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi -OutFile "$dir\test.xpi"
+          function Save-Picture($name) {
+            $s = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $p = New-Object System.Drawing.Bitmap $s.Width, $s.Height
+            [System.Drawing.Graphics]::FromImage($p).CopyFromScreen($s.Location, [System.Drawing.Point]::Empty, $s.Size)
+            $p.Save("$pwd\$name.jpg", [System.Drawing.Imaging.ImageFormat]::Jpeg)
+            Write-Host "IMG $name $([Convert]::ToBase64String([IO.File]::ReadAllBytes("$pwd\$name.jpg")))"
+          }
+          Start-Process $firefox -ArgumentList "`"$dir\test.xpi`""
+          Start-Sleep 25; Save-Picture 'cold'
+          Start-Process $firefox -ArgumentList "`"$dir\test.xpi`""
+          Start-Sleep 8; Save-Picture 'running'
