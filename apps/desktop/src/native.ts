@@ -78,6 +78,16 @@ export const mediaControls: MediaControls = {
 };
 
 /**
+ * Whether a request goes to another server. On Windows the page's own calls to the Rust side are requests
+ * to http://ipc.localhost; sent through the Rust side, each would need another such call, without end.
+ */
+export function isExternal(url: string, origin: string): boolean {
+  if (!/^https?:\/\//i.test(url)) return false;
+  const target = new URL(url);
+  return target.origin !== origin && target.hostname !== 'ipc.localhost';
+}
+
+/**
  * Sends the page's requests to other servers (translators, AI models, Wiktionary) through the Rust side.
  * The app's own pages have an origin no server expects, so browsers' cross-origin rules would block most
  * of them; the requests themselves are the same as the extension's.
@@ -86,7 +96,6 @@ export function routeFetchThroughApp(): void {
   const pageFetch = globalThis.fetch.bind(globalThis);
   globalThis.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input);
-    const external = /^https?:\/\//i.test(url) && new URL(url).origin !== location.origin;
-    return external ? tauriFetch(input, init) : pageFetch(input, init);
+    return isExternal(url, location.origin) ? tauriFetch(input, init) : pageFetch(input, init);
   };
 }
