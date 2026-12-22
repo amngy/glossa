@@ -64,6 +64,9 @@ const RESUME_MS: i64 = 2_000;
 const ASK_MS: i64 = 250;
 /// Windows may send nothing while nothing plays; a hole longer than this is filled with silence.
 const HOLE_MS: i64 = 200;
+/// Each stream starts with this much silence, in samples: an older version of the model lost the first word
+/// of 5 of 7 recordings that began with speech at once, and none after half a second of silence.
+const LEAD: usize = RATE / 2;
 /// Further behind than this, the engine can't keep up and the waiting sound is skipped.
 const BEHIND_MS: i64 = 8_000;
 
@@ -173,10 +176,12 @@ impl<'a> Feeder<'a> {
             return Ok(said);
         }
         if self.open.is_none() {
+            let mut stream = self.engine.open(&self.language)?;
+            stream.push(&[0.0; LEAD])?;
             self.open = Some(Open {
-                stream: self.engine.open(&self.language)?,
-                pushed: 0,
-                anchors: vec![(0, chunk.at)],
+                stream,
+                pushed: LEAD,
+                anchors: vec![(LEAD, chunk.at)],
                 until: chunk.at,
                 quiet_ms: 0,
                 held: 0,
@@ -264,7 +269,7 @@ mod tests {
     use super::*;
     use std::sync::{Arc, Mutex};
 
-    /// Says "word" once per stream, at its first second, and records what it was given.
+    /// Says "word" once per stream, half a second into the sound, and records what it was given.
     struct Fake(Arc<Mutex<Vec<usize>>>);
     struct FakeStream(Arc<Mutex<Vec<usize>>>, usize);
 
@@ -278,11 +283,14 @@ mod tests {
 
     impl Stream for FakeStream {
         fn push(&mut self, samples: &[f32]) -> Result<Vec<Heard>, String> {
-            self.0.lock().unwrap()[self.1] += samples.len();
+            // Without the silence before it.
+            if samples != [0.0; LEAD] {
+                self.0.lock().unwrap()[self.1] += samples.len();
+            }
             Ok(Vec::new())
         }
         fn finish(&mut self) -> Result<Vec<Heard>, String> {
-            Ok(vec![Heard::Final { start: 0.5, end: 1.0, text: "word".into() }])
+            Ok(vec![Heard::Final { start: 1.0, end: 1.5, text: "word".into() }])
         }
     }
 
