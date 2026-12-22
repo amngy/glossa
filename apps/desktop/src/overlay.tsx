@@ -3,7 +3,7 @@ import { Overlay } from '@/components/overlay/Overlay';
 import '@/components/overlay/style.css';
 import { initialState } from '@/components/overlay/state';
 import type { AsrEnvelope, AsrEvent } from '@/lib/asr';
-import { getSettings } from '@/lib/settings';
+import { getSettings, updateSettings } from '@/lib/settings';
 import { createStore } from '@/lib/store';
 import { browser, ContentScriptContext } from '#imports';
 import { startBackground } from './background';
@@ -63,7 +63,9 @@ async function main(): Promise<void> {
     }
   });
 
-  const [{ missingBytes }, { spokenLanguage }] = await Promise.all([speechStatus(), getSettings()]);
+  const [{ missingBytes, demo }, settings] = await Promise.all([speechStatus(), getSettings()]);
+  let { spokenLanguage } = settings;
+  if (demo && !spokenLanguage) ({ spokenLanguage } = await updateSettings({ spokenLanguage: 'ja' }));
   if (getPrefs().autoStart || missingBytes > 0 || !spokenLanguage) await start().catch(failed);
 }
 

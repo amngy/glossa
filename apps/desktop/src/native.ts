@@ -45,6 +45,8 @@ export interface SpeechStatus {
   nvidia: boolean;
   /** Where the engine and the model are kept. */
   folder: string;
+  /** A scripted demo plays instead of the PC's sound (GLOSSA_DEMO, see the README). */
+  demo: boolean;
 }
 
 export const speechStatus = () => invoke<SpeechStatus>('speech_status');

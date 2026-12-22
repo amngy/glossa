@@ -40,6 +40,15 @@ jobs:
           name: glossa-desktop-windows
           path: apps/desktop/src-tauri/target/release/glossa-desktop.exe
           if-no-files-found: error
+      # Pictures of the app on Windows, playing scripted lines, since CI machines have no sound.
+      - run: ./try-windows.ps1
+        shell: powershell
+        working-directory: apps/desktop/scripts
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshots
+          path: apps/desktop/scripts/*.png
 
   speech:
     runs-on: windows-latest

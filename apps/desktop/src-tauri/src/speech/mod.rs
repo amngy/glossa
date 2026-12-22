@@ -43,6 +43,8 @@ pub struct Status {
     missing_bytes: u64,
     nvidia: bool,
     folder: String,
+    /// A scripted demo plays instead of the PC's sound.
+    demo: bool,
 }
 
 fn files(app: &AppHandle) -> Result<setup::Files, String> {
@@ -70,6 +72,7 @@ pub fn speech_status(app: AppHandle, state: State<'_, Speech>) -> Result<Status,
         missing_bytes: if demo().is_some() { 0 } else { files.missing_bytes(nvidia) },
         nvidia,
         folder: files.0.display().to_string(),
+        demo: demo().is_some(),
     })
 }
 
@@ -145,10 +148,10 @@ pub fn listen_stop(state: State<'_, Speech>) {
     }
 }
 
-/// In debug builds, `GLOSSA_DEMO=<file>` plays scripted events instead of listening, to work on the overlay
-/// without Windows or a model: one JSON `[milliseconds, event]` per line, where a line's times count back from now.
+/// `GLOSSA_DEMO=<file>` plays scripted events instead of listening, to work on the overlay and to try the app
+/// without sound, a model or (for the overlay) Windows: one JSON `[milliseconds, event]` per line, where a line's times count back from now.
 fn demo() -> Option<String> {
-    if cfg!(debug_assertions) { std::env::var("GLOSSA_DEMO").ok() } else { None }
+    std::env::var("GLOSSA_DEMO").ok()
 }
 
 fn play_demo(app: &AppHandle, language: &str, path: &str, stop: &AtomicBool) -> Result<(), String> {
