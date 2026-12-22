@@ -36,6 +36,27 @@ pub fn next(app: &AppHandle) {
     }
 }
 
+/// Which window is in front, and what it shows by its title (a browser's tabs share one window). Empty if
+/// it's one of Glossa's. It stays in the app: the page only looks whether it changes.
+#[tauri::command]
+pub fn window_in_front() -> String {
+    #[cfg(windows)]
+    unsafe {
+        use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId};
+        let window = GetForegroundWindow();
+        let mut process = 0;
+        GetWindowThreadProcessId(window, Some(&mut process));
+        if window.is_invalid() || process == std::process::id() {
+            return String::new();
+        }
+        let mut title = [0; 256];
+        let length = GetWindowTextW(window, &mut title).max(0) as usize;
+        format!("{:?} {}", window.0, String::from_utf16_lossy(&title[..length]))
+    }
+    #[cfg(not(windows))]
+    String::new()
+}
+
 #[cfg(windows)]
 pub fn keep_above(app: &AppHandle) {
     use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};

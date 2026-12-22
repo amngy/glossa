@@ -84,7 +84,7 @@ export class DesktopController extends SubtitleController {
       for (const event of this.held.release()) this.show(event);
     }
     this.store.set({
-      active: this.transcribing || !!state.track || now < this.messageUntil,
+      active: !player.away && (this.transcribing || !!state.track || now < this.messageUntil),
       box: box && box.width === width && box.height === height ? box : { left: 0, top: 0, width, height },
       playerHeight: height,
       controlsHeight: controlsAllowance(height),

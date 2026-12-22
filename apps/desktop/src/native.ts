@@ -83,6 +83,7 @@ export const mediaControls: MediaControls = {
   resume: () => invoke<void>('media_resume'),
   resumed: () => invoke<boolean>('media_resumed'),
   state: () => invoke<MediaState>('media_state'),
+  inFront: () => invoke<string>('window_in_front'),
 };
 
 /**
