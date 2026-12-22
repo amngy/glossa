@@ -4,20 +4,31 @@ permissions: { contents: read }
 jobs:
   linux:
     runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        env:
+          - A=1
+          - GGML_VK_DISABLE_COOPMAT=1
+          - GGML_VK_DISABLE_F16=1
+          - GGML_VK_DISABLE_FUSION=1
+          - GGML_VK_DISABLE_MMVQ=1
+          - GGML_VK_DISABLE_ASYNC=1
+          - GGML_VK_DISABLE_COOPMAT=1 GGML_VK_DISABLE_F16=1 GGML_VK_DISABLE_FUSION=1 GGML_VK_DISABLE_MMVQ=1 GGML_VK_DISABLE_ASYNC=1 GGML_VK_DISABLE_MULTI_ADD=1
     steps:
+      - uses: actions/checkout@v7
       - run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq libvulkan1 mesa-vulkan-drivers vulkan-tools >/dev/null
-          curl -sSL https://github.com/NVIDIA/NeMo-Speech.cpp/releases/download/v0.2.0/nemo-speech-0.2.0-linux-x86_64-vulkan.tar.gz | tar xz
-          curl -sSLo m.gguf https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b/resolve/ea30d66debe3740a08b573244286791d423d6b3e/nemotron-3.5-asr-streaming-0.6b.q8_0.gguf
-          curl -sSLo jfk.wav https://raw.githubusercontent.com/NVIDIA/NeMo-Speech.cpp/v0.2.0/test_files/asr/wav/test/jfk.wav
+          (sudo apt-get update -qq && sudo apt-get install -y -qq libvulkan1 mesa-vulkan-drivers vulkan-tools >/dev/null) &
+          curl -sSL https://github.com/NVIDIA/NeMo-Speech.cpp/releases/download/v0.2.0/nemo-speech-0.2.0-linux-x86_64-vulkan.tar.gz | tar xz &
+          curl -sSLo m.gguf https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b/resolve/ea30d66debe3740a08b573244286791d423d6b3e/nemotron-3.5-asr-streaming-0.6b.q8_0.gguf &
+          wait
           vulkaninfo --summary 2>/dev/null | grep -E "deviceName|driverInfo"
-      - run: |
-          B=$(echo nemo-speech-*/bin/nemo-speech)
+      - shell: bash
+        run: |
           export GGML_VK_VISIBLE_DEVICES=0
-          try() { echo "== $*"; ( time timeout 240 env "$@" ) 2>&1 | grep -vE "^(user|sys|$)" | tail -8; }
-          C="$B transcribe jfk.wav --model m.gguf --stream --language en --asr.streaming.rnnt_right_context 0"
-          try A=1 $C --backend cpu
-          try A=1 $C --backend vulkan
-          for v in GGML_VK_DISABLE_COOPMAT GGML_VK_DISABLE_F16 GGML_VK_DISABLE_FUSION GGML_VK_DISABLE_MMVQ GGML_VK_DISABLE_ASYNC GGML_VK_DISABLE_MULTI_ADD; do try $v=1 $C --backend vulkan; done
-          try GGML_VK_DISABLE_COOPMAT=1 GGML_VK_DISABLE_F16=1 GGML_VK_DISABLE_FUSION=1 GGML_VK_DISABLE_MMVQ=1 GGML_VK_DISABLE_ASYNC=1 $C --backend vulkan
-        shell: bash
+          C="$(echo nemo-speech-*/bin/nemo-speech) transcribe apps/desktop/src-tauri/src/speech/fellow-americans.wav --model m.gguf --language en --no-warmup"
+          try() { echo "== $*"; ( time timeout 150 env "$@" ) 2>&1 | grep -vE "^(user|sys|$)" | tail -9; }
+          try ${{ matrix.env }} $C --stream --asr.streaming.rnnt_right_context 0 --backend cpu
+          try ${{ matrix.env }} $C --stream --asr.streaming.rnnt_right_context 0 --backend vulkan
+          try ${{ matrix.env }} $C --backend vulkan
