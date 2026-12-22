@@ -71,22 +71,25 @@ talks to. You can also run every one of those services yourself.
 
 Glossa isn't published to any browser extension store: you download it from GitHub, or build it from source.
 The Windows [desktop app](#desktop-app-windows) can also set it up in Chrome, Edge or Brave and keep it up to
-date: **Settings → Browser extension**.
+date, and add a signed release to Firefox: **Settings → Browser extension**.
 
 ### Download
 
 1. From the [latest release](https://github.com/amngy/glossa/releases/latest), download the file ending in
-   `-chrome.zip` (Chrome, Edge, Brave) or `-firefox.zip`.
+   `-chrome.zip` (Chrome, Edge, Brave), or the one for Firefox (see step 3).
 2. **Chrome, Edge or Brave:** unzip it into a folder you will keep. Open `chrome://extensions` (or
    `edge://extensions`), turn on **Developer mode**, click **Load unpacked**, and choose that folder.
-3. **Firefox:** open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on**, and choose the
-   zip. Firefox removes temporary add-ons when it closes, so load it again after a restart.
+3. **Firefox** (140 or newer): if the release has a file ending in `-firefox.xpi`, it's signed by Mozilla.
+   Download it, then on Firefox's **Add-ons and themes** page click the gear, choose **Install Add-on From
+   File** and pick it. Do the same for a new version. With only the `-firefox.zip`, open
+   `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on**, and choose the zip. Firefox removes
+   temporary add-ons when it closes, so load it again after a restart.
 
 The settings page opens when you install Glossa. Pick your native language, then open any YouTube video
 that has subtitles.
 
-Unless the desktop app set it up, Glossa doesn't update itself. To update in Chrome, Edge or Brave, replace the folder's contents with the new
-zip's and click the reload button on the extensions page.
+Unless the desktop app set it up, Glossa doesn't update itself. To update in Chrome, Edge or Brave, replace the
+folder's contents with the new zip's and click the reload button on the extensions page.
 
 ### Build from source
 

@@ -27,3 +27,45 @@ jobs:
       - run: gh release create "$GITHUB_REF_NAME" apps/extension/.output/*-chrome.zip apps/extension/.output/*-firefox.zip --verify-tag --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
+
+  # Firefox only keeps extensions signed by Mozilla. "Unlisted": it's signed, but has no page on
+  # addons.mozilla.org. Needs the secrets AMO_JWT_ISSUER and AMO_JWT_SECRET, from
+  # https://addons.mozilla.org/developers/addon/api/key/. Without them this job does nothing.
+  # Mozilla signs each version only once, so a job that failed after the upload can't be run again: download
+  # the signed file from https://addons.mozilla.org/developers/ and add it to the release by hand.
+  firefox:
+    needs: release
+    runs-on: ubuntu-latest
+    env:
+      HAS_KEYS: ${{ secrets.AMO_JWT_ISSUER != '' && secrets.AMO_JWT_SECRET != '' }}
+    steps:
+      - if: env.HAS_KEYS != 'true'
+        run: echo "::notice::No Mozilla keys in this repository's secrets, so there is no signed extension for Firefox."
+      - if: env.HAS_KEYS == 'true'
+        uses: actions/checkout@v7
+      - if: env.HAS_KEYS == 'true'
+        uses: pnpm/action-setup@v6
+      - if: env.HAS_KEYS == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - if: env.HAS_KEYS == 'true'
+        run: pnpm install --frozen-lockfile && pnpm --filter @glossa/extension build:firefox
+      # Mozilla asks for the source of bundled code. The README says how to build it.
+      - if: env.HAS_KEYS == 'true'
+        run: git archive --format=zip --output="$RUNNER_TEMP/source.zip" HEAD
+      - if: env.HAS_KEYS == 'true'
+        run: >
+          pnpm dlx web-ext@10.10.0 sign --channel unlisted --source-dir apps/extension/.output/firefox-mv3
+          --upload-source-code "$RUNNER_TEMP/source.zip" --artifacts-dir "$RUNNER_TEMP/signed" --approval-timeout 1800000
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+      - if: env.HAS_KEYS == 'true'
+        run: |
+          signed="glossa-${GITHUB_REF_NAME#v}-firefox.xpi"
+          mv "$RUNNER_TEMP"/signed/*.xpi "$signed"
+          gh release upload "$GITHUB_REF_NAME" "$signed"
+        env:
+          GH_TOKEN: ${{ github.token }}

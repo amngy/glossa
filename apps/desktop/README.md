@@ -56,7 +56,9 @@ you. It can't do these steps itself: browsers only let programs add extensions f
 - **While the extension shows subtitles, stop listening** in the app, or you'll see them twice.
 - **To remove it,** remove Glossa on the browser's extensions page, quit the app and delete the folder
   `%LOCALAPPDATA%\org.glossa.desktop\browser-extension`.
-- **Firefox** isn't covered: it only keeps extensions that Mozilla has signed.
+- **Firefox** only keeps extensions that Mozilla has signed. Glossa's releases are signed without a page in
+  Mozilla's store, and an app built after its version's release carries that file. **Add to Firefox** then opens it in
+  Firefox, where you press **Add**. Do the same after an update of the app. Other builds don't show the button.
 
 ## What it needs
 
@@ -120,7 +122,8 @@ pnpm --filter @glossa/desktop app
 
 The app is `apps/desktop/src-tauri/target/release/glossa-desktop.exe`. The command builds the browser extension
 first and puts it into the app; `pnpm tauri build` alone uses the last one built with
-`pnpm --filter @glossa/extension zip`, or leaves it out if there is none.
+`pnpm --filter @glossa/extension zip`, or leaves it out if there is none. For Firefox, put the release's
+`glossa-<version>-firefox.xpi` in `apps/extension/.output` first.
 
 To work on the overlay without Windows or the model, start the app with
 `GLOSSA_DEMO=<file>`: it plays scripted events instead of listening. Each line of the file

@@ -46,6 +46,7 @@ pub fn run() {
             extension::extension_status,
             extension::extension_unpack,
             extension::extension_open_browser,
+            extension::extension_open_firefox,
             media::media_pause,
             media::media_resume,
             media::media_resumed,

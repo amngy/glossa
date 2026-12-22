@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { extensionStatus, openBrowser, unpackExtension, type ExtensionStatus } from './native';
+import { extensionStatus, openBrowser, openInFirefox, unpackExtension, type ExtensionStatus } from './native';
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -23,6 +23,42 @@ function CopyButton({ text, children }: { text: string; children: ComponentChild
     >
       {copied ? 'Copied' : children}
     </button>
+  );
+}
+
+/** Firefox takes the signed file by itself: the viewer only presses Add. */
+function Firefox() {
+  const [file, setFile] = useState<{ path: string; opened: boolean } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <>
+      <div class="row">
+        <button
+          class="button"
+          type="button"
+          onClick={() => {
+            setError(null);
+            openInFirefox().then(setFile, (e: unknown) => setError(message(e)));
+          }}
+        >
+          Add to Firefox
+        </button>
+        <span class="muted">{file?.opened ? 'Press Add in Firefox.' : 'After an update of this app, press it again to update Firefox’s copy.'}</span>
+      </div>
+      {file && (
+        <>
+          <p class="muted">
+            {file.opened ? 'If Firefox doesn’t ask' : 'Glossa didn’t find Firefox. Open it yourself'}: on its <strong>Add-ons and themes</strong>{' '}
+            page, click the gear, choose <strong>Install Add-on From File</strong>, and pick this file:
+          </p>
+          <div class="row">
+            <code class="folder">{file.path}</code>
+            <CopyButton text={file.path}>Copy the file’s path</CopyButton>
+          </div>
+        </>
+      )}
+      {error && <p class="error">{error}</p>}
+    </>
   );
 }
 
@@ -54,13 +90,13 @@ export function BrowserExtension() {
     <section class="section">
       <h2>Browser extension</h2>
       <p class="muted section-intro">
-        Optional, for Chrome, Edge and Brave. On YouTube and other video sites it uses the video’s own subtitles, so lines are on time
+        Optional, for Chrome, Edge{status.firefox ? ', Brave and Firefox' : ' and Brave'}. On YouTube and other video sites it uses the video’s own subtitles, so lines are on time
         and you can go back to any of them.
       </p>
       {!open && (
         <div class="row">
           <button class={status.unpacked ? 'button' : 'button primary'} type="button" onClick={() => void setUp()}>
-            {status.unpacked ? 'Show the steps again' : 'Set up'}
+            {status.unpacked ? 'Show the steps again' : status.firefox ? 'Set up in Chrome, Edge or Brave' : 'Set up'}
           </button>
           {status.unpacked && <span class="muted">Glossa keeps the extension’s files up to date.</span>}
         </div>
@@ -103,6 +139,7 @@ export function BrowserExtension() {
         </>
       )}
       {error && <p class="error">{error}</p>}
+      {status.firefox && <Firefox />}
     </section>
   );
 }

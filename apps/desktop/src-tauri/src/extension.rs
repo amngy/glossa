@@ -1,7 +1,8 @@
 //! Sets up the browser extension without a store. Browsers let no program add an extension from outside
 //! their stores, so the viewer adds it once by hand ("Load unpacked"). Glossa carries the files, puts them
 //! where they can stay, says what to do, and keeps them up to date. The extension notices new files by
-//! itself (apps/extension/lib/app-update.ts). Nothing in the browser or its profile is changed from here.
+//! itself (apps/extension/lib/app-update.ts). Firefox adds a file signed by Mozilla when the viewer opens it
+//! and presses Add; a newer version is added the same way. Nothing in the browser or its profile is changed from here.
 
 use serde::Serialize;
 use std::collections::HashSet;
@@ -12,6 +13,8 @@ use tauri::{AppHandle, Manager};
 
 /// Empty in a build made without the extension (build.rs).
 const ZIP: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/extension.zip"));
+/// Signed by Mozilla. Empty until the app's version has been released (build.rs).
+const XPI: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/extension.xpi"));
 const BUILD: &str = env!("GLOSSA_EXTENSION_BUILD");
 /// Names the build the folder holds. The extension reads it too.
 const BUILD_FILE: &str = "glossa-app.txt";
@@ -28,6 +31,8 @@ const BROWSERS: [Browser; 3] = [
     Browser { id: "edge", name: "Edge", path: "Microsoft/Edge/Application/msedge.exe" },
     Browser { id: "brave", name: "Brave", path: "BraveSoftware/Brave-Browser/Application/brave.exe" },
 ];
+
+const FIREFOX: Browser = Browser { id: "firefox", name: "Firefox", path: "Mozilla Firefox/firefox.exe" };
 
 impl Browser {
     fn find(&self) -> Option<PathBuf> {
@@ -53,6 +58,15 @@ pub struct Status {
     unpacked: bool,
     folder: String,
     browsers: Vec<Found>,
+    /// This build carries the file for Firefox.
+    firefox: bool,
+}
+
+#[derive(Serialize)]
+pub struct FirefoxFile {
+    path: String,
+    /// Firefox was started with it. Otherwise the viewer opens it from Firefox's add-ons page.
+    opened: bool,
 }
 
 fn folder(app: &AppHandle) -> Result<PathBuf, String> {
@@ -67,6 +81,7 @@ pub fn extension_status(app: AppHandle) -> Result<Status, String> {
         unpacked: folder.join(BUILD_FILE).is_file(),
         folder: folder.display().to_string(),
         browsers: BROWSERS.iter().filter(|b| b.find().is_some()).map(|b| Found { id: b.id, name: b.name }).collect(),
+        firefox: !XPI.is_empty(),
     })
 }
 
@@ -84,6 +99,19 @@ pub fn extension_open_browser(id: String) -> Result<(), String> {
     let browser = BROWSERS.iter().find(|browser| browser.id == id).ok_or("Glossa doesn’t know this browser.")?;
     let program = browser.find().ok_or_else(|| format!("{} isn’t where Glossa expects it. Open it yourself.", browser.name))?;
     std::process::Command::new(program).spawn().map(drop).map_err(|e| format!("Couldn’t open {}: {e}", browser.name))
+}
+
+/// Saves the signed file and opens it in Firefox, which asks the viewer whether to add it.
+#[tauri::command(async)]
+pub fn extension_open_firefox(app: AppHandle) -> Result<FirefoxFile, String> {
+    if XPI.is_empty() {
+        return Err("This build of Glossa doesn’t include the extension for Firefox.".into());
+    }
+    let folder = app.path().app_local_data_dir().map_err(|e| e.to_string())?.join("firefox-extension");
+    let path = folder.join("glossa.xpi");
+    fs::create_dir_all(&folder).and_then(|()| fs::write(&path, XPI)).map_err(|e| format!("Couldn’t save the extension’s file: {e}"))?;
+    let opened = FIREFOX.find().is_some_and(|firefox| std::process::Command::new(firefox).arg(&path).spawn().is_ok());
+    Ok(FirefoxFile { path: path.display().to_string(), opened })
 }
 
 /// When the app starts: brings the folder up to date, if the viewer has set the extension up.

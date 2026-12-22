@@ -4,6 +4,7 @@ use std::{env, fs};
 
 fn main() {
     embed_extension();
+    embed_signed_for_firefox();
     tauri_build::build()
 }
 
@@ -20,4 +21,14 @@ fn embed_extension() {
     let build: String = Sha256::digest(&bytes).iter().take(8).map(|byte| format!("{byte:02x}")).collect();
     println!("cargo:rustc-env=GLOSSA_EXTENSION_BUILD={version}-{build}");
     fs::write(PathBuf::from(env::var("OUT_DIR").unwrap()).join("extension.zip"), bytes).unwrap();
+}
+
+/// The same for Firefox, which only takes a file signed by Mozilla. The release workflow has it signed, and
+/// desktop.yml puts it here once there is a release with this version.
+fn embed_signed_for_firefox() {
+    let version = env::var("CARGO_PKG_VERSION").unwrap();
+    let xpi = Path::new("../../extension/.output").join(format!("glossa-{version}-firefox.xpi"));
+    println!("cargo:rerun-if-changed={}", xpi.display());
+    let bytes = fs::read(&xpi).unwrap_or_default();
+    fs::write(PathBuf::from(env::var("OUT_DIR").unwrap()).join("extension.xpi"), bytes).unwrap();
 }

@@ -34,6 +34,11 @@ jobs:
             apps/desktop/src-tauri/target
           key: desktop-build-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}
       - run: pnpm install --frozen-lockfile
+      # The extension for Firefox, signed by Mozilla, if this version has been released with it (release.yml).
+      - run: gh release download "v$(node -p "require('./apps/desktop/package.json').version")" --pattern '*-firefox.xpi' --dir apps/extension/.output || echo "No signed extension for this version; the app leaves Firefox out."
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
       - run: pnpm --filter @glossa/desktop app
       - uses: actions/upload-artifact@v7
         with:
