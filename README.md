@@ -20,8 +20,8 @@ a [browser extension](#browser-extension) and a [Windows app](#windows-app).
 
 > **Status:** early. The extension works on YouTube, and on any page with an HTML5 video, in Chrome, Edge, Brave
 > and Firefox on desktop. Netflix, Prime Video, Disney+ and Firefox for Android are experimental and untested.
-> The [Windows app](#desktop-app-windows) shows Glossa over anything that plays on the PC; it's new and hasn't
-> been tried on many PCs. There's also a [web player](#web-player-build-it-yourself) for your own video files,
+> The [Windows app](#desktop-app-windows) shows Glossa over anything that plays on the PC; it's new and has
+> only been tested on GitHub's Windows machines, which have no sound. There's also a [web player](#web-player-build-it-yourself) for your own video files,
 > which you build yourself.
 
 ## Features
@@ -74,8 +74,8 @@ a [browser extension](#browser-extension) and a [Windows app](#windows-app).
 
 ## Install
 
-Everything is on the [latest release](https://github.com/amngy/glossa/releases/latest) page, ready to run. You only
-need to [build from source](#build-from-source) if you want to change Glossa.
+The Windows app and the browser extension are on the [latest release](https://github.com/amngy/glossa/releases/latest)
+page, ready to use. You only need to [build from source](#build-from-source) if you want to change them.
 
 ### Windows app
 
@@ -252,7 +252,8 @@ An early app that shows Glossa's subtitles over anything that plays on your PC: 
 call. It listens to the PC's sound, recognises the speech on your own computer and shows each line on the
 screen while it's spoken, with the same word cards and translations as the extension. No other program is
 needed; the app downloads its speech model (about 745 MB, or 845 MB with an NVIDIA graphics card) when you ask
-it to. It can also set up the browser extension. It hasn't been tried on many PCs yet; [get it here](#windows-app), and see
+it to. It can also set up the browser extension. It's only been tested on
+GitHub's Windows machines so far, which have no sound. [Get it here](#windows-app), and see
 [apps/desktop/README.md](apps/desktop/README.md) for how to use it and what has been tried.
 
 ## Other sites
