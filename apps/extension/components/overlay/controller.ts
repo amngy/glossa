@@ -160,7 +160,7 @@ export abstract class SubtitleController {
   private readonly glossQueue = new Map<number, { text: string; settledLength?: number }>();
   private glossBusy = false;
   private glossRetryAt = 0;
-  private readonly clock = new MediaClock();
+  protected readonly clock = new MediaClock();
   private lastClockSample = 0;
   /** What was already listened to; replaying it shows the lines Glossa has instead of recognising them again. */
   private readonly heard = new HeardSpans();

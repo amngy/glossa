@@ -245,7 +245,7 @@ fn listen(app: &AppHandle, language: &str, source: &str, processor: bool, stop: 
             capture::run(source, stop, &sender, |_| emit(app, json!({ "kind": "listening", "language": language })))
                 .map_err(|e| format!("Glossa couldn’t listen to this PC’s sound: {e}"))
         });
-        let mut feeder = Feeder::new(engine, language.to_owned());
+        let mut feeder = Feeder::new(engine, language.to_owned(), &crate::media::state);
         let recognised = (|| {
             loop {
                 match chunks.recv_timeout(Duration::from_millis(200)) {

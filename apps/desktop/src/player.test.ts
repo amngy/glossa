@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { PcPlayer } from './player';
+import { PcPlayer, type MediaState } from './player';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve));
 
 function setup(canPause = true) {
   const calls: string[] = [];
-  const state = { now: 1000, resumed: false };
+  const state = { now: 1000, resumed: false, media: 'playing' as MediaState };
   const player = new PcPlayer(
     {
       pause: async () => (calls.push('pause'), canPause),
       resume: async () => void calls.push('resume'),
       resumed: async () => state.resumed,
+      state: async () => state.media,
     },
     () => state.now,
   );
@@ -18,7 +19,7 @@ function setup(canPause = true) {
 }
 
 describe('PcPlayer', () => {
-  it('follows the clock, stops while paused and jumps back to now', async () => {
+  it('follows the clock and stops while paused', async () => {
     const { calls, state, player } = setup();
     state.now = 3000;
     expect(player.currentTime).toBe(2);
@@ -28,17 +29,21 @@ describe('PcPlayer', () => {
     expect(player.currentTime).toBe(2);
     expect(player.onlyHeld).toBe(false);
     await player.play();
-    expect(player.currentTime).toBe(8);
+    expect(player.currentTime).toBe(2);
+    state.now = 10_000;
+    expect(player.currentTime).toBe(3);
     expect(calls).toEqual(['pause', 'resume']);
   });
 
   it('only holds the line when the app can’t be paused, and never presses play then', async () => {
-    const { calls, player } = setup(false);
+    const { calls, state, player } = setup(false);
     player.pause();
     expect(player.onlyHeld).toBe(false);
     await settle();
     expect(player.onlyHeld).toBe(true);
+    state.now = 9000;
     await player.play();
+    expect(player.currentTime).toBe(8);
     expect(calls).toEqual(['pause']);
   });
 
@@ -74,5 +79,33 @@ describe('PcPlayer', () => {
     expect(player.currentTime).toBe(12);
     await player.play();
     expect(player.currentTime).toBe(69);
+  });
+
+  it('stops while the viewer has paused the app itself', async () => {
+    const { calls, state, player } = setup();
+    const poll = async () => {
+      state.now += 1000;
+      player.poll();
+      await settle();
+    };
+    // Something that was paused all along isn't what is heard.
+    state.media = 'paused';
+    await poll();
+    expect(player.paused).toBe(false);
+    state.media = 'playing';
+    await poll();
+    state.media = 'paused';
+    await poll();
+    expect(player.paused).toBe(true);
+    const time = player.currentTime;
+    expect(player.appStoppedAt).toBe(time);
+    state.now += 60_000;
+    await poll();
+    expect(player.currentTime).toBe(time);
+    state.media = 'playing';
+    await poll();
+    expect(player.paused).toBe(false);
+    expect(player.currentTime).toBe(time);
+    expect(calls).toEqual([]);
   });
 });

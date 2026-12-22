@@ -1,6 +1,7 @@
 //! Turns captured sound into what the speech engine takes, and decides what to feed it.
 
 use super::engine::{Heard, Recognizer, Stream};
+use crate::media::MediaState;
 
 /// What the engine takes: 16 kHz, mono.
 pub const RATE: usize = 16_000;
@@ -55,6 +56,12 @@ pub struct Chunk {
 const SILENCE: f32 = 1e-4;
 /// After this much silence the engine rests until something plays again. Longer than its own pause between lines.
 const REST_MS: i64 = 3_000;
+/// When an app that was playing goes silent, the silence waits this long for word that the app was paused.
+const PAUSE_NEWS_MS: i64 = 1_000;
+/// Silence between pressing play and the first sound, up to this long, still belongs to the pause.
+const RESUME_MS: i64 = 2_000;
+/// How often to ask whether something plays.
+const ASK_MS: i64 = 250;
 /// Windows may send nothing while nothing plays; a hole longer than this is filled with silence.
 const HOLE_MS: i64 = 200;
 /// Further behind than this, the engine can't keep up and the waiting sound is skipped.
@@ -72,26 +79,50 @@ pub enum Said {
 
 struct Open {
     stream: Box<dyn Stream>,
-    started: i64,
     pushed: usize,
+    /// The clock at certain samples of the stream; one more after each pause, whose silence the engine never gets.
+    anchors: Vec<(usize, i64)>,
+    /// The clock at the end of the sound taken so far, given to the engine or not.
+    until: i64,
     quiet_ms: i64,
+    /// Silence not given to the engine yet, in samples: the app may turn out to be paused.
+    held: usize,
+    /// An app was playing during this stream.
+    played: bool,
+    /// That app is paused: the engine waits in the middle of its line.
+    paused: bool,
+    /// The clock when the paused app was first seen not to be paused any more.
+    resumed: Option<i64>,
 }
 
 impl Open {
-    fn end(&self) -> i64 {
-        self.started + ms(self.pushed)
+    fn clock(&self, seconds: f32) -> i64 {
+        let sample = (seconds * RATE as f32) as usize;
+        let (from, at) = self.anchors.iter().rev().find(|(from, _)| *from <= sample).unwrap_or(&self.anchors[0]);
+        at + ms(sample.saturating_sub(*from))
     }
 
-    fn say(&self, heard: Vec<Heard>) -> impl Iterator<Item = Said> {
-        let started = self.started;
-        heard.into_iter().map(move |item| match item {
+    fn say(&self, heard: Vec<Heard>) -> Vec<Said> {
+        let place = |item| match item {
             Heard::Partial(text) => Said::Partial(text),
             Heard::Final { start, end, text } => {
-                let start = started + (start * 1000.0) as i64;
+                let start = self.clock(start);
                 // The overlay drops lines without a length.
-                Said::Line { start, end: (started + (end * 1000.0) as i64).max(start + 200), text }
+                Said::Line { start, end: self.clock(end).max(start + 200), text }
             }
-        })
+        };
+        heard.into_iter().map(place).collect()
+    }
+
+    fn give(&mut self, samples: &[f32]) -> Result<Vec<Said>, String> {
+        let heard = self.stream.push(samples)?;
+        self.pushed += samples.len();
+        Ok(self.say(heard))
+    }
+
+    fn give_held(&mut self) -> Result<Vec<Said>, String> {
+        let held = std::mem::take(&mut self.held);
+        if held == 0 { Ok(Vec::new()) } else { self.give(&vec![0.0; held]) }
     }
 }
 
@@ -100,16 +131,28 @@ fn ms(samples: usize) -> i64 {
 }
 
 /// Feeds the engine while something plays and lets it rest otherwise, so an idle PC costs nothing. Each
-/// stretch of sound is its own stream, which also keeps line times tied to the clock.
+/// stretch of sound is its own stream, except that a paused video goes on where it stopped: the engine would
+/// take the silence for the end of the sentence, and start the rest of it without knowing what came before.
 pub struct Feeder<'a> {
     engine: &'a dyn Recognizer,
     language: String,
+    media: &'a dyn Fn() -> MediaState,
+    asked: i64,
+    answer: MediaState,
     open: Option<Open>,
 }
 
 impl<'a> Feeder<'a> {
-    pub fn new(engine: &'a dyn Recognizer, language: String) -> Self {
-        Self { engine, language, open: None }
+    pub fn new(engine: &'a dyn Recognizer, language: String, media: &'a dyn Fn() -> MediaState) -> Self {
+        Self { engine, language, media, asked: i64::MIN / 2, answer: MediaState::None, open: None }
+    }
+
+    fn media(&mut self, at: i64) -> MediaState {
+        if at - self.asked >= ASK_MS {
+            self.asked = at;
+            self.answer = (self.media)();
+        }
+        self.answer
     }
 
     pub fn push(&mut self, chunk: &Chunk, now: i64) -> Result<Vec<Said>, String> {
@@ -118,23 +161,37 @@ impl<'a> Feeder<'a> {
             said.push(Said::Skipped);
             return Ok(said);
         }
-        let mut said = Vec::new();
         let silent = chunk.samples.iter().all(|sample| sample.abs() < SILENCE);
-        if self.open.is_none() {
-            if silent {
-                return Ok(said);
-            }
-            self.open = Some(Open { stream: self.engine.open(&self.language)?, started: chunk.at, pushed: 0, quiet_ms: 0 });
-        }
-        said.extend(self.fill_until(chunk.at)?);
+        let mut said = self.fill_until(chunk.at)?;
         if silent {
-            said.extend(self.feed(&chunk.samples, true)?);
-        } else if self.open.is_some() {
-            said.extend(self.feed(&chunk.samples, false)?);
-        } else {
-            // The hole before it was long enough to end the stream.
-            said.extend(self.push(chunk, now)?);
+            said.extend(self.silence(chunk.samples.len())?);
+            return Ok(said);
         }
+        if self.open.is_none() {
+            self.open = Some(Open {
+                stream: self.engine.open(&self.language)?,
+                pushed: 0,
+                anchors: vec![(0, chunk.at)],
+                until: chunk.at,
+                quiet_ms: 0,
+                held: 0,
+                played: false,
+                paused: false,
+                resumed: None,
+            });
+        }
+        let playing = self.media(chunk.at) == MediaState::Playing;
+        let open = self.open.as_mut().expect("opened above");
+        open.played |= playing;
+        if open.paused {
+            open.paused = false;
+            open.resumed = None;
+            open.anchors.push((open.pushed, chunk.at));
+        }
+        said.extend(open.give_held()?);
+        said.extend(open.give(&chunk.samples)?);
+        open.until += ms(chunk.samples.len());
+        open.quiet_ms = 0;
         Ok(said)
     }
 
@@ -144,21 +201,46 @@ impl<'a> Feeder<'a> {
     }
 
     fn fill_until(&mut self, until: i64) -> Result<Vec<Said>, String> {
-        let Some(hole) = self.open.as_ref().map(|open| until - open.end()) else { return Ok(Vec::new()) };
+        let Some(hole) = self.open.as_ref().map(|open| until - open.until) else { return Ok(Vec::new()) };
         if hole <= HOLE_MS {
             return Ok(Vec::new());
         }
-        self.feed(&vec![0.0; hole.min(REST_MS) as usize * RATE / 1000], true)
+        let said = self.silence(hole.min(REST_MS) as usize * RATE / 1000)?;
+        if let Some(open) = self.open.as_mut() {
+            open.until = until;
+        }
+        Ok(said)
     }
 
-    fn feed(&mut self, samples: &[f32], silent: bool) -> Result<Vec<Said>, String> {
+    fn silence(&mut self, samples: usize) -> Result<Vec<Said>, String> {
+        let Some(at) = self.open.as_ref().map(|open| open.until + ms(samples)) else { return Ok(Vec::new()) };
+        let media = self.media(at);
         let Some(open) = self.open.as_mut() else { return Ok(Vec::new()) };
-        let heard = open.stream.push(samples)?;
-        open.pushed += samples.len();
-        open.quiet_ms = if silent { open.quiet_ms + ms(samples.len()) } else { 0 };
-        let rest = open.quiet_ms >= REST_MS;
-        let mut said: Vec<Said> = open.say(heard).collect();
-        if rest {
+        open.until = at;
+        if open.played && media == MediaState::Paused {
+            open.paused = true;
+            open.resumed = None;
+            open.held = 0;
+            return Ok(Vec::new());
+        }
+        if open.paused {
+            if at - *open.resumed.get_or_insert(at) < RESUME_MS {
+                return Ok(Vec::new());
+            }
+            // It plays without sound, or was closed: the line ends after all.
+            open.paused = false;
+            open.resumed = None;
+            open.played = false;
+            open.quiet_ms = 0;
+            open.anchors.push((open.pushed, at - ms(samples)));
+        }
+        open.quiet_ms += ms(samples);
+        open.held += samples;
+        if open.played && open.quiet_ms < PAUSE_NEWS_MS {
+            return Ok(Vec::new());
+        }
+        let mut said = open.give_held()?;
+        if open.quiet_ms >= REST_MS {
             said.extend(self.finish()?);
         }
         Ok(said)
@@ -168,7 +250,7 @@ impl<'a> Feeder<'a> {
     pub fn finish(&mut self) -> Result<Vec<Said>, String> {
         let Some(mut open) = self.open.take() else { return Ok(Vec::new()) };
         let heard = open.stream.finish()?;
-        Ok(open.say(heard).collect())
+        Ok(open.say(heard))
     }
 }
 
@@ -226,7 +308,7 @@ mod tests {
     fn silence_never_wakes_the_engine_and_long_silence_rests_it() {
         let streams = Arc::new(Mutex::new(Vec::new()));
         let engine = Fake(streams.clone());
-        let mut feeder = Feeder::new(&engine, "ja".into());
+        let mut feeder = Feeder::new(&engine, "ja".into(), &|| MediaState::None);
         feeder.push(&Chunk { at: 0, samples: vec![0.0; 1600] }, 100).unwrap();
         assert!(streams.lock().unwrap().is_empty());
 
@@ -243,7 +325,7 @@ mod tests {
     fn a_long_hole_starts_a_new_stream() {
         let streams = Arc::new(Mutex::new(Vec::new()));
         let engine = Fake(streams.clone());
-        let mut feeder = Feeder::new(&engine, "ja".into());
+        let mut feeder = Feeder::new(&engine, "ja".into(), &|| MediaState::None);
         feeder.push(&tone(0, 500), 500).unwrap();
         let said = feeder.push(&tone(60_000, 500), 60_500).unwrap();
         assert_eq!(said, vec![Said::Line { start: 500, end: 1000, text: "word".into() }]);
@@ -254,8 +336,59 @@ mod tests {
     #[test]
     fn skips_sound_when_the_engine_is_too_slow() {
         let engine = Fake(Arc::default());
-        let mut feeder = Feeder::new(&engine, "ja".into());
+        let mut feeder = Feeder::new(&engine, "ja".into(), &|| MediaState::None);
         feeder.push(&tone(0, 500), 500).unwrap();
         assert_eq!(feeder.push(&tone(500, 500), 9_000).unwrap().last(), Some(&Said::Skipped));
+    }
+
+    #[test]
+    fn a_paused_video_goes_on_in_the_same_stream() {
+        use std::cell::Cell;
+        let streams = Arc::new(Mutex::new(Vec::new()));
+        let engine = Fake(streams.clone());
+        let media = Cell::new(MediaState::Playing);
+        let ask = || media.get();
+        let mut feeder = Feeder::new(&engine, "en".into(), &ask);
+        for i in 0..10 {
+            feeder.push(&tone(i * 80, 80), i * 80 + 80).unwrap();
+        }
+        // The sound stops a little before Windows says that the video is paused, 0.8 s in.
+        feeder.idle(1_300).unwrap();
+        media.set(MediaState::Paused);
+        for now in [1_600, 5_000, 60_000] {
+            assert!(feeder.idle(now).unwrap().is_empty());
+        }
+        // It plays a little before its first sound.
+        media.set(MediaState::Playing);
+        feeder.idle(60_300).unwrap();
+        feeder.push(&tone(60_500, 80), 60_580).unwrap();
+        feeder.push(&tone(60_580, 420), 61_000).unwrap();
+        // One stream, which got only the sound: 0.8 s and 0.5 s.
+        assert_eq!(*streams.lock().unwrap(), vec![1_300 * 16]);
+        // The word from 0.5 s to 1.0 s of the stream began before the pause and ended after it.
+        assert_eq!(feeder.finish().unwrap(), vec![Said::Line { start: 500, end: 60_700, text: "word".into() }]);
+    }
+
+    #[test]
+    fn a_line_ends_when_the_paused_app_is_closed_or_another_app_was_the_paused_one() {
+        use std::cell::Cell;
+        let engine = Fake(Arc::default());
+        let media = Cell::new(MediaState::Playing);
+        let ask = || media.get();
+        let mut feeder = Feeder::new(&engine, "en".into(), &ask);
+        feeder.push(&tone(0, 500), 500).unwrap();
+        media.set(MediaState::Paused);
+        assert!(feeder.idle(10_000).unwrap().is_empty());
+        media.set(MediaState::None);
+        let mut said = Vec::new();
+        for now in 1..40 {
+            said.extend(feeder.idle(10_000 + now * 250).unwrap());
+        }
+        assert_eq!(said.len(), 1);
+
+        // A player that stayed paused says nothing about the app that was heard.
+        media.set(MediaState::Paused);
+        feeder.push(&tone(30_000, 500), 30_500).unwrap();
+        assert_eq!(feeder.idle(34_000).unwrap().len(), 1);
     }
 }

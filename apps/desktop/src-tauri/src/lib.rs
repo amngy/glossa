@@ -50,6 +50,7 @@ pub fn run() {
             media::media_pause,
             media::media_resume,
             media::media_resumed,
+            media::media_state,
             screen::screen_use,
             secrets::secrets_get,
             secrets::secrets_set,

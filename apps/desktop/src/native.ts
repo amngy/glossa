@@ -3,7 +3,7 @@ import { listen } from '@tauri-apps/api/event';
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
 import type { AsrEvent } from '@/lib/asr';
 import { getSettings } from '@/lib/settings';
-import type { MediaControls } from './player';
+import type { MediaControls, MediaState } from './player';
 
 /** Calls into the Rust side (src-tauri/src). */
 
@@ -75,6 +75,7 @@ export const mediaControls: MediaControls = {
   pause: () => invoke<boolean>('media_pause'),
   resume: () => invoke<void>('media_resume'),
   resumed: () => invoke<boolean>('media_resumed'),
+  state: () => invoke<MediaState>('media_state'),
 };
 
 /**
