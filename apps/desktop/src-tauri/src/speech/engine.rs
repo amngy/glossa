@@ -3,11 +3,13 @@
 //! and apps/companion/glossa_companion.py, which uses the same engine.
 
 use libloading::Library;
+use serde::{Deserialize, Serialize};
 use std::ffi::{c_char, c_void, CStr, CString};
 use std::path::Path;
 use std::ptr::{null, null_mut};
 use std::sync::Arc;
 
+#[derive(Serialize, Deserialize, Debug, PartialEq)]
 pub enum Heard {
     /// The current guess; empty if the line ended without text.
     Partial(String),
@@ -101,6 +103,7 @@ struct Api {
     word_start: unsafe extern "C" fn(Handle, usize, usize) -> i32,
     word_end: unsafe extern "C" fn(Handle, usize, usize) -> i32,
     destroy_result: unsafe extern "C" fn(Handle),
+    destroy: unsafe extern "C" fn(Handle),
     /// Keeps the functions above loaded.
     _library: Library,
 }
@@ -149,6 +152,7 @@ impl Api {
             word_start: symbol!("result_word_start_time"),
             word_end: symbol!("result_word_end_time"),
             destroy_result: symbol!("result_destroy"),
+            destroy: symbol!("destroy"),
             _library: library,
         })
     }
@@ -180,8 +184,8 @@ unsafe impl Send for Nemotron {}
 unsafe impl Sync for Nemotron {}
 
 impl Nemotron {
-    /// `gpu`: try the graphics card first, then the processor.
-    pub fn load(library: &Path, model: &Path, gpu: bool) -> Result<Self, String> {
+    /// `devices` are tried in this order: a graphics card's number, or -1 for the processor.
+    pub fn load(library: &Path, model: &Path, devices: &[i32]) -> Result<Self, String> {
         let api = Arc::new(unsafe { Api::load(library)? });
         let path = CString::new(model.to_string_lossy().as_bytes()).map_err(|e| e.to_string())?;
         let model = Model { size: size_of::<Model>(), path: path.as_ptr(), name: null() };
@@ -190,7 +194,7 @@ impl Nemotron {
             Streaming { size: size_of::<Streaming>(), chunk_size: 0.16, ctc_left_padding: 1.92, ctc_right_padding: 1.92, rnnt_right_context: 0 };
         let endpointing = Endpointing { size: size_of::<Endpointing>(), enable: true, vad_based: false, stop_history_eou_ms: 500 };
         let mut last = String::new();
-        for device in if gpu { &[0, -1][..] } else { &[-1][..] } {
+        for device in devices {
             let backend = Backend { size: size_of::<Backend>(), gpu: *device };
             let config = Config {
                 size: size_of::<Config>(),
@@ -211,6 +215,37 @@ impl Nemotron {
             }
         }
         Err(last)
+    }
+}
+
+impl Drop for Nemotron {
+    fn drop(&mut self) {
+        unsafe { (self.api.destroy)(self.recognizer) };
+    }
+}
+
+/// The number and name of the graphics card to use, from the engine's own list, where laptops often have
+/// two: a card with its own memory comes before the one in the processor.
+pub fn graphics_device(library: &Path) -> Result<(i32, String), String> {
+    // ggml-backend.h, `enum ggml_backend_dev_type`.
+    const CARD: i32 = 1;
+    const INTEGRATED: i32 = 2;
+    unsafe {
+        let ggml = open_library(&library.with_file_name("ggml.dll"))?;
+        let base = open_library(&library.with_file_name("ggml-base.dll"))?;
+        let count = ggml.get::<unsafe extern "C" fn() -> usize>(b"ggml_backend_dev_count\0").map_err(|e| describe(&e))?;
+        let get = ggml.get::<unsafe extern "C" fn(usize) -> Handle>(b"ggml_backend_dev_get\0").map_err(|e| describe(&e))?;
+        let kind = base.get::<unsafe extern "C" fn(Handle) -> i32>(b"ggml_backend_dev_type\0").map_err(|e| describe(&e))?;
+        let name = base.get::<unsafe extern "C" fn(Handle) -> *const c_char>(b"ggml_backend_dev_description\0").map_err(|e| describe(&e))?;
+        // The engine numbers only these two kinds.
+        let devices: Vec<(i32, String)> =
+            (0..count()).map(|i| get(i)).map(|device| (kind(device), text(name(device)))).filter(|(kind, _)| [CARD, INTEGRATED].contains(kind)).collect();
+        let best = devices.iter().position(|(kind, _)| *kind == CARD).unwrap_or(0);
+        let (_, name) = devices.get(best).ok_or("it doesn’t support this graphics card or its driver")?;
+        let found = (best as i32, name.clone());
+        // Loaded again with the engine in a moment, which has to find the same devices.
+        std::mem::forget((ggml, base));
+        Ok(found)
     }
 }
 

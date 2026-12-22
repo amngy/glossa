@@ -1,0 +1,460 @@
+//! Speech recognition on AMD and Intel graphics, through the engine's Vulkan build. A graphics driver can
+//! crash, hang or give wrong results without an error, so the engine runs in a process of its own (Glossa
+//! again, with `HELPER`), and has to get a short recording right, faster than the processor, before it's used.
+
+use super::engine::{Heard, Nemotron, Recognizer, Stream};
+use serde::{Deserialize, Serialize};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::mpsc::{channel, Receiver};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+/// The argument that makes Glossa's program a helper instead of the app.
+pub const HELPER: &str = "--speech-engine";
+const LIBRARY: &str = "GLOSSA_ENGINE_LIBRARY";
+const MODEL: &str = "GLOSSA_ENGINE_MODEL";
+/// `graphics` or `processor`.
+const DEVICE: &str = "GLOSSA_ENGINE_DEVICE";
+
+/// Loading reads the model, and the first use has the driver compile the engine's programs.
+const PATIENCE_FIRST: Duration = Duration::from_secs(120);
+/// Afterwards an answer takes a fraction of a second; this long, and the driver hangs.
+const PATIENCE: Duration = Duration::from_secs(15);
+
+/// "And so, my fellow Americans": 3 seconds of John F. Kennedy's inaugural address (public domain).
+const RECORDING: &[u8] = include_bytes!("fellow-americans.wav");
+const WORDS: [&str; 2] = ["fellow", "americans"];
+const WAV_HEADER: usize = 44;
+
+#[derive(Serialize, Deserialize)]
+enum Answer {
+    /// Loaded, on this device.
+    Ready(String),
+    Heard(Vec<Heard>),
+    Failed(String),
+}
+
+const OPEN: u8 = b'o';
+const PUSH: u8 = b'p';
+const FINISH: u8 = b'f';
+
+struct Link {
+    child: Child,
+    requests: ChildStdin,
+    answers: Receiver<Answer>,
+    patience: Duration,
+}
+
+impl Link {
+    fn ask(&mut self, kind: u8, payload: &[u8]) -> Result<Vec<Heard>, String> {
+        let mut frame = Vec::with_capacity(payload.len() + 5);
+        frame.push(kind);
+        frame.extend((payload.len() as u32).to_le_bytes());
+        frame.extend(payload);
+        if self.requests.write_all(&frame).and_then(|()| self.requests.flush()).is_err() {
+            return Err("it stopped unexpectedly".into());
+        }
+        match self.answer()? {
+            Answer::Heard(heard) => Ok(heard),
+            Answer::Failed(error) => Err(error),
+            Answer::Ready(_) => Err("it started over".into()),
+        }
+    }
+
+    fn answer(&mut self) -> Result<Answer, String> {
+        use std::sync::mpsc::RecvTimeoutError;
+        self.answers.recv_timeout(self.patience).map_err(|error| {
+            // A late answer would be taken for the next one's.
+            let _ = self.child.kill();
+            match error {
+                RecvTimeoutError::Timeout => "it stopped answering".into(),
+                RecvTimeoutError::Disconnected => "it stopped unexpectedly".into(),
+            }
+        })
+    }
+}
+
+impl Drop for Link {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// An engine in a helper process. It ends with this value, or with Glossa.
+pub struct Helper {
+    link: Arc<Mutex<Link>>,
+    pub device: String,
+}
+
+impl Helper {
+    pub fn start(library: &Path, model: &Path, graphics: bool) -> Result<Self, String> {
+        let program = std::env::current_exe().map_err(|e| e.to_string())?;
+        let mut command = Command::new(program);
+        command.arg(HELPER).env(LIBRARY, library).env(MODEL, model).env(DEVICE, if graphics { "graphics" } else { "processor" });
+        Self::run(command)
+    }
+
+    fn run(mut command: Command) -> Result<Self, String> {
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            command.creation_flags(CREATE_NO_WINDOW);
+        }
+        let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
+        let requests = child.stdin.take().expect("piped");
+        let output = child.stdout.take().expect("piped");
+        let (sender, answers) = channel();
+        std::thread::spawn(move || {
+            let mut output = BufReader::new(output);
+            let mut line = Vec::new();
+            // The engine's libraries may print too; only answers are JSON of this shape.
+            while output.read_until(b'\n', &mut line).is_ok_and(|read| read > 0) {
+                if let Ok(answer) = serde_json::from_slice(&line) {
+                    if sender.send(answer).is_err() {
+                        return;
+                    }
+                }
+                line.clear();
+            }
+        });
+        let mut link = Link { child, requests, answers, patience: PATIENCE_FIRST };
+        match link.answer()? {
+            Answer::Ready(device) => Ok(Self { link: Arc::new(Mutex::new(link)), device }),
+            Answer::Failed(error) => Err(error),
+            Answer::Heard(_) => Err("it answered out of turn".into()),
+        }
+    }
+
+    /// Recognises the recording and returns how long that took. The first time also gets the engine ready
+    /// for speech, so later answers are expected sooner.
+    pub fn check(&self) -> Result<Duration, String> {
+        let took = check(self)?;
+        self.link.lock().unwrap().patience = PATIENCE;
+        Ok(took)
+    }
+}
+
+fn check(engine: &dyn Recognizer) -> Result<Duration, String> {
+    let samples: Vec<f32> = RECORDING[WAV_HEADER..].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect();
+    let started = Instant::now();
+    let mut stream = engine.open("en")?;
+    let mut heard = Vec::new();
+    for piece in samples.chunks(super::audio::RATE / 10) {
+        heard.extend(stream.push(piece)?);
+    }
+    heard.extend(stream.finish()?);
+    let took = started.elapsed();
+    let said: String = heard.iter().map(|item| if let Heard::Final { text, .. } = item { text.to_lowercase() + " " } else { String::new() }).collect();
+    if WORDS.iter().all(|word| said.contains(word)) {
+        return Ok(took);
+    }
+    eprintln!("The test recording was heard as {said:?}.");
+    Err("it got a test recording wrong".into())
+}
+
+impl Recognizer for Helper {
+    fn open(&self, language: &str) -> Result<Box<dyn Stream>, String> {
+        self.link.lock().unwrap().ask(OPEN, language.as_bytes())?;
+        Ok(Box::new(HelperStream(self.link.clone())))
+    }
+}
+
+/// The helper has one stream at a time; opening the next ends it.
+struct HelperStream(Arc<Mutex<Link>>);
+
+impl Stream for HelperStream {
+    fn push(&mut self, samples: &[f32]) -> Result<Vec<Heard>, String> {
+        let bytes: Vec<u8> = samples.iter().flat_map(|sample| sample.to_le_bytes()).collect();
+        self.0.lock().unwrap().ask(PUSH, &bytes)
+    }
+
+    fn finish(&mut self) -> Result<Vec<Heard>, String> {
+        self.0.lock().unwrap().ask(FINISH, &[])
+    }
+}
+
+/// The helper's side: loads the engine it's told to and answers until Glossa goes away.
+pub fn run_helper() {
+    let path = |name| std::env::var_os(name).map(PathBuf::from).unwrap_or_default();
+    let library = path(LIBRARY);
+    let device = if std::env::var(DEVICE).is_ok_and(|device| device == "graphics") {
+        super::engine::graphics_device(&library)
+    } else {
+        Ok((-1, "processor".into()))
+    };
+    let engine = device.and_then(|(index, name)| Ok((Nemotron::load(&library, &path(MODEL), &[index])?, name)));
+    serve(engine);
+}
+
+fn serve(engine: Result<(impl Recognizer, String), String>) {
+    let say = |answer: &Answer| {
+        let line = serde_json::to_string(answer).expect("plain data");
+        let mut out = std::io::stdout().lock();
+        // On a line of its own, whatever the engine printed before.
+        writeln!(out, "\n{line}").and_then(|()| out.flush()).is_ok()
+    };
+    let engine = match engine {
+        Ok((engine, device)) => {
+            say(&Answer::Ready(device));
+            engine
+        }
+        Err(error) => {
+            say(&Answer::Failed(error));
+            return;
+        }
+    };
+    let mut requests = std::io::stdin().lock();
+    let mut stream: Option<Box<dyn Stream>> = None;
+    loop {
+        let mut head = [0; 5];
+        if requests.read_exact(&mut head).is_err() {
+            return;
+        }
+        let mut payload = vec![0; u32::from_le_bytes([head[1], head[2], head[3], head[4]]) as usize];
+        if requests.read_exact(&mut payload).is_err() {
+            return;
+        }
+        let result = match (head[0], stream.as_mut()) {
+            (OPEN, _) => {
+                stream = None;
+                engine.open(&String::from_utf8_lossy(&payload)).map(|opened| {
+                    stream = Some(opened);
+                    Vec::new()
+                })
+            }
+            (PUSH, Some(stream)) => {
+                let samples: Vec<f32> = payload.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+                stream.push(&samples)
+            }
+            (FINISH, Some(stream)) => stream.finish(),
+            _ => Err("it was asked out of turn".into()),
+        };
+        if !say(&result.map_or_else(Answer::Failed, Answer::Heard)) {
+            return;
+        }
+    }
+}
+
+/// After this many failures of graphics that worked at first, Glossa stops trying them.
+const FAILURES: u32 = 3;
+
+/// What trying this PC's graphics showed, so it's done once. Kept in a file beside the engines; new
+/// graphics or a new driver (`pc`) or engine make it void.
+#[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)]
+pub struct Verdict {
+    pc: String,
+    engine: String,
+    works: bool,
+    failures: u32,
+    /// Why the processor is used instead.
+    pub problem: Option<String>,
+}
+
+impl Verdict {
+    pub fn untried(&self) -> bool {
+        !self.works && self.problem.is_none()
+    }
+}
+
+pub struct Verdicts {
+    pub file: PathBuf,
+    pub pc: String,
+    pub engine: &'static str,
+}
+
+impl Verdicts {
+    pub fn get(&self) -> Verdict {
+        std::fs::read(&self.file)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Verdict>(&bytes).ok())
+            .filter(|verdict| verdict.pc == self.pc && verdict.engine == self.engine)
+            .unwrap_or_else(|| Verdict { pc: self.pc.clone(), engine: self.engine.into(), ..Default::default() })
+    }
+
+    fn save(&self, verdict: &Verdict) {
+        let bytes = serde_json::to_vec(verdict).expect("plain data");
+        if let Err(error) = std::fs::write(&self.file, bytes) {
+            eprintln!("Couldn't note how the graphics card did: {error}");
+        }
+    }
+
+    pub fn forget(&self) {
+        let _ = std::fs::remove_file(&self.file);
+    }
+
+    /// Graphics that worked before may only be short of memory right now, or have a driver that was just
+    /// restarted, so it takes several failures to give up on them.
+    pub fn failed(&self, problem: String) {
+        let mut verdict = self.get();
+        verdict.failures += 1;
+        if !verdict.works || verdict.failures >= FAILURES {
+            verdict.problem = Some(problem);
+        }
+        self.save(&verdict);
+    }
+
+    /// Starts the engine on the graphics card if it does better there than on the processor. `processor`
+    /// starts one there to compare with, the first time only.
+    pub fn start(&self, graphics: impl Fn() -> Result<Helper, String>, processor: impl Fn() -> Result<Helper, String>) -> Result<Helper, String> {
+        let verdict = self.get();
+        if let Some(problem) = verdict.problem {
+            return Err(problem);
+        }
+        let tried: Result<Helper, String> = (|| {
+            let helper = graphics()?;
+            helper.check()?;
+            if !verdict.works {
+                // The second time, since the first includes the driver's preparations.
+                let took = helper.check()?;
+                let other = processor().and_then(|other| other.check().and_then(|_| other.check()));
+                eprintln!("The test recording took {took:?} on {}, and {other:?} on the processor.", helper.device);
+                if other.is_ok_and(|other| other <= took) {
+                    return Err("it’s slower than the processor".into());
+                }
+            }
+            Ok(helper)
+        })();
+        match &tried {
+            Ok(_) if !verdict.works => self.save(&Verdict { works: true, ..verdict }),
+            Ok(_) => {}
+            Err(problem) => self.failed(problem.clone()),
+        }
+        tried
+    }
+}
+
+#[cfg(test)]
+pub mod tests {
+    use super::*;
+
+    const MODE: &str = "GLOSSA_TEST_HELPER";
+
+    /// Not a test by itself: the tests start this program again with only this one, as their helper.
+    #[test]
+    fn helper_process() {
+        match std::env::var(MODE).as_deref() {
+            Ok("real") => run_helper(),
+            Ok("missing") => serve(Err::<(Fake, String), _>("no graphics".into())),
+            Ok(mode) => serve(Ok((Fake(mode.into()), "fake".into()))),
+            Err(_) => {}
+        }
+    }
+
+    fn command(mode: &str) -> Command {
+        let mut command = Command::new(std::env::current_exe().unwrap());
+        command.args(["--exact", "speech::graphics::tests::helper_process", "--nocapture"]).env(MODE, mode);
+        command
+    }
+
+    /// A helper with the real engine, for the test in mod.rs.
+    #[cfg(windows)]
+    pub fn real(library: &Path, model: &Path, graphics: bool) -> Result<Helper, String> {
+        let mut command = command("real");
+        command.env(LIBRARY, library).env(MODEL, model).env(DEVICE, if graphics { "graphics" } else { "processor" });
+        Helper::run(command)
+    }
+
+    fn fake(mode: &str) -> Result<Helper, String> {
+        Helper::run(command(mode))
+    }
+
+    struct Fake(String);
+    struct FakeStream(String, usize);
+
+    impl Recognizer for Fake {
+        fn open(&self, language: &str) -> Result<Box<dyn Stream>, String> {
+            assert_eq!(language, "en");
+            Ok(Box::new(FakeStream(self.0.clone(), 0)))
+        }
+    }
+
+    impl Stream for FakeStream {
+        fn push(&mut self, samples: &[f32]) -> Result<Vec<Heard>, String> {
+            println!("noise from a library");
+            print!("and an unfinished line");
+            self.1 += samples.len();
+            match self.0.as_str() {
+                "crash" => std::process::abort(),
+                "hang" => std::thread::sleep(Duration::from_secs(60)),
+                "error" => return Err("device lost".into()),
+                _ => {}
+            }
+            Ok(vec![Heard::Partial("ああ".into())])
+        }
+
+        fn finish(&mut self) -> Result<Vec<Heard>, String> {
+            if self.0 == "slow" {
+                std::thread::sleep(Duration::from_millis(300));
+            }
+            let text = if self.0 == "wrong" { "!!!!" } else { "And so, my fellow Americans" };
+            Ok(vec![Heard::Final { start: 0.0, end: self.1 as f32 / 16_000.0, text: text.into() }])
+        }
+    }
+
+    fn verdicts(name: &str) -> Verdicts {
+        let file = std::env::temp_dir().join(format!("glossa-{name}-{}.json", std::process::id()));
+        let _ = std::fs::remove_file(&file);
+        Verdicts { file, pc: "card 1".into(), engine: "engine 1" }
+    }
+
+    #[test]
+    fn speech_goes_to_the_helper_and_back() {
+        let helper = fake("fast").unwrap();
+        assert_eq!(helper.device, "fake");
+        for _ in 0..2 {
+            let mut stream = helper.open("en").unwrap();
+            assert_eq!(stream.push(&[0.5; 16_000]).unwrap(), vec![Heard::Partial("ああ".into())]);
+            let last = stream.finish().unwrap();
+            assert_eq!(last, vec![Heard::Final { start: 0.0, end: 1.0, text: "And so, my fellow Americans".into() }]);
+        }
+        helper.check().unwrap();
+    }
+
+    #[test]
+    fn a_crash_a_hang_and_an_error_come_back_as_errors() {
+        assert_eq!(fake("missing").err().unwrap(), "no graphics");
+        assert_eq!(fake("crash").unwrap().check().unwrap_err(), "it stopped unexpectedly");
+        assert_eq!(fake("error").unwrap().check().unwrap_err(), "device lost");
+        let hanging = fake("hang").unwrap();
+        hanging.link.lock().unwrap().patience = Duration::from_millis(300);
+        assert_eq!(hanging.check().unwrap_err(), "it stopped answering");
+        // It was ended, so the next question fails at once instead of getting the late answer.
+        assert!(hanging.open("en").is_err());
+    }
+
+    #[test]
+    fn graphics_are_used_only_if_right_and_faster_than_the_processor() {
+        let verdicts = verdicts("trial");
+        let never = || -> Result<Helper, String> { panic!("already decided") };
+        for (mode, problem) in [("wrong", "it got a test recording wrong"), ("slow", "it’s slower than the processor"), ("crash", "it stopped unexpectedly")] {
+            assert_eq!(verdicts.start(|| fake(mode), || fake("fast")).err().unwrap(), problem);
+            // Not tried again.
+            assert_eq!(verdicts.start(never, never).err().unwrap(), problem);
+            verdicts.forget();
+        }
+        verdicts.start(|| fake("fast"), || fake("slow")).unwrap();
+        // The processor isn't measured again.
+        verdicts.start(|| fake("fast"), never).unwrap();
+        // A new driver: from the start.
+        let updated = Verdicts { file: verdicts.file.clone(), pc: "card 1, new driver".into(), engine: "engine 1" };
+        assert!(updated.start(|| fake("slow"), || fake("fast")).is_err());
+        updated.forget();
+    }
+
+    #[test]
+    fn graphics_that_worked_get_more_than_one_chance() {
+        let verdicts = verdicts("chances");
+        verdicts.start(|| fake("fast"), || fake("slow")).unwrap();
+        for _ in 1..FAILURES {
+            verdicts.failed("device lost".into());
+            assert_eq!(verdicts.get().problem, None);
+        }
+        verdicts.failed("device lost".into());
+        assert_eq!(verdicts.get().problem.as_deref(), Some("device lost"));
+        verdicts.forget();
+    }
+}

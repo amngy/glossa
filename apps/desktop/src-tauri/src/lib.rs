@@ -34,6 +34,9 @@ fn quit(app: AppHandle) {
 }
 
 pub fn run() {
+    if std::env::args().nth(1).is_some_and(|argument| argument == speech::HELPER) {
+        return speech::run_helper();
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_http::init())
         .manage(speech::Speech::default())
@@ -41,6 +44,7 @@ pub fn run() {
             speech::speech_status,
             speech::speech_download,
             speech::speech_cancel_download,
+            speech::speech_retry_graphics,
             speech::listen_start,
             speech::listen_stop,
             extension::extension_status,

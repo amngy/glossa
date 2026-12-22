@@ -11,7 +11,7 @@ import type { MediaControls } from './player';
 export interface DesktopPrefs {
   /** `apps`: every app but Glossa. `device`: all that the default output device plays. */
   source: 'apps' | 'device';
-  /** Recognise speech on the processor even if there's an NVIDIA graphics card. */
+  /** Recognise speech on the processor even if there's a graphics card for it. */
   processor: boolean;
   /** Start listening when Glossa opens. */
   autoStart: boolean;
@@ -40,9 +40,14 @@ export interface SpeechStatus {
   supported: boolean;
   listening: boolean;
   downloading: boolean;
-  /** Bytes still to download; 0 when speech recognition is ready. */
+  /** Speech can be recognised with what's downloaded, if only on the processor. */
+  ready: boolean;
+  /** Bytes still to download for the best this PC can do. */
   missingBytes: number;
-  nvidia: boolean;
+  /** The graphics that can recognise speech. `other`: AMD or Intel. */
+  graphics: { kind: 'none' } | { kind: 'nvidia' } | { kind: 'other'; name: string };
+  /** Why AMD or Intel graphics aren't used, once they've been tried. */
+  graphicsProblem: string | null;
   /** Where the engine and the model are kept. */
   folder: string;
   /** A scripted demo plays instead of the PC's sound (GLOSSA_DEMO, see the README). */
@@ -51,6 +56,8 @@ export interface SpeechStatus {
 
 export const speechStatus = () => invoke<SpeechStatus>('speech_status');
 export const downloadSpeech = () => invoke<void>('speech_download');
+/** Has the next start try the AMD or Intel graphics again. */
+export const retryGraphics = () => invoke<void>('speech_retry_graphics');
 export const cancelSpeechDownload = () => invoke<void>('speech_cancel_download');
 export const onSpeechProgress = (listener: (progress: { done: number; total: number }) => void) =>
   listen<{ done: number; total: number }>('speech-progress', (event) => listener(event.payload));

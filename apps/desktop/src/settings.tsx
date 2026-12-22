@@ -17,6 +17,7 @@ import {
   getPrefs,
   onAsr,
   onSpeechProgress,
+  retryGraphics,
   routeFetchThroughApp,
   speechStatus,
   startListening,
@@ -71,6 +72,13 @@ function TestButton({ label, run }: { label: string; run: () => Promise<string> 
       {result && <span class={result.ok ? 'muted' : 'error'}>{result.text}</span>}
     </div>
   );
+}
+
+/** What speech recognition will run on. */
+function willUse({ graphics }: SpeechStatus): string {
+  if (graphics.kind === 'nvidia') return 'It will use your NVIDIA graphics card.';
+  if (graphics.kind === 'none') return 'It will run on your processor.';
+  return `It will try your graphics (${graphics.name}) and use them if they’re faster than your processor.`;
 }
 
 const megabytes = (bytes: number) => `${Math.round(bytes / 1e6)} MB`;
@@ -129,8 +137,10 @@ function Listening({ language, saveLanguage }: { language: string; saveLanguage:
       {status.supported && status.missingBytes > 0 && (
         <>
           <p class="muted">
-            Speech recognition is a one-time download of {megabytes(status.missingBytes)}: NVIDIA’s Nemotron 3.5 model (Hugging Face) and the
-            program that runs it (GitHub). {status.nvidia ? 'It will use your NVIDIA graphics card.' : 'It will run on your processor.'}
+            {status.ready
+              ? `Glossa can also recognise speech on your graphics card, with a one-time download of ${megabytes(status.missingBytes)} (GitHub).`
+              : `Speech recognition is a one-time download of ${megabytes(status.missingBytes)}: NVIDIA’s Nemotron 3.5 model (Hugging Face) and the program that runs it (GitHub).`}{' '}
+            {willUse(status)}
           </p>
           <div class="row">
             {status.downloading ? (
@@ -142,14 +152,14 @@ function Listening({ language, saveLanguage }: { language: string; saveLanguage:
                 </button>
               </>
             ) : (
-              <button class="button primary" type="button" onClick={download}>
+              <button class={status.ready ? 'button' : 'button primary'} type="button" onClick={download}>
                 Download
               </button>
             )}
           </div>
         </>
       )}
-      {status.missingBytes === 0 && (
+      {status.ready && (
         <div class="row">
           <button
             class="button primary"
@@ -172,19 +182,34 @@ function Listening({ language, saveLanguage }: { language: string; saveLanguage:
           <option value="device">Everything on the output device</option>
         </select>
       </Field>
-      {status.nvidia && (
-        <Field label="Recognise speech on" hint="The graphics card is faster. The processor leaves its memory free, for example for Ollama.">
+      {status.graphics.kind !== 'none' && (
+        <Field
+          label="Recognise speech on"
+          hint={
+            status.graphics.kind === 'nvidia'
+              ? 'The graphics card is faster. The processor leaves its memory free, for example for Ollama.'
+              : 'Glossa tries the graphics card once, and only uses it if it’s right and faster than the processor.'
+          }
+        >
           <select value={prefs.processor ? 'processor' : 'gpu'} onChange={(event) => savePrefs({ processor: event.currentTarget.value === 'processor' })}>
             <option value="gpu">The graphics card</option>
             <option value="processor">The processor</option>
           </select>
         </Field>
       )}
+      {status.graphicsProblem && !prefs.processor && (
+        <div class="row">
+          <span class="muted">Glossa uses the processor, because the graphics card didn’t do well: {status.graphicsProblem}.</span>
+          <button class="button" type="button" onClick={() => run(retryGraphics().then(restart))}>
+            Try it again
+          </button>
+        </div>
+      )}
       <label class="row">
         <input type="checkbox" checked={prefs.autoStart} onChange={(event) => savePrefs({ autoStart: event.currentTarget.checked }, false)} />
         Start listening when Glossa opens
       </label>
-      {status.missingBytes === 0 && <p class="muted">The speech model is in {status.folder}. Quit Glossa and delete that folder to remove it.</p>}
+      {status.ready && <p class="muted">The speech model is in {status.folder}. Quit Glossa and delete that folder to remove it.</p>}
     </Section>
   );
 }
