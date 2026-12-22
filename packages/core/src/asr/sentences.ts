@@ -17,6 +17,9 @@ export function joinText(first: string, second: string): string {
   return NO_SPACE.test(a.at(-1)!) || NO_SPACE.test(b[0]!) ? a + b : `${a} ${b}`;
 }
 
+/** The most characters of a joined line: about two rows of subtitles. */
+export const LONGEST_LINE = 110;
+
 export interface SentenceOptions {
   /** Longest pause (seconds) inside one sentence. */
   gap?: number;
@@ -30,7 +33,7 @@ export interface SentenceOptions {
  * translate badly on their own. Joins each line that doesn't end a sentence with the next one, if the
  * pause between them is short. Cues must be sorted; returns new cues.
  */
-export function joinSentences(cues: readonly Cue[], { gap = 1.5, maxSeconds = 10, maxLength = 160 }: SentenceOptions = {}): Cue[] {
+export function joinSentences(cues: readonly Cue[], { gap = 1.5, maxSeconds = 10, maxLength = LONGEST_LINE }: SentenceOptions = {}): Cue[] {
   const joined: Cue[] = [];
   for (const cue of cues) {
     const last = joined.at(-1);

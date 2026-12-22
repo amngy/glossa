@@ -7,6 +7,7 @@ import {
   HeardSpans,
   joinSentences,
   joinText,
+  LONGEST_LINE,
   MediaClock,
   placeSpokenLines,
   baseLanguage,
@@ -347,8 +348,14 @@ export abstract class SubtitleController {
       this.livePrevious = previous && time - previous.end < PREVIOUS_LINE_SECONDS ? previousIndex : undefined;
       if (this.livePrevious !== undefined) this.ensureLineTranslation(this.livePrevious);
     }
-    const before = this.liveBefore;
     const spoken = text.trim();
+    if (this.liveBefore && this.liveBefore.length + spoken.length > LONGEST_LINE) {
+      // Too long for one line: what was there before moves up, as it will once this one is finished.
+      this.liveBefore = '';
+      this.livePrevious = track.cues.length - 1;
+      this.ensureLineTranslation(this.livePrevious);
+    }
+    const before = this.liveBefore;
     const { settled, translatable } = this.liveLine.update(spoken);
     const shown = joinText(before, spoken);
     const offset = shown.length - spoken.length;

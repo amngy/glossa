@@ -26,6 +26,11 @@ describe('joinSentences', () => {
     expect(joined.every((cue) => cue.end - cue.start <= 10)).toBe(true);
   });
 
+  it('leaves lines apart that would fill more than two rows together', () => {
+    const cues = Array.from({ length: 4 }, (_, i) => ({ start: i * 2, end: i * 2 + 1.8, text: 'and then they told me to clean the bolts' }));
+    expect(joinSentences(cues).map((cue) => cue.text.length)).toEqual([81, 81]);
+  });
+
   it('knows sentence ends and seams', () => {
     expect(endsSentence('誰が作ったんですか？')).toBe(true);
     expect(endsSentence('He said "stop."')).toBe(true);
