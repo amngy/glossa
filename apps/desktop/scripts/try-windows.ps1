@@ -39,9 +39,10 @@ $after = [Native.User]::GetForegroundWindow()
 Move-Mouse 5 5
 Start-Sleep 6; Save-Picture '4-left'
 
-$overlay = [Native.User]::FindWindow($null, 'Glossa')
+$overlay = [Native.User]::FindWindow([NullString]::Value, 'Glossa')
 Write-Host ('Overlay {0}, extended style 0x{1:X}' -f $overlay, [Native.User]::GetWindowLong($overlay, -20))
 Get-Content "$PSScriptRoot\app.log" -ErrorAction SilentlyContinue
+if ($overlay -eq [IntPtr]::Zero) { throw 'There is no overlay window.' }
 if ($app.HasExited) { throw "The app ended with code $($app.ExitCode)." }
 Stop-Process $app.Id, $notepad.Id
 if ($before -ne $after) { throw "Clicking a word took the keyboard from the window below ($before, now $after)." }

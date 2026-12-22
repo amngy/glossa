@@ -226,7 +226,7 @@ impl Recognizer for Nemotron {
         let mut options = unsafe { (self.api.options_default)() };
         options.interim_results = true;
         options.enable_word_time_offsets = true;
-        // Without it, English came without capitals and full stops, which the overlay needs to tell sentences apart.
+        // Without it, English came without capitals.
         options.enable_automatic_punctuation = true;
         options.language_code = if tag.is_empty() { null() } else { tag.as_ptr() };
         let mut handle = null_mut();
