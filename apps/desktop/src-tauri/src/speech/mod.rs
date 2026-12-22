@@ -6,8 +6,10 @@ mod audio;
 #[cfg(windows)]
 mod capture;
 mod engine;
+mod graphics;
 mod setup;
 
+pub use graphics::{run_helper, HELPER};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -26,11 +28,22 @@ pub struct Speech {
     session: Mutex<Option<Arc<AtomicBool>>>,
     /// Loaded once and kept. Only one session uses it at a time, since each holds this lock while it runs.
     #[cfg(windows)]
-    engine: Mutex<Option<(bool, engine::Nemotron)>>,
+    engine: Mutex<Option<Loaded>>,
     downloading: AtomicBool,
     cancel_download: AtomicBool,
     /// The tray's "Start listening" item.
     pub menu_item: Mutex<Option<MenuItem<Wry>>>,
+}
+
+#[cfg(windows)]
+struct Loaded {
+    engine: Box<dyn engine::Recognizer + Send>,
+    /// Where it runs, for the log.
+    on: String,
+    /// What was asked for, which isn't always where it runs. Another choice loads anew.
+    wanted: setup::Engine,
+    /// It runs in a helper process, on AMD or Intel graphics.
+    helped: bool,
 }
 
 #[derive(Serialize)]
@@ -39,9 +52,13 @@ pub struct Status {
     supported: bool,
     listening: bool,
     downloading: bool,
-    /// 0 when speech recognition is ready.
+    /// Speech can be recognised with what's downloaded, if only on the processor.
+    ready: bool,
+    /// Still to download for the best this PC can do.
     missing_bytes: u64,
-    nvidia: bool,
+    graphics: setup::Graphics,
+    /// Why AMD or Intel graphics aren't used, once they've been tried.
+    graphics_problem: Option<String>,
     folder: String,
     /// A scripted demo plays instead of the PC's sound.
     demo: bool,
@@ -49,6 +66,25 @@ pub struct Status {
 
 fn files(app: &AppHandle) -> Result<setup::Files, String> {
     Ok(setup::Files(app.path().app_local_data_dir().map_err(|e| e.to_string())?.join("speech")))
+}
+
+/// What's known about using this PC's AMD or Intel graphics; none if it has other graphics.
+fn verdicts(files: &setup::Files) -> Option<graphics::Verdicts> {
+    match setup::graphics() {
+        setup::Graphics::Other { pc, .. } => {
+            Some(graphics::Verdicts { file: files.0.join("graphics.json"), pc: pc.clone(), engine: setup::Engine::Vulkan.name() })
+        }
+        _ => None,
+    }
+}
+
+/// Has the next start try the AMD or Intel graphics again.
+#[tauri::command]
+pub fn speech_retry_graphics(app: AppHandle) -> Result<(), String> {
+    if let Some(verdicts) = verdicts(&files(&app)?) {
+        verdicts.forget();
+    }
+    Ok(())
 }
 
 fn emit(app: &AppHandle, event: Value) {
@@ -64,13 +100,15 @@ fn set_listening(app: &AppHandle, listening: bool) {
 #[tauri::command]
 pub fn speech_status(app: AppHandle, state: State<'_, Speech>) -> Result<Status, String> {
     let files = files(&app)?;
-    let nvidia = setup::has_nvidia();
+    let graphics = setup::graphics();
     Ok(Status {
         supported: cfg!(windows) || demo().is_some(),
         listening: state.session.lock().unwrap().is_some(),
         downloading: state.downloading.load(Ordering::Relaxed),
-        missing_bytes: if demo().is_some() { 0 } else { files.missing_bytes(nvidia) },
-        nvidia,
+        ready: demo().is_some() || files.ready(),
+        missing_bytes: if demo().is_some() { 0 } else { files.missing_bytes(graphics) },
+        graphics: graphics.clone(),
+        graphics_problem: verdicts(&files).and_then(|verdicts| verdicts.get().problem),
         folder: files.0.display().to_string(),
         demo: demo().is_some(),
     })
@@ -93,7 +131,7 @@ pub async fn speech_download(app: AppHandle, state: State<'_, Speech>) -> Result
         }
     };
     let result = match files(&app) {
-        Ok(files) => files.fetch(setup::has_nvidia(), &state.cancel_download, report).await,
+        Ok(files) => files.fetch(setup::graphics(), &state.cancel_download, report).await,
         Err(error) => Err(error),
     };
     state.downloading.store(false, Ordering::Relaxed);
@@ -187,18 +225,49 @@ fn listen(app: &AppHandle, language: &str, _source: &str, _processor: bool, stop
     }
 }
 
+/// The engine to use, by the viewer's choice, what's downloaded and how the graphics did.
 #[cfg(windows)]
-fn load_engine(files: &setup::Files, gpu: bool) -> Result<engine::Nemotron, String> {
-    use setup::Engine;
-    let load = |engine| engine::Nemotron::load(&files.library(engine), &files.model(), engine == Engine::Cuda);
-    if gpu {
-        match load(Engine::Cuda) {
-            Ok(loaded) => return Ok(loaded),
-            // A driver that's too old, for example. The processor is slower but works.
-            Err(error) => eprintln!("The graphics card's engine didn't start: {error}"),
+fn choose(files: &setup::Files, processor: bool) -> setup::Engine {
+    use setup::{Engine, Graphics};
+    match setup::graphics() {
+        Graphics::Nvidia if !processor => Engine::Cuda,
+        Graphics::Other { .. } if !processor && files.has(Engine::Vulkan) => {
+            let problem = verdicts(files).and_then(|verdicts| verdicts.get().problem);
+            if problem.is_none() { Engine::Vulkan } else { Engine::Cpu }
         }
+        _ => Engine::Cpu,
     }
-    load(Engine::Cpu)
+}
+
+#[cfg(windows)]
+fn load_here(files: &setup::Files, engine: setup::Engine) -> Result<engine::Nemotron, String> {
+    let devices = if engine == setup::Engine::Cuda { &[0, -1][..] } else { &[-1] };
+    engine::Nemotron::load(&files.library(engine), &files.model(), devices)
+}
+
+#[cfg(windows)]
+fn load_engine(files: &setup::Files, engine: setup::Engine) -> Result<Loaded, String> {
+    use setup::Engine;
+    let here = |engine| {
+        let loaded = load_here(files, engine)?;
+        let on = if loaded.on_gpu { "graphics card" } else { "processor" };
+        Ok(Loaded { engine: Box::new(loaded), on: on.into(), wanted: engine, helped: false })
+    };
+    let start = |engine, graphics| graphics::Helper::start(&files.library(engine), &files.model(), graphics);
+    let on_graphics = match engine {
+        Engine::Cpu => return here(Engine::Cpu),
+        Engine::Cuda => here(Engine::Cuda),
+        Engine::Vulkan => verdicts(files)
+            .ok_or_else(|| "there are no such graphics".to_owned())
+            .and_then(|verdicts| verdicts.start(|| start(Engine::Vulkan, true), || start(Engine::Cpu, false)))
+            .map(|helper| Loaded { on: helper.device.clone(), engine: Box::new(helper), wanted: engine, helped: true }),
+    };
+    on_graphics.or_else(|error| {
+        // A driver that's too old, for example. The processor is slower but works.
+        eprintln!("The graphics card isn't used: {error}");
+        // Graphics that were just given up aren't wanted any more; others are left alone until Glossa restarts.
+        Ok(Loaded { wanted: if engine == Engine::Vulkan { choose(files, false) } else { engine }, ..here(Engine::Cpu)? })
+    })
 }
 
 #[cfg(windows)]
@@ -212,20 +281,23 @@ fn listen(app: &AppHandle, language: &str, source: &str, processor: bool, stop: 
     }
     let source = if source == "device" { capture::Source::Device } else { capture::Source::Apps };
     let files = files(app)?;
-    let nvidia = setup::has_nvidia();
-    if files.missing_bytes(nvidia) > 0 {
+    if !files.ready() {
         return Err("Download speech recognition in Glossa’s settings first.".into());
     }
     let state = app.state::<Speech>();
     // Waits here until the session before this one has ended.
     let mut loaded = state.engine.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    let gpu = nvidia && !processor;
-    if loaded.as_ref().is_none_or(|(wanted_gpu, _)| *wanted_gpu != gpu) {
-        emit(app, json!({ "kind": "loading", "message": "Loading speech recognition…" }));
-        *loaded = Some((gpu, load_engine(&files, gpu)?));
+    let wanted = choose(&files, processor);
+    if loaded.as_ref().is_none_or(|loaded| loaded.wanted != wanted) {
+        let first = wanted == setup::Engine::Vulkan && verdicts(&files).is_some_and(|verdicts| verdicts.get().untried());
+        let message = if first { "Trying your graphics card. This takes longer the first time…" } else { "Loading speech recognition…" };
+        emit(app, json!({ "kind": "loading", "message": message }));
+        // The engines' libraries have the same names, so the one before has to be unloaded first.
+        *loaded = None;
+        *loaded = Some(load_engine(&files, wanted)?);
     }
-    let (_, engine) = loaded.as_ref().expect("loaded above");
-    eprintln!("Recognising speech on the {}.", if engine.on_gpu { "graphics card" } else { "processor" });
+    let loaded = loaded.as_mut().expect("loaded above");
+    eprintln!("Recognising speech on the {}.", loaded.on);
     if stop.load(Ordering::Relaxed) {
         return Ok(());
     }
@@ -245,8 +317,8 @@ fn listen(app: &AppHandle, language: &str, source: &str, processor: bool, stop: 
             capture::run(source, stop, &sender, |_| emit(app, json!({ "kind": "listening", "language": language })))
                 .map_err(|e| format!("Glossa couldn’t listen to this PC’s sound: {e}"))
         });
-        let mut feeder = Feeder::new(engine, language.to_owned(), &crate::media::state);
-        let recognised = (|| {
+        let recognise = |engine: &dyn engine::Recognizer| -> Result<(), String> {
+            let mut feeder = Feeder::new(engine, language.to_owned(), &crate::media::state);
             loop {
                 match chunks.recv_timeout(Duration::from_millis(200)) {
                     Ok(chunk) => {
@@ -263,7 +335,24 @@ fn listen(app: &AppHandle, language: &str, source: &str, processor: bool, stop: 
             }
             send(feeder.finish()?);
             Ok(())
-        })();
+        };
+        let mut recognised = recognise(loaded.engine.as_ref());
+        if let (Err(error), true, false) = (&recognised, loaded.helped, stop.load(Ordering::Relaxed)) {
+            eprintln!("The graphics card failed: {error}");
+            if let Some(verdicts) = verdicts(&files) {
+                verdicts.failed(error.clone());
+            }
+            // The words it was hearing are lost.
+            send(vec![Said::Partial(String::new())]);
+            emit(app, json!({ "kind": "loading", "message": "Your graphics card stopped recognising speech. Going on with the processor…" }));
+            recognised = load_engine(&files, setup::Engine::Cpu).and_then(|on_processor| {
+                // Not tried again until Glossa restarts or the choice changes.
+                *loaded = Loaded { wanted: choose(&files, processor), ..on_processor };
+                while chunks.try_recv().is_ok() {}
+                emit(app, json!({ "kind": "listening", "language": language }));
+                recognise(loaded.engine.as_ref())
+            });
+        }
         stop.store(true, Ordering::Relaxed);
         let captured = capturing.join().unwrap_or_else(|_| Err("Glossa stopped listening unexpectedly.".into()));
         captured.and(recognised)
@@ -281,26 +370,18 @@ mod tests {
     #[ignore = "downloads about 850 MB"]
     fn recognises_speech() {
         let files = setup::Files(std::env::var("GLOSSA_TEST_DIR").unwrap().into());
-        // Both engines, so the graphics card's falling back to the processor is covered.
-        tauri::async_runtime::block_on(files.fetch(true, &AtomicBool::new(false), |_, _| {})).unwrap();
-        assert_eq!(files.missing_bytes(true), 0);
+        // Every engine, so the graphics card's falling back to the processor is covered.
+        for graphics in [setup::Graphics::Nvidia, setup::Graphics::Other { name: String::new(), pc: String::new() }] {
+            tauri::async_runtime::block_on(files.fetch(&graphics, &AtomicBool::new(false), |_, _| {})).unwrap();
+            assert_eq!(files.missing_bytes(&graphics), 0);
+        }
         let wav = std::fs::read(std::env::var("GLOSSA_TEST_WAV").unwrap()).unwrap();
         let data = wav.windows(4).position(|w| w == b"data").unwrap() + 8;
         let stereo: Vec<f32> = wav[data..].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect();
         let mut samples = audio::Downsampler::new().push(&stereo);
         samples.extend(vec![0.0; audio::RATE]);
         let seconds = samples.len() as f32 / audio::RATE as f32;
-        let mut failed = Vec::new();
-        for gpu in [false, true] {
-            let started = std::time::Instant::now();
-            let engine = match load_engine(&files, gpu) {
-                Ok(engine) => engine,
-                Err(error) => {
-                    failed.push(error);
-                    continue;
-                }
-            };
-            println!("gpu wanted: {gpu}, used: {}, loaded in {:?}", engine.on_gpu, started.elapsed());
+        let recognise = |engine: &dyn Recognizer| {
             let started = std::time::Instant::now();
             let mut stream = engine.open("en").unwrap();
             let mut heard = Vec::new();
@@ -321,8 +402,34 @@ mod tests {
             for word in std::env::var("GLOSSA_TEST_WORDS").unwrap().split_whitespace() {
                 assert!(said.contains(word), "{word} not in: {said}");
             }
+        };
+        for engine in [setup::Engine::Cpu, setup::Engine::Cuda] {
+            let started = std::time::Instant::now();
+            let loaded = load_engine(&files, engine).unwrap();
+            println!("wanted: {engine:?}, used: {}, loaded in {:?}", loaded.on, started.elapsed());
+            recognise(loaded.engine.as_ref());
         }
-        assert!(failed.is_empty(), "{failed:?}");
+
+        // The same through the helper process. CI's machines have no graphics card; there, `GLOSSA_TEST_VULKAN`
+        // says that a driver that does it all on the processor is installed.
+        let start = |engine, graphics| graphics::tests::real(&files.library(engine), &files.model(), graphics);
+        let processor = start(setup::Engine::Cpu, false).unwrap();
+        println!("helper on the {}: the test recording took {:?}", processor.device, processor.check().unwrap());
+        drop(processor);
+        if std::env::var_os("GLOSSA_TEST_VULKAN").is_none() {
+            println!("without graphics: {}", start(setup::Engine::Vulkan, true).err().unwrap());
+            return;
+        }
+        let vulkan = start(setup::Engine::Vulkan, true).unwrap();
+        println!("helper on {}: the test recording took {:?}, then {:?}", vulkan.device, vulkan.check().unwrap(), vulkan.check().unwrap());
+        recognise(&vulkan);
+        drop(vulkan);
+        let verdicts = graphics::Verdicts { file: files.0.join("graphics-test.json"), pc: "CI".into(), engine: setup::Engine::Vulkan.name() };
+        verdicts.forget();
+        let chosen = verdicts.start(|| start(setup::Engine::Vulkan, true), || start(setup::Engine::Cpu, false));
+        println!("chosen: {:?}", chosen.map(|helper| helper.device));
+        println!("noted: {:?}", verdicts.get());
+        verdicts.forget();
     }
 
     /// Whether Windows lets Glossa listen at all. Prints what happened, since CI machines may have no sound.

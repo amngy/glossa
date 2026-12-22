@@ -85,7 +85,8 @@ Subtitles for anything that plays on your PC, not only in the browser.
 2. Start it. The app isn't signed, so Windows may warn about it: **More info → Run anyway**.
 3. In the settings that open, choose the language you listen to and press **Download** to get the speech model.
 
-It's made for Windows 11, with a fairly fast processor or an NVIDIA graphics card. See
+It's made for Windows 11, with a fairly fast processor or an NVIDIA graphics card. AMD and Intel graphics are
+used if they turn out faster than the processor, which hasn't been tried on a real one yet. See
 [Desktop app](#desktop-app-windows) for what it does.
 
 ### Browser extension
@@ -251,7 +252,7 @@ over the browser's native messaging. After step 1 it never goes online.
 An early app that shows Glossa's subtitles over anything that plays on your PC: a browser, a video player, a
 call. It listens to the PC's sound, recognises the speech on your own computer and shows each line on the
 screen while it's spoken, with the same word cards and translations as the extension. No other program is
-needed; the app downloads its speech model (about 745 MB, or 845 MB with an NVIDIA graphics card) when you ask
+needed; the app downloads its speech model (745 to 845 MB, depending on your graphics card) when you ask
 it to. It can also set up the browser extension. It's only been tested on
 GitHub's Windows machines so far, which have no sound. [Get it here](#windows-app), and see
 [apps/desktop/README.md](apps/desktop/README.md) for how to use it and what has been tried.

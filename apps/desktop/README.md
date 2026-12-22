@@ -21,7 +21,7 @@ For a build of the newest change instead, open the newest green run of
 ## Use
 
 1. On the first start, Settings open. Choose the language you listen to and press **Download**: about 745 MB,
-   or 845 MB with an NVIDIA graphics card, once.
+   765 MB with AMD or Intel graphics, or 845 MB with an NVIDIA graphics card, once.
 2. Choose a translator, and an AI model if you like (Ollama, LM Studio, LibreTranslate, DeepL or Claude).
 3. Play something. Words show up grey while they're spoken and turn white once they're settled.
 
@@ -64,6 +64,10 @@ you. It can't do these steps itself: browsers only let programs add extensions f
   supported; if it fails, Glossa listens to the output device instead and hears that voice too.
 - **A fairly fast processor (4 cores or more), or an NVIDIA graphics card** (about 1 GB of its memory) with a recent
   driver. Glossa uses the graphics card if there is one, and the processor if that fails or if you choose it.
+- **AMD and Intel graphics** may work too, but nobody has tried them yet. The first time you listen, Glossa has the
+  graphics card and the processor recognise the same short recording, which can take a minute. It uses the
+  graphics card only if it gets the words right and is faster. If it fails later, Glossa goes on with the processor.
+  Settings say when that happened and let you try again, and a new driver is tried by itself.
 
 Linux and macOS: the app builds and opens, but can't listen there yet.
 
@@ -82,7 +86,7 @@ On GitHub's Windows machines, with every change to the app:
 The extension was added to Chromium on Linux with the steps above, and picked up new files from its folder, both
 at a restart and from the popup. Chrome, Edge and Brave on Windows haven't been tried.
 
-Not tried yet: real sound, the graphics card, other languages in this app, pausing a browser or player by
+Not tried yet: real sound, any real graphics card (NVIDIA, AMD or Intel), other languages in this app, pausing a browser or player by
 hovering, video in full screen, more than one screen, and calls.
 
 
@@ -133,6 +137,8 @@ counted back from now:
 [2500, {"kind":"lines","lines":[{"startWall":-1500,"endWall":-500,"text":"昨日駅で会いました。"}]}]
 ```
 
+With `GLOSSA_GRAPHICS=vulkan`, the app uses the AMD and Intel engine on any graphics card, NVIDIA's too.
+
 On Linux that needs `libwebkit2gtk-4.1-dev`, `build-essential`, `libssl-dev`, `libayatana-appindicator3-dev` and
 `librsvg2-dev`.
 
@@ -148,7 +154,7 @@ src/background.ts     The extension's background worker, in the page: translator
 src/shim/imports.ts   What the extension imports from WXT: storage, messaging, the page's lifetime
 src/settings.tsx      The settings window
 src/browser-extension.tsx  Its part about the browser extension
-src-tauri/src/speech/ Rust: capturing the sound, the speech engine, its download
+src-tauri/src/speech/ Rust: capturing the sound, the speech engine, its download, AMD and Intel graphics
 src-tauri/src/extension.rs Rust: the browser extension's files; apps/extension/lib/app-update.ts notices new ones
 src-tauri/src/        Rust: the media controls, the overlay's place on the screen, the credential store
 ```
