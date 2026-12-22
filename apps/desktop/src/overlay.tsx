@@ -23,11 +23,13 @@ import {
   useScreen,
 } from './native';
 import './overlay.css';
+import { followSharedWords } from './shared-words';
 import { openSettingsWindow } from './windows';
 
 async function main(): Promise<void> {
   routeFetchThroughApp();
   startBackground();
+  followSharedWords();
   await useScreen(getPrefs().screen);
   await onScreen((screen) => updatePrefs({ screen }));
 

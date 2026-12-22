@@ -16,8 +16,10 @@ import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { OPENAI_PRESETS } from '@/lib/ai-presets';
 import { languageOptions } from '@/lib/languages';
+import { BackupWords } from '@/components/BackupWords';
 import { BuiltInModelSetup, OnDeviceModelSetup } from './ai-models';
 import { ChromeSpeechSetup, CompanionSetup, OptionalPacks, usePackInstalled } from './packs';
+import { ShareWords } from './share-words';
 import { JAPANESE_READINGS } from '@/lib/packs';
 import { sendMessage } from '@/lib/messages';
 import { requestOrigins, requiredOrigins } from '@/lib/permissions';
@@ -177,6 +179,11 @@ function SavedWords() {
           Delete all
         </button>
       </div>
+      <BackupWords
+        empty={words.length + known.length === 0}
+        save={async (name, text) => download(name, text, 'application/json')}
+      />
+      <ShareWords />
 
       {sorted.length === 0 ? (
         <p class="muted">No saved words yet. Click a word in the subtitles, then the star.</p>
@@ -207,17 +214,17 @@ function SavedWords() {
                     {word.sentenceTranslation && <div class="muted small">{word.sentenceTranslation}</div>}
                   </td>
                   <td>
-                    {word.source ? (
+                    {word.source?.url ? (
                       <a href={word.source.url} target="_blank" rel="noreferrer noopener" title={word.source.title}>
                         {word.source.title || 'Video'}
                       </a>
                     ) : (
-                      <span class="muted">—</span>
+                      <span class="muted">{word.source?.title || '—'}</span>
                     )}
                     <div class="muted small">{new Date(word.createdAt).toLocaleDateString()}</div>
                   </td>
                   <td>
-                    <button class="button small-button" aria-label={`Delete ${word.word}`} onClick={() => void removeWord(word.id)}>
+                    <button class="button small-button" aria-label={`Delete ${word.word}`} onClick={() => void removeWord(word)}>
                       Delete
                     </button>
                   </td>

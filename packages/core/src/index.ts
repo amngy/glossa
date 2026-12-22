@@ -89,3 +89,15 @@ export {
 
 export { LruCache } from './cache';
 export { toCsv, toAnkiTsv, type SavedWord } from './vocab';
+export {
+  changeWordList,
+  emptyWordList,
+  knownKeys,
+  mergeWordLists,
+  parseWordList,
+  serializeWordList,
+  toBackup,
+  wordKey,
+  type WordChange,
+  type WordList,
+} from './word-list';

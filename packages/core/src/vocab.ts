@@ -15,6 +15,8 @@ export interface SavedWord {
     time?: number;
   };
   createdAt: number;
+  /** When it was last saved, if that wasn't the first time. Decides which copy wins when lists are merged. */
+  updatedAt?: number;
 }
 
 function csvField(value: string | number | undefined): string {
