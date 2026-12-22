@@ -44,20 +44,6 @@ jobs:
       - run: ./try-windows.ps1
         shell: powershell
         working-directory: apps/desktop/scripts
-      - name: TEMPORARY pictures in the log
-        if: always()
-        shell: powershell
-        working-directory: apps/desktop/scripts
-        run: |
-          Add-Type -AssemblyName System.Drawing
-          $files = Get-ChildItem *.png | Sort-Object Name
-          $w = 480; $h = 360
-          $sheet = New-Object System.Drawing.Bitmap ($w * 4), ($h * 4)
-          $g = [System.Drawing.Graphics]::FromImage($sheet); $g.InterpolationMode = 'HighQualityBicubic'
-          $i = 0; foreach ($f in $files) { $p = [System.Drawing.Image]::FromFile($f.FullName); $g.DrawImage($p, ($i % 4) * $w, [Math]::Floor($i / 4) * $h, $w - 4, $h - 4); $i++ }
-          $sheet.Save("$pwd\sheet.jpg", [System.Drawing.Imaging.ImageFormat]::Jpeg)
-          $t = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$pwd\sheet.jpg"))
-          for ($o = 0; $o -lt $t.Length; $o += 1000) { "B64:" + $t.Substring($o, [Math]::Min(1000, $t.Length - $o)) }
       - uses: actions/upload-artifact@v7
         if: always()
         with:

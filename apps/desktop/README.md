@@ -45,12 +45,25 @@ the next screen**, **Settings** and **Quit**.
 
 - **Windows 11.** On Windows 10, leaving Glossa's own Listen voice out of the sound isn't officially
   supported; if it fails, Glossa listens to the output device instead and hears that voice too.
-- **A processor from the last few years, or an NVIDIA graphics card** (about 1 GB of its memory) with a recent
+- **A fairly fast processor (4 cores or more), or an NVIDIA graphics card** (about 1 GB of its memory) with a recent
   driver. Glossa uses the graphics card if there is one, and the processor if that fails or if you choose it.
 
 Linux and macOS: the app builds and opens, but can't listen there yet.
 
 ## What's been tried
+
+On GitHub's Windows machines, with every change to the app:
+
+- The app runs over another window with scripted lines: they show, hovering holds a line, a click opens the
+  word's card with its Wiktionary entry, the window below keeps the keyboard, and the taskbar stays.
+- The engine and the model download, and a recording made with Windows' own (English) voice is recognised with
+  every word right, 1.2 to 2.2 times faster than real time on 4 processor cores. A much slower PC can't keep
+  up; Glossa then says that it skipped some speech.
+- Windows lets Glossa capture the sound of all other apps. These machines have no sound, so only silence was
+  captured.
+
+Not tried yet: real sound, the graphics card, other languages in this app, pausing a browser or player by
+hovering, video in full screen, more than one screen, and calls.
 
 
 ## Not here yet
