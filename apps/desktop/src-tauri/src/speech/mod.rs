@@ -292,7 +292,7 @@ fn listen(app: &AppHandle, language: &str, source: &str, processor: bool, stop: 
         let first = wanted == setup::Engine::Vulkan && verdicts(&files).is_some_and(|verdicts| verdicts.get().untried());
         let message = if first { "Trying your graphics card. This takes longer the first time…" } else { "Loading speech recognition…" };
         emit(app, json!({ "kind": "loading", "message": message }));
-        // Frees the one before first, since both may not fit in memory.
+        // The engines' libraries have the same names, so the one before has to be unloaded first.
         *loaded = None;
         *loaded = Some(load_engine(&files, wanted)?);
     }

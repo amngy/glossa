@@ -103,7 +103,6 @@ struct Api {
     word_start: unsafe extern "C" fn(Handle, usize, usize) -> i32,
     word_end: unsafe extern "C" fn(Handle, usize, usize) -> i32,
     destroy_result: unsafe extern "C" fn(Handle),
-    destroy: unsafe extern "C" fn(Handle),
     /// Keeps the functions above loaded.
     _library: Library,
 }
@@ -152,7 +151,6 @@ impl Api {
             word_start: symbol!("result_word_start_time"),
             word_end: symbol!("result_word_end_time"),
             destroy_result: symbol!("result_destroy"),
-            destroy: symbol!("destroy"),
             _library: library,
         })
     }
@@ -173,6 +171,7 @@ unsafe fn text(pointer: *const c_char) -> String {
 }
 
 /// The loaded model. Kept for as long as the app runs, since loading takes seconds.
+/// Dropping it leaves the model in memory: destroying it before its library unloads crashed on Windows.
 pub struct Nemotron {
     api: Arc<Api>,
     recognizer: Handle,
@@ -215,12 +214,6 @@ impl Nemotron {
             }
         }
         Err(last)
-    }
-}
-
-impl Drop for Nemotron {
-    fn drop(&mut self) {
-        unsafe { (self.api.destroy)(self.recognizer) };
     }
 }
 
