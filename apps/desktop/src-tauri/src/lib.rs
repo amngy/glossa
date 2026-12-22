@@ -2,6 +2,7 @@
 //! have: the PC's sound and a speech engine, a transparent window over everything else, the system's media
 //! controls and its credential store.
 
+mod extension;
 mod media;
 mod screen;
 mod secrets;
@@ -42,6 +43,9 @@ pub fn run() {
             speech::speech_cancel_download,
             speech::listen_start,
             speech::listen_stop,
+            extension::extension_status,
+            extension::extension_unpack,
+            extension::extension_open_browser,
             media::media_pause,
             media::media_resume,
             media::media_resumed,
@@ -52,6 +56,7 @@ pub fn run() {
         ])
         .setup(|app| {
             screen::keep_above(app.handle());
+            extension::update(app.handle());
 
             let listen = MenuItem::with_id(app, "listen", "Start listening", true, None::<&str>)?;
             let next_screen = MenuItem::with_id(app, "screen", "Move to the next screen", true, None::<&str>)?;

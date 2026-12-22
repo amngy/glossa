@@ -70,6 +70,8 @@ talks to. You can also run every one of those services yourself.
 ## Install
 
 Glossa isn't published to any browser extension store: you download it from GitHub, or build it from source.
+The Windows [desktop app](#desktop-app-windows) can also set it up in Chrome, Edge or Brave and keep it up to
+date: **Settings → Browser extension**.
 
 ### Download
 
@@ -83,7 +85,7 @@ Glossa isn't published to any browser extension store: you download it from GitH
 The settings page opens when you install Glossa. Pick your native language, then open any YouTube video
 that has subtitles.
 
-Glossa doesn't update itself. To update in Chrome, Edge or Brave, replace the folder's contents with the new
+Unless the desktop app set it up, Glossa doesn't update itself. To update in Chrome, Edge or Brave, replace the folder's contents with the new
 zip's and click the reload button on the extensions page.
 
 ### Build from source
@@ -228,7 +230,7 @@ An early app that shows Glossa's subtitles over anything that plays on your PC: 
 call. It listens to the PC's sound, recognises the speech on your own computer and shows each line on the
 screen while it's spoken, with the same word cards and translations as the extension. No other program is
 needed; the app downloads its speech model (about 745 MB, or 845 MB with an NVIDIA graphics card) when you ask
-it to. It hasn't been tried on many PCs yet; see [apps/desktop/README.md](apps/desktop/README.md) for getting
+it to. It can also set up the browser extension. It hasn't been tried on many PCs yet; see [apps/desktop/README.md](apps/desktop/README.md) for getting
 it and for what works.
 
 ## Other sites

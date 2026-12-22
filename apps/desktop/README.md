@@ -41,6 +41,23 @@ the next screen**, **Settings** and **Quit**.
 - **An app stays silent for Glossa?** Set **Listen to** in Settings to the output device. Microsoft Teams is
   [reported](https://github.com/microsoft/Windows-classic-samples/issues/414) to need this.
 
+## The browser extension
+
+On YouTube and other video sites, the [extension](../../README.md) does more than listening can: it uses the
+video's own subtitles. The app carries it and helps you add it to Chrome, Edge or Brave, under **Settings →
+Browser extension → Set up**. You need three steps in the browser, once: open its extensions page, turn on
+**Developer mode**, and choose the folder with **Load unpacked**. Glossa copies the address and the folder for
+you. It can't do these steps itself: browsers only let programs add extensions from their stores.
+
+- **Leave Developer mode on.** The browser switches the extension off without it.
+- **Updates:** a newer app replaces the extension's files when it starts. The extension uses them the next
+  time the browser starts, or right away with **Use the new version** in its popup. Nothing is downloaded: the
+  files come with the app.
+- **While the extension shows subtitles, stop listening** in the app, or you'll see them twice.
+- **To remove it,** remove Glossa on the browser's extensions page, quit the app and delete the folder
+  `%LOCALAPPDATA%\org.glossa.desktop\browser-extension`.
+- **Firefox** isn't covered: it only keeps extensions that Mozilla has signed.
+
 ## What it needs
 
 - **Windows 11.** On Windows 10, leaving Glossa's own Listen voice out of the sound isn't officially
@@ -61,6 +78,9 @@ On GitHub's Windows machines, with every change to the app:
   up; Glossa then says that it skipped some speech.
 - Windows lets Glossa capture the sound of all other apps. These machines have no sound, so only silence was
   captured.
+
+The extension was added to Chromium on Linux with the steps above, and picked up new files from its folder, both
+at a restart and from the popup. Chrome, Edge and Brave on Windows haven't been tried.
 
 Not tried yet: real sound, the graphics card, other languages in this app, pausing a browser or player by
 hovering, video in full screen, more than one screen, and calls.
@@ -98,7 +118,9 @@ pnpm install
 pnpm --filter @glossa/desktop app
 ```
 
-The app is `apps/desktop/src-tauri/target/release/glossa-desktop.exe`.
+The app is `apps/desktop/src-tauri/target/release/glossa-desktop.exe`. The command builds the browser extension
+first and puts it into the app; `pnpm tauri build` alone uses the last one built with
+`pnpm --filter @glossa/extension zip`, or leaves it out if there is none.
 
 To work on the overlay without Windows or the model, start the app with
 `GLOSSA_DEMO=<file>`: it plays scripted events instead of listening. Each line of the file
@@ -124,6 +146,8 @@ src/click-through.ts  Lets the mouse through except over Glossa's own parts
 src/background.ts     The extension's background worker, in the page: translators, AI models, Wiktionary
 src/shim/imports.ts   What the extension imports from WXT: storage, messaging, the page's lifetime
 src/settings.tsx      The settings window
+src/browser-extension.tsx  Its part about the browser extension
 src-tauri/src/speech/ Rust: capturing the sound, the speech engine, its download
+src-tauri/src/extension.rs Rust: the browser extension's files; apps/extension/lib/app-update.ts notices new ones
 src-tauri/src/        Rust: the media controls, the overlay's place on the screen, the credential store
 ```
