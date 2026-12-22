@@ -35,6 +35,12 @@ describe('prompts with nearby lines', () => {
     expect(line).toContain("Don't explain or correct them.");
   });
 
+  it('keeps word explanations to what applies', () => {
+    const prompt = buildExplainPrompt({ kind: 'word', word: 'banco', sentence: 'Lo vi en el banco.', lang: 'es', explainIn: 'en' });
+    expect(prompt).toContain('under 45 words');
+    expect(prompt).toContain("Leave out a point that doesn't apply");
+  });
+
   it('leaves context out when there is none', () => {
     const prompt = buildExplainPrompt({ kind: 'sentence', sentence: 'Hola.', lang: 'es', explainIn: 'en' });
     expect(prompt).not.toContain('Lines before');
