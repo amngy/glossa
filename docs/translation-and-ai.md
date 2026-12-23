@@ -1,0 +1,89 @@
+[← Glossa](../README.md)
+
+# Translation and AI options
+
+Everything is set up on the settings page. You can open it from the toolbar popup or from the gear icon
+under the subtitles.
+
+**Translation** is used for word cards, and for lines when YouTube has no translation of its own. If you pick
+DeepL or an AI model, lines are translated with it even when YouTube has a translation, since YouTube's machine
+translation often misses the point (Japanese especially); YouTube's version shows while yours loads.
+
+| Option | Cost | Notes |
+| --- | --- | --- |
+| Built-in browser translator (default) | Free | Runs on your device. Chrome or Edge 138+. Downloads a language pack the first time you use a language pair. |
+| [LibreTranslate](https://libretranslate.com) | Free if you host it | Open source. Run it with `docker run -p 5000:5000 libretranslate/libretranslate`, or use any instance. |
+| [DeepL](https://www.deepl.com/pro-api) | Free tier: 500k characters per month | High quality. Needs an API key. |
+| AI model | Depends on the model | Uses the model you set up below. Good with slang and context. |
+
+**AI explanations** are optional. They explain a word or line in context. The model also sees the few
+subtitle lines before and after (within the same scene), so it can tell who "he" is or which meaning of a
+word fits. AI translation uses them the same way, and DeepL gets them as context.
+
+| Option | Cost | Notes |
+| --- | --- | --- |
+| Built into the browser | Free, on your device | Chrome's own model (Gemini Nano). Chrome 138+ on a computer with 22 GB free disk space and a GPU with more than 4 GB of memory or 16 GB of RAM. Writes English, Spanish, Japanese, German and French. |
+| Glossa's on-device model | Free, on your device | Downloads [Qwen3.5](https://huggingface.co/Qwen) once and runs it on your graphics card with [WebLLM](https://github.com/mlc-ai/web-llm), even offline. Pick Standard (1.1 GB, recommended), Large (2.4 GB, needs about 4 GB of GPU memory) or Best (5.1 GB, needs about 8 GB). Chrome and Edge only for now. |
+| Claude (Anthropic) | Pay per use | Paste an API key from [console.anthropic.com](https://console.anthropic.com). Defaults to Claude Sonnet 5.6. The best explanations, at about $0.002 each. |
+| Ollama, LM Studio or another server | Free if you run it | Any OpenAI-compatible server: [Ollama](https://ollama.com) (`http://localhost:11434`), [LM Studio](https://lmstudio.ai) (`http://localhost:1234/v1`), OpenRouter, a vLLM server, and so on. Good models: `gemma4:e4b` (best in our Japanese test), `qwen3.5:9b` or `qwen3.5:4b`. |
+
+How local models compare on Japanese → English (40 lines and words from
+`packages/core/eval/ja-en.json`, through Ollama on an RTX 3070 with 8 GB, October 2026):
+
+| Model | Passed | Median per call |
+| --- | --- | --- |
+| `gemma4:e4b` | 36 / 40 | 0.2 s |
+| `gemma4:12b-it-qat` | 37 / 40 | 0.8–1.7 s (7.2 GB: a quarter runs on the CPU) |
+| `gemma4:26b-a4b-it-qat` | 35 / 40 | 0.75 s (15 GB, two thirds on the CPU; only 4B active, so still fast) |
+| `qwen3.5:9b` | 34 / 40 | 0.3 s |
+| `qwen2.5:7b` | 29 / 40 | 0.1 s |
+| `qwen3.5:4b` | 28 / 40 | 0.2 s |
+| `translategemma:4b` | 28 / 40 | 0.2 s (a translation-only model: fine for lines, weaker on single words) |
+| `demonbyron/HY-MT1.5-7B` | 28 / 40 | 0.15 s (December, with its own prompt format. Translation only: explanations and "Look up with AI" use the same model, so pick a general model if you want those) |
+| `aya-expanse:8b` | 27 / 40 | 0.2 s |
+| `demonbyron/HY-MT1.5-1.8B` | 27 / 40 | 0.1 s (December, like the 7B; still translates the nearby lines now and then) |
+| `deepseek-r1:8b` | 26 / 40 | 5.6 s (it thinks first, and sometimes returns nothing) |
+
+The pass check is rough (it looks for phrases a good translation contains), and some misses are fair
+translations, so read the outputs too: `pnpm --filter @glossa/core eval <model>` runs it on your machine.
+A smaller Spanish → English set (18 cases, `es-en.json`; run it with `EVAL_SUITE=es-en.json`) gave
+`gemma4:e4b` 18, `qwen3.5:9b` 17, `translategemma:4b` 16, HY-MT 7B 14 and `qwen3.5:4b` 14. A Turkish → English
+set (14 cases, mostly lines with nearby lines that must not be translated, `tr-en.json`) gave `gemma4:e4b` 12,
+HY-MT 7B 10, `translategemma:4b` 9, `aya-expanse:8b` 9 and HY-MT 1.8B 5. Only models served by Ollama have been measured;
+Glossa's packaged on-device models are not in these tables yet.
+
+A harder Japanese set (25 idioms, grammar patterns, Kansai dialect, sarcasm and subjects only the context
+gives; `EVAL_SUITE=ja-en-hard.json`) separates the small models: `gemma4:12b-it-qat` 25, `gemma4:26b-a4b-it-qat`
+25, `gemma4:e4b` 24, `qwen3.5:9b` 24, `translategemma:4b` 15, `qwen3.5:4b` 13. On both sets the bigger Gemma 4
+models are not clearly better than `gemma4:e4b`, only slower on an 8 GB card, so `gemma4:e4b` stays the
+recommendation. With 16 GB or more of video memory, `gemma4:26b-a4b` or `gemma4:31b` fit entirely and are
+worth trying; nobody has measured them on such a card yet.
+
+How Claude models compare on explanations (77 words and lines in 27 languages from `explain.json`, December 2026).
+Two Claude models judged the answers without seeing which model wrote them, so the counts are a guide:
+
+| Model | No flaw (reviewer 1 / 2) | Median per call | Cost each |
+| --- | --- | --- | --- |
+| `claude-sonnet-5-6` (default) | 74 / 71 of 77 | 1.3 s | $0.0019 |
+| `claude-opus-5-5` | 75 / 72 of 77 | 2.6 s | $0.0054 |
+| `claude-haiku-5-5` at medium effort (Glossa sends low) | 62 / 47 of 77 | 2.7 s | $0.0003 |
+
+Both sections have a **Test** button. Ollama normally refuses requests from browser extensions; Glossa
+handles that for you in Chrome and Edge. If you still get a 403 (for example in Firefox), set the environment
+variable `OLLAMA_ORIGINS=chrome-extension://*,moz-extension://*` and restart Ollama.
+
+The on-device models aren't part of the extension download, which stays small for people who don't use
+them; only their compiled GPU code (about 6 MB per size) ships with Glossa. Small models make more
+mistakes than Claude or a bigger model on your own server, so treat their explanations as hints.
+
+**One server for a household or classroom.** Run Ollama or LibreTranslate on one computer and point
+everyone's Glossa at it; nothing leaves your network, and there is nothing to build.
+
+- *Ollama:* start it with the environment variable `OLLAMA_HOST=0.0.0.0` so other devices can reach it. In
+  each person's Glossa, choose **Ollama, LM Studio or another server** and enter
+  `http://<that computer's address>:11434`.
+- *LibreTranslate:* `docker run -p 5000:5000 libretranslate/libretranslate`, then pick LibreTranslate and
+  enter `http://<that computer's address>:5000`.
+
+Each browser asks for permission to reach that address when you save. Traffic inside a home network is
+plain HTTP, so don't expose these ports to the internet.

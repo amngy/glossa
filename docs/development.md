@@ -1,0 +1,111 @@
+[← Glossa](../README.md)
+
+# Building and developing Glossa
+
+## Build from source
+
+It takes about two minutes.
+
+You need [Node.js](https://nodejs.org) 22.13 or newer, and [pnpm](https://pnpm.io/installation) 11
+(`npm install -g pnpm`).
+
+```bash
+git clone https://github.com/amngy/glossa.git
+cd glossa
+pnpm install
+pnpm build
+```
+
+**Chrome, Edge or Brave:** open `chrome://extensions` (or `edge://extensions`), turn on **Developer mode**,
+click **Load unpacked**, and choose `apps/extension/.output/chrome-mv3`.
+
+**Firefox:** run `pnpm --filter @glossa/extension build:firefox`. Then open `about:debugging#/runtime/this-firefox`,
+click **Load Temporary Add-on**, and choose `apps/extension/.output/firefox-mv3/manifest.json`.
+Firefox removes temporary add-ons when it closes, so load it again after a restart.
+
+**Firefox for Android (experimental, untested):** Glossa isn't on addons.mozilla.org, so on a phone it runs
+only as a temporary add-on loaded from a computer over USB.
+1. On the phone: turn on **Developer options** and **USB debugging** in Android's settings, then in Firefox
+   go to **Settings → Remote debugging via USB** and turn it on.
+2. On the computer: install [Android platform tools](https://developer.android.com/tools/releases/platform-tools)
+   so `adb` works, plug the phone in, accept the prompt on the phone, and run `adb devices` to get its ID.
+3. Run `pnpm android --adb-device <ID> --firefox-apk org.mozilla.firefox` (use `org.mozilla.firefox_beta`
+   for Beta, `org.mozilla.fenix` for Nightly). This builds for Firefox and starts it on the phone with Glossa
+   loaded. Glossa stays until you stop the command.
+
+On a phone the on-device model and tab transcription aren't available, and the keyboard shortcuts have no
+touch equivalent; use the toolbar buttons instead. The built-in translator is Chrome-only too, so choose
+LibreTranslate, DeepL or an AI model (for example Ollama on a computer on your network) on the settings page.
+
+## Development
+
+```bash
+pnpm dev            # Chrome with the extension and hot reload, opens YouTube
+pnpm dev:firefox    # same, in Firefox
+pnpm dev:player     # the web player with hot reload, at http://localhost:5173
+pnpm android        # Firefox for Android over USB (see "Firefox for Android" above)
+pnpm test           # unit tests (Vitest)
+pnpm --filter @glossa/core eval qwen3:8b   # Japanese→English translation check against a local Ollama model
+                                           # (EVAL_SUITE=es-en.json for Spanish→English)
+pnpm --filter @glossa/core eval:gloss qwen3:8b   # word-order gloss check (Japanese, Korean, Hindi)
+pnpm --filter @glossa/core eval:explain   # compares Claude models on explanations (uses your API key; about $1, stops before $1.50)
+pnpm typecheck
+pnpm build
+pnpm --filter @glossa/extension zip   # a .zip of the build
+# Release: set the version in every package.json and in apps/desktop/src-tauri (tauri.conf.json, Cargo.toml,
+# Cargo.lock), merge, then push the tag v<version>
+```
+
+`pnpm dev` uses a fresh browser profile. To use a different browser binary or a profile of your own,
+create `apps/extension/web-ext.config.ts`; it's ignored by git. See
+[WXT's docs](https://wxt.dev/guide/essentials/config/browser-startup.html).
+
+## Layout
+
+```
+packages/core        Platform-independent logic, no browser APIs
+  src/subtitles      Parsing YouTube json3, WebVTT, SRT, ASS and TTML/DFXP; finding the active cue
+  src/text           Word segmentation (Intl.Segmenter), language names, guessing a file's language from its name or add-on code
+  src/providers      Translators, Wiktionary, AI models (Claude, OpenAI-compatible, the browser's built-in model), prompts
+  src/asr            Speech: cutting audio at pauses, WebM demuxing, live lines, the companion protocol
+  src/vocab.ts       CSV and Anki export
+apps/companion       Desktop companion: GPU speech recognition over native messaging (Python, Windows installer)
+apps/desktop         Desktop app (Tauri, Windows): the extension's overlay over anything that plays, from the PC's sound; see its README
+apps/extension       Browser extension (WXT + Preact, Manifest V3)
+  entrypoints/youtube-hook.content.ts   Runs in YouTube's page; sees caption requests, drives the player API
+  entrypoints/youtube.content/          YouTube's controller: loads captions, sizes the overlay to the player
+  entrypoints/video.content/            Any page's HTML5 video: <track>s or a subtitle file. Started from the popup
+  entrypoints/stremio-hook.content.ts   Runs in Stremio Web's page; copies the subtitle files its player downloads
+  entrypoints/netflix-hook.content.ts      Runs in Netflix's page; asks for WebVTT subtitles and lists them
+  entrypoints/prime-video-hook.content.ts  Runs in Prime Video's page; reads the subtitle list its player loads
+  entrypoints/disney-plus-hook.content.ts  Runs in Disney+'s page; reads the playlist address and the player's clock
+  entrypoints/crunchyroll-hook.content.ts  Runs in Crunchyroll's page; reads each episode's subtitle list
+  components/overlay/                   The overlay shared by both: subtitles, toolbar, word card, base controller
+  entrypoints/background.ts             Provider calls, cache, API keys
+  entrypoints/offscreen, llm-worker.ts  Glossa's on-device model: a hidden page running WebLLM in a worker
+  entrypoints/popup, options            Toolbar popup and settings page
+  lib/                                  Settings, messaging, vocabulary storage, the on-device model list, video sites
+  scripts/fetch-model-libs.mjs          Downloads the on-device models' GPU code (pinned, checked by SHA-256)
+apps/player          Web player (PWA, Vite + Preact): your own video files with the extension's overlay.
+                     src/platform.ts stands in for the extension APIs that overlay code imports
+```
+
+**How it reads YouTube captions.** YouTube signs its caption requests, so Glossa doesn't request captions
+itself. A small script in the page watches the requests the player makes. It asks the player (through its
+own API) to load the track you picked. Then it reuses that signed URL to download the track as json3, and
+YouTube's machine translation of it with `&tlang=<your language>`. YouTube's own caption window is
+hidden while Glossa is on.
+
+`packages/core` doesn't depend on the extension. The web player reuses the extension's overlay files where
+they are: its build points their `#imports` (WXT's storage, messaging and content-script context) at
+`apps/player/src/platform.ts`, and answers the messages the background worker would in
+`apps/player/src/handlers.ts`.
+
+## Roadmap
+
+Open work is tracked in [GitHub Issues](https://github.com/amngy/glossa/issues): more sites,
+testing the experimental ones, trying the Windows app on more PCs, Jellyfin and Plex in the web player, mobile,
+learning tools and better local models. Every feature keeps a local-first path; remote servers are
+opt-in. Glossa won't be published to the extension stores.
+
+Ideas and help are welcome. See [CONTRIBUTING.md](../CONTRIBUTING.md).
