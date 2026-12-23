@@ -14,6 +14,8 @@ const RATE: usize = super::audio::RATE;
 const LONG: usize = 100;
 /// A line that has to be cut keeps at least this much.
 const SHORT: usize = 35;
+/// And leaves at least this much for the next one.
+const LEAST: usize = 20;
 /// This many words have to follow before the end of a sentence is believed.
 const FOLLOWING: usize = 3;
 /// Seconds of silence that end a line after the end of a sentence, and anywhere.
@@ -131,11 +133,16 @@ fn cut(units: &[Unit], quiet: f32, more: usize) -> Option<usize> {
     if over.map_or(letters + more, |at| lengths[at]) <= LONG {
         return over;
     }
-    // Too long for a line: best after a comma, or else where the speaker took a breath.
-    let fits: Vec<usize> = (0..last).filter(|at| (SHORT..=LONG).contains(&lengths[*at]) && (units[at + 1].spaced || lengths[*at] >= LONG * 3 / 5)).collect();
-    let comma = fits.iter().rev().find(|at| units[**at].text.ends_with(COMMAS));
-    let breath = || fits.iter().filter(|at| pause(**at) > 0.15).max_by(|a, b| pause(**a).total_cmp(&pause(**b)));
-    comma.or_else(breath).or(fits.last()).copied().or(over)
+    // Too long for a line: best after a comma, or else where the speaker took a breath. What's left for the next
+    // line should be more than a word or two.
+    let total = over.map_or(letters + more, |at| lengths[at]);
+    let fits = |longest: usize| -> Vec<usize> {
+        let fits = |at: &usize| (SHORT..=longest).contains(&lengths[*at]) && total - lengths[*at] >= LEAST;
+        (0..last).filter(fits).filter(|at| units[at + 1].spaced || lengths[*at] >= LONG * 3 / 5).collect()
+    };
+    let comma = fits(LONG).into_iter().rev().find(|at| units[*at].text.ends_with(COMMAS));
+    let breath = || fits(LONG * 4 / 5).into_iter().filter(|at| pause(*at) > 0.15).max_by(|a, b| pause(*a).total_cmp(&pause(*b)));
+    comma.or_else(breath).or_else(|| fits(LONG * 4 / 5).last().copied()).or(over)
 }
 
 /// How many of the engine's units are the same speech as `words`: the fewest differences win, and times help.
@@ -189,6 +196,8 @@ struct Lines {
     heard: f32,
     /// Its words in finished lines, for as long as the engine may still say them.
     recent: Vec<Unit>,
+    /// The last of them, kept until the next line: the second model hears it again, at a slightly different time.
+    last: Option<Unit>,
     /// Everything before this second is in finished lines.
     done: f32,
     /// The end of the sound it's listening to now, and whether that's all there is for the moment.
@@ -213,6 +222,7 @@ impl Lines {
             words: Vec::new(),
             heard: 0.0,
             recent: Vec::new(),
+            last: None,
             done: 0.0,
             running: None,
             took: 0.0,
@@ -324,6 +334,7 @@ impl Lines {
             self.words.drain(..=at);
             self.done = line[at].end;
             self.line(&line, out);
+            self.last = line.last().cloned();
             self.recent.extend(line);
         }
 
@@ -340,6 +351,7 @@ impl Lines {
             while let Some(at) = rest[..past.min(rest.len())].last().and_then(|last| cut(&rest[..past.min(rest.len())], if past >= rest.len() { until - last.end } else { 0.0 }, 0)) {
                 let line: Vec<Unit> = rest.drain(..=at).collect();
                 self.done = self.done.max(line[at].end);
+                self.last = None;
                 self.forget_first(self.first().len() - rest.len());
                 self.recent.clear();
                 self.words.retain(|word| word.middle() > line[at].end);
@@ -414,15 +426,14 @@ impl Lines {
             .filter(|word| !word.text.trim().is_empty())
             .map(|word| Unit { text: word.text.trim().into(), spaced: true, start: before + word.start, end: before + word.end })
             .collect();
-        let last = self.recent.last().filter(|last| last.end == self.done);
-        let again = last.and_then(|last| {
-            let distance = |word: &Unit| (word.middle() - last.middle()).abs();
-            let same = words.iter().enumerate().filter(|(_, word)| word.plain() == last.plain() && distance(word) < 0.4);
-            same.min_by(|(_, a), (_, b)| distance(a).total_cmp(&distance(b))).map(|(at, _)| at)
-        });
-        match again {
-            Some(at) => words[at + 1..].to_vec(),
-            None => words.into_iter().filter(|word| word.middle() > self.done).collect(),
+        let Some(last) = &self.last else { return words.into_iter().filter(|word| word.middle() > self.done).collect() };
+        // Before a pause, a word can seem to last much longer than the first time.
+        let distance = |word: &Unit| (word.middle() - last.middle()).abs().min((word.start - last.start).abs());
+        let same = words.iter().enumerate().filter(|(_, word)| word.plain() == last.plain() && distance(word) < 0.4);
+        match same.min_by(|(_, a), (_, b)| distance(a).total_cmp(&distance(b))) {
+            Some((at, _)) => words[at + 1..].to_vec(),
+            // It's written differently now ("sixes", "6s"), so only the times are left to go by.
+            None => words.into_iter().filter(|word| word.middle() > self.done && word.start > last.middle()).collect(),
         }
     }
 }
@@ -604,6 +615,21 @@ pub mod tests {
         let Heard::Partial(rest) = paused.last().or(out.last()).unwrap() else { panic!() };
         let whole = finals(&out).join(" ") + " " + rest;
         assert_eq!(whole, said[..33.min(said.len())].join(" "));
+    }
+
+    #[test]
+    fn the_last_word_doesnt_come_back_when_its_heard_differently() {
+        let mut lines = Lines::new(Box::new(Script(Vec::new(), 0)), None);
+        let unit = |text: &str, start, end| Unit { text: text.into(), spaced: true, start, end };
+        let word = |text: &str, start, end| Word { text: text.into(), start, end };
+        (lines.last, lines.done) = (Some(unit("podium.", 5.0, 5.4)), 5.4);
+        // Stretched into the silence, long after the line, and then also spelled differently.
+        for text in ["podium.", "6s."] {
+            let words = lines.after_done(&[word("medal", 4.6, 5.0), word(text, 5.05, 6.4), word("Next", 8.0, 8.2)]);
+            assert_eq!(super::text(&words), "Next");
+        }
+        // The next word begins right after it.
+        assert_eq!(super::text(&lines.after_done(&[word("other", 5.0, 5.35), word("Next", 5.35, 5.6)])), "Next");
     }
 
     #[test]
