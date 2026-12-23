@@ -1092,8 +1092,7 @@ export abstract class SubtitleController {
     );
   }
 
-  /** Opens a card explaining the whole line with AI. */
-  /** Also for the line still being recognised: it explains what was understood so far. */
+  /** Opens a card explaining the whole line with AI, or as much as was understood of the line being recognised. */
   openLineCard(cueIndex: number, anchor: CardAnchor): void {
     const { track } = this.store.get();
     const cue = this.cueAt(cueIndex);
