@@ -4,6 +4,7 @@ import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import '@/assets/page.css';
 import '@/entrypoints/options/style.css';
+import { PageHeader } from '@/components/Logo';
 import { OPENAI_PRESETS } from '@/lib/ai-presets';
 import { languageOptions } from '@/lib/languages';
 import { sendMessage } from '@/lib/messages';
@@ -299,7 +300,7 @@ function App({ initial, initialSecrets, secretsError }: { initial: Settings; ini
 
   return (
     <main class="options">
-      <h1>Glossa settings</h1>
+      <PageHeader />
       {keyError && <p class="error">{keyError}</p>}
 
       <Listening language={settings.spokenLanguage} saveLanguage={(spokenLanguage) => save({ spokenLanguage })} />
@@ -341,6 +342,10 @@ function App({ initial, initialSecrets, secretsError }: { initial: Settings; ini
           </Field>
         )}
         {settings.translator !== 'browser' && <TestButton label="Test translator" run={() => sendMessage('testTranslator', null)} />}
+        <label class="switch">
+          <input type="checkbox" checked={settings.wordMeaning} onChange={(event) => save({ wordMeaning: event.currentTarget.checked })} />
+          Show the meaning under the word I pick
+        </label>
       </Section>
 
       <Section title="AI model" intro="Optional. Explains words and lines in context, and can translate.">

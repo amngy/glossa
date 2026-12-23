@@ -3,12 +3,21 @@
 
 .glossa-root {
   --glossa-font-size: 24px;
-  --glossa-accent: #8ab4ff;
-  --glossa-saved: #f5c542;
+  /* Egyptian blue on the marble slabs, its light tone and cinnabar on the dark line panels. */
+  --glossa-marble: #f4f6f7;
+  --glossa-ink: #0b1a3d;
+  --glossa-quiet: #4c587a;
+  --glossa-rule: #b6c0d3;
+  --glossa-accent: #1746b0;
+  --glossa-accent-light: #9dbcff;
+  --glossa-saved: #ff7a62;
+  --glossa-panel: rgba(8, 18, 44, 0.92);
+  /* How much a line grows to fit the picked word's meaning, in font sizes of that line. */
+  --glossa-meaning-room: 0.62;
   position: absolute;
   inset: 0;
   pointer-events: none;
-  font-family: 'YouTube Noto', Roboto, 'Noto Sans', system-ui, -apple-system, 'Segoe UI', Arial, sans-serif;
+  font-family: 'Glossa Commissioner', 'YouTube Noto', Roboto, 'Noto Sans', system-ui, -apple-system, 'Segoe UI', Arial, sans-serif;
   color: #fff;
   -webkit-font-smoothing: antialiased;
 }
@@ -63,6 +72,15 @@
   min-height: calc(var(--glossa-font-size) * 5.1);
 }
 
+/* The room grows with the row, or the empty part would take up the meaning and the word would move down. */
+.glossa-growing.glossa-has-meaning .glossa-room {
+  min-height: calc(var(--glossa-font-size) * (3 + var(--glossa-meaning-room)));
+}
+
+.glossa-growing.glossa-has-meaning .glossa-room-translated {
+  min-height: calc(var(--glossa-font-size) * (5.1 + var(--glossa-meaning-room)));
+}
+
 .glossa-growing .glossa-current,
 .glossa-growing .glossa-previous {
   align-items: flex-start;
@@ -75,8 +93,8 @@
 /* The one message about failing translations. */
 .glossa-growing .glossa-room > .glossa-translation {
   padding: 0.1em 0.9em;
-  border-radius: 8px;
-  background: rgba(8, 8, 8, 0.78);
+  border-radius: 3px;
+  background: var(--glossa-panel);
 }
 
 /* ----- subtitle line ----- */
@@ -89,15 +107,15 @@
   align-items: center;
   gap: 0.15em;
   font-size: var(--glossa-font-size);
-  padding: 0.12em 0.5em 0.18em;
-  border-radius: 8px;
-  background: rgba(8, 8, 8, 0.78);
+  padding: 0.12em 0.8em 0.18em;
+  border-radius: 3px;
+  background: var(--glossa-panel);
 }
 
 /* The finished line above the one being recognised: smaller and fainter, still clickable. */
 .glossa-previous {
-  background: rgba(8, 8, 8, 0.5);
-  color: rgba(255, 255, 255, 0.72);
+  background: rgba(8, 18, 44, 0.86);
+  color: #dfe5f2;
 }
 
 .glossa-previous .glossa-line {
@@ -106,19 +124,18 @@
 
 .glossa-previous .glossa-translation {
   font-size: calc(var(--glossa-font-size) * 0.56);
-  color: rgba(230, 230, 230, 0.7);
+  color: #b9c6e6;
 }
 
 .glossa-line {
   font-size: var(--glossa-font-size);
   line-height: 1.35;
   text-align: center;
-  text-shadow: 0 0 2px rgba(0, 0, 0, 0.8);
+  font-weight: 500;
 }
 
 .glossa-word {
   cursor: pointer;
-  border-radius: 4px;
   transition: background-color 0.1s;
 }
 
@@ -127,7 +144,7 @@
 }
 
 .glossa-word-provisional {
-  color: rgba(255, 255, 255, 0.55);
+  color: #b3bdd4;
 }
 
 .glossa-word-saved {
@@ -142,19 +159,62 @@ rt {
 }
 
 .glossa-word-new {
-  text-decoration: underline dotted 1px rgba(255, 255, 255, 0.5);
+  text-decoration: underline dotted 1px rgba(255, 255, 255, 0.7);
   text-underline-offset: 0.2em;
 }
 
-.glossa-word-selected {
-  background: rgba(138, 180, 255, 0.45);
+.glossa-word-selected,
+.glossa-word-selected:hover {
+  position: relative;
+  background: var(--glossa-marble);
+  color: var(--glossa-accent);
+}
+
+/* The readings sit above the picked word's slab, on the dark panel. */
+.glossa-word-selected:has(rt) {
+  background: linear-gradient(var(--glossa-marble) 0 0) bottom / 100% 70% no-repeat;
+}
+
+.glossa-word-selected rt {
+  color: var(--glossa-accent-light);
+}
+
+/* ----- the picked word's meaning, under it ----- */
+
+/* An empty box set lower than the text: it makes this row taller at the bottom only. */
+.glossa-meaning-room {
+  vertical-align: calc(var(--glossa-meaning-room) * -1em);
+}
+
+/* The subtitles hang from the bottom, so they're let down by what the row grew: the word stays where it was. */
+.glossa-has-meaning {
+  margin-bottom: calc(var(--glossa-font-size) * var(--glossa-meaning-room) * -1);
+}
+
+.glossa-has-meaning-above {
+  margin-bottom: calc(var(--glossa-font-size) * 0.72 * var(--glossa-meaning-room) * -1);
+}
+
+.glossa-meaning {
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  transform: translateX(-50%);
+  max-width: 20em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.56em;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #ffb3a3;
 }
 
 .glossa-translation {
   font: inherit;
   font-size: calc(var(--glossa-font-size) * 0.72);
   line-height: 1.35;
-  color: #cfd3da;
+  color: #c9d9ff;
   text-align: center;
   background: none;
   padding: 0;
@@ -185,7 +245,7 @@ rt {
 
 .glossa-translation-action {
   cursor: pointer;
-  color: var(--glossa-accent);
+  color: var(--glossa-accent-light);
   font-size: calc(var(--glossa-font-size) * 0.55);
 }
 
@@ -196,9 +256,11 @@ rt {
   align-items: center;
   gap: 2px;
   padding: 3px 6px;
-  font-size: 12px;
-  background: rgba(28, 28, 28, 0.9);
-  border-radius: 999px;
+  font-size: 13px;
+  background: var(--glossa-marble);
+  color: var(--glossa-ink);
+  border-radius: 3px;
+  box-shadow: 0 2px 10px rgba(0, 6, 24, 0.3);
   visibility: hidden;
   opacity: 0;
   transition: opacity 0.15s, visibility 0.15s;
@@ -216,8 +278,8 @@ rt {
 }
 
 .glossa-brand {
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  font-weight: 700;
+  font-size: 14px;
   padding: 0 6px 0 4px;
   color: var(--glossa-accent);
 }
@@ -225,20 +287,20 @@ rt {
 .glossa-handle {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  height: 28px;
-  border-radius: 999px;
+  gap: 6px;
+  height: 30px;
+  border-radius: 2px;
   cursor: ns-resize;
   touch-action: none;
   user-select: none;
 }
 
 .glossa-handle:hover {
-  background: rgba(255, 255, 255, 0.16);
+  background: #dde4ec;
 }
 
 .glossa-status {
-  color: #ccc;
+  color: var(--glossa-quiet);
   padding: 0 6px;
   max-width: 340px;
 }
@@ -247,19 +309,21 @@ rt {
   width: 1px;
   height: 18px;
   margin: 0 4px;
-  background: rgba(255, 255, 255, 0.2);
+  background: var(--glossa-rule);
 }
 
 .glossa-tool,
 .glossa-icon-button {
   display: inline-flex;
+  flex: none;
   align-items: center;
+  justify-content: center;
   gap: 4px;
-  height: 28px;
-  min-width: 28px;
-  padding: 0 5px;
+  height: 30px;
+  min-width: 30px;
+  padding: 0 6px;
   border: 0;
-  border-radius: 999px;
+  border-radius: 2px;
   background: transparent;
   color: inherit;
   font: inherit;
@@ -268,7 +332,7 @@ rt {
 
 .glossa-tool:hover,
 .glossa-icon-button:hover {
-  background: rgba(255, 255, 255, 0.16);
+  background: #dde4ec;
 }
 
 .glossa-tool:focus-visible,
@@ -280,17 +344,19 @@ rt {
 }
 
 .glossa-tool:disabled {
-  color: #777;
+  color: #75829f;
   background: none;
   cursor: default;
 }
 
 .glossa-tool-dim {
-  color: #aaa;
+  color: var(--glossa-quiet);
 }
 
-.glossa-tool-on {
-  color: var(--glossa-accent);
+.glossa-tool-on,
+.glossa-tool-on:hover {
+  background: var(--glossa-accent);
+  color: #fff;
 }
 
 .glossa-tool-label {
@@ -302,10 +368,10 @@ rt {
   height: 26px;
   margin: 0 2px;
   padding: 0 6px;
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  border-radius: 999px;
-  background: #2a2a2a;
-  color: #fff;
+  border: 1px solid #75829f;
+  border-radius: 2px;
+  background: #fff;
+  color: var(--glossa-ink);
   font: inherit;
 }
 
@@ -315,13 +381,12 @@ rt {
   position: absolute;
   box-sizing: border-box;
   overflow-y: auto;
-  padding: 12px 14px 14px;
-  background: #1f2125;
-  color: #f1f1f1;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 12px;
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.5);
-  font-size: 14px;
+  padding: 14px 18px 16px;
+  background: var(--glossa-marble);
+  color: var(--glossa-ink);
+  border-radius: 3px;
+  box-shadow: 0 4px 20px rgba(0, 6, 24, 0.35);
+  font-size: 15px;
   line-height: 1.45;
   text-align: left;
   cursor: auto;
@@ -331,34 +396,34 @@ rt {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-bottom: 6px;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 2px solid var(--glossa-ink);
 }
 
 .glossa-card-word {
-  font-size: 22px;
+  font-size: 26px;
   font-weight: 600;
+  line-height: 1.2;
 }
 
 .glossa-card-title {
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 600;
 }
 
 .glossa-card-lang {
-  font-size: 12px;
-  color: #9aa0a6;
+  font-size: 13px;
+  color: var(--glossa-quiet);
 }
 
 .glossa-spacer {
   flex: 1;
 }
 
-.glossa-icon-button {
-  color: #c8c8c8;
-}
-
+/* Saved or known: cinnabar, dark enough for the slab. */
 .glossa-saved {
-  color: var(--glossa-saved);
+  color: #c22f19;
 }
 
 .glossa-card-sentence {
@@ -368,7 +433,9 @@ rt {
 
 .glossa-card-translation {
   margin-bottom: 8px;
-  font-size: 16px;
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.25;
   color: var(--glossa-accent);
 }
 
@@ -382,21 +449,21 @@ rt {
 }
 
 .glossa-pos {
-  font-size: 12px;
+  font-size: 13px;
   font-style: italic;
-  color: #9aa0a6;
+  color: var(--glossa-quiet);
 }
 
 .glossa-example {
   font-size: 13px;
   font-style: italic;
-  color: #b8b8b8;
+  color: #33405f;
 }
 
 .glossa-source {
   display: inline-block;
-  font-size: 11px;
-  color: #80868b;
+  font-size: 13px;
+  color: var(--glossa-quiet);
   text-decoration: none;
 }
 
@@ -405,9 +472,9 @@ rt {
 }
 
 .glossa-card-ai {
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--glossa-rule);
 }
 
 .glossa-card-ai p {
@@ -419,18 +486,18 @@ rt {
 }
 
 .glossa-button {
-  padding: 6px 12px;
+  padding: 7px 14px;
   border: 0;
-  border-radius: 999px;
-  background: #8ab4ff;
-  color: #10213f;
+  border-radius: 2px;
+  background: var(--glossa-accent);
+  color: #fff;
   font: inherit;
   font-weight: 600;
   cursor: pointer;
 }
 
 .glossa-button:hover {
-  background: #a8c7ff;
+  background: #103588;
 }
 
 .glossa-link {
@@ -444,9 +511,33 @@ rt {
 }
 
 .glossa-muted {
-  color: #9aa0a6;
+  color: var(--glossa-quiet);
+  font-size: 15px;
+  font-weight: 400;
+}
+
+.glossa-translation.glossa-muted {
+  color: #b3bdd4;
+  font-size: calc(var(--glossa-font-size) * 0.72);
 }
 
 .glossa-error {
-  color: #f28b82;
+  color: #b3260f;
+  font-size: 15px;
+  font-weight: 400;
+}
+
+/* Windows' high contrast mode drops backgrounds: keep what they show. */
+@media (forced-colors: active) {
+  .glossa-word-selected,
+  .glossa-tool-on {
+    outline: 2px solid Highlight;
+  }
+
+  .glossa-card,
+  .glossa-toolbar,
+  .glossa-current,
+  .glossa-previous {
+    border: 1px solid CanvasText;
+  }
 }

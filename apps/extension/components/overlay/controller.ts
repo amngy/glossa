@@ -1042,7 +1042,7 @@ export abstract class SubtitleController {
     if (card?.id === id) this.store.set({ card: { ...card, ...patch } });
   }
 
-  openWordCard(word: string, cueIndex: number, anchor: CardAnchor): void {
+  openWordCard(word: string, cueIndex: number, anchor: CardAnchor, wordStart?: number): void {
     const { track, settings } = this.store.get();
     const cue = this.cueAt(cueIndex);
     if (!track || !cue) return;
@@ -1056,6 +1056,7 @@ export abstract class SubtitleController {
         id,
         kind: 'word',
         word,
+        wordStart,
         cueIndex,
         sentence: cue.text,
         lang,

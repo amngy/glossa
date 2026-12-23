@@ -4,6 +4,7 @@ import { browser, type Browser } from '#imports';
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { applyUpdate, updateWaiting } from '@/lib/app-update';
+import { Logo } from '@/components/Logo';
 import { languageOptions } from '@/lib/languages';
 import { sendMessage } from '@/lib/messages';
 import { CHROME_SPEECH } from '@/lib/chrome-speech';
@@ -234,7 +235,10 @@ function Popup() {
   return (
     <main class="popup">
       <header class="popup-header">
-        <h1>Glossa</h1>
+        <h1>
+          <Logo size={26} />
+          Glossa
+        </h1>
         <label class="switch">
           <input
             type="checkbox"

@@ -56,6 +56,8 @@ export interface Settings {
   autoPause: boolean;
   /** Underline words that are neither saved nor marked as known, so new ones stand out. */
   markNewWords: boolean;
+  /** Show the picked word's translation right under it, as well as in the card. */
+  wordMeaning: boolean;
   /** Readings over the line: pinyin for Chinese, furigana or romaji (from the Japanese readings pack) for Japanese. */
   showReadings: boolean;
   /** How Japanese readings are written: kana over the kanji, or romaji over each word. */
@@ -99,6 +101,7 @@ export const DEFAULT_SETTINGS: Settings = {
   pauseOnHover: true,
   autoPause: false,
   markNewWords: false,
+  wordMeaning: true,
   showReadings: false,
   japaneseReadings: 'kana',
   fontScale: 1,

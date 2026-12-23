@@ -1,3 +1,5 @@
+@import '@/assets/font.css';
+
 /* The overlay window is transparent and covers the screen; only Glossa's own parts take the mouse. */
 html,
 body,
