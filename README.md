@@ -53,6 +53,8 @@ In the Windows app's settings, go to **Browser extension** and press **Set up**.
   <picture>
     <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/media/settings-dark-still.webp">
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/settings-light-still.webp">
+    <source type="image/avif" media="(prefers-color-scheme: dark)" srcset="docs/media/settings-dark.avif">
+    <source type="image/avif" media="(prefers-color-scheme: light)" srcset="docs/media/settings-light.avif">
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/settings-dark.webp">
     <img src="docs/media/settings-light.webp" width="100%" alt="Animation of Glossa's settings: choosing Japanese as the language to listen to, downloading the speech model once, choosing a translator, making the subtitles bigger, and blurring the translation until the mouse is over it.">
   </picture>
