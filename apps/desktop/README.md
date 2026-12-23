@@ -38,10 +38,19 @@ the next screen**, **Settings** and **Quit**.
   Drag "Glossa" to move the subtitles up or down.
 - **An app stays silent for Glossa?** Set **Listen to** in Settings to the output device. Microsoft Teams is
   [reported](https://github.com/microsoft/Windows-classic-samples/issues/414) to need this.
+- **When the sound pauses,** the last line stays on screen, and the sentence goes on where it stopped. The line
+  hides when you switch to another window.
 
-- **Speech under music:** under **Settings → Speech over music** you can add a small model (15 MB) that turns music
-  down before the speech is recognised. It's off until you add it. It helps most when the music is as loud as the
-  speech or louder, needs about half of one processor core, and doesn't stop lyrics from showing up while nobody talks.
+### Better lines
+
+Two more models can be added in Settings. Both run on your computer.
+
+- **More accurate lines** (714 MB): a second model hears the last seconds again and corrects the words and
+  punctuation of the line while it's spoken. A line that has turned white doesn't change any more. It knows 25
+  European languages, not Japanese, Chinese or Korean, and needs about 1 GB more memory, on an NVIDIA graphics card if
+  you have one. In a talk show and in read English it brought the wrong words from about 11 % to 6 %.
+- **Speech over music** (15 MB): a small model turns music down before the speech is recognised. It's off until you
+  add it. It helps most when the music is as loud as the speech or louder, needs about half of one processor core, and doesn't stop lyrics from showing up while nobody talks.
 
 ## The browser extension
 
@@ -78,8 +87,9 @@ browser. If you move the app, open it once from its new place.
 
 - **Windows 11.** On Windows 10, leaving Glossa's own Listen voice out of the sound isn't officially
   supported; if it fails, Glossa listens to the output device instead and hears that voice too.
-- **A fairly fast processor (4 cores or more), or an NVIDIA graphics card** (about 1 GB of its memory) with a recent
-  driver. Glossa uses the graphics card if there is one, and the processor if that fails or if you choose it.
+- **A fairly fast processor (4 cores or more), or an NVIDIA graphics card** (about 1 GB of its memory, 2 GB with
+  the second model) with a recent driver. Glossa uses the graphics card if there is one, and the processor if that
+  fails or if you choose it.
 - **AMD and Intel graphics** may work too, but nobody has tried them yet. The first time you listen, Glossa has the
   graphics card and the processor recognise the same short recording, which can take a minute. It uses the
   graphics card only if it gets the words right and is faster. If it fails later, Glossa goes on with the processor.
@@ -88,6 +98,13 @@ browser. If you move the app, open it once from its new place.
 Linux and macOS: the app builds and opens, but can't listen there yet.
 
 ## What's been tried
+
+On a real PC with Windows 11 and an NVIDIA RTX 3070:
+
+- Live subtitles for real sound in English, with and without the second model.
+- Hovering over a line to pause a video in the browser, subtitles over a full-screen video, and words shared with
+  the extension in Chrome.
+- Recordings of a talk show and of read English and German, for the numbers above.
 
 On GitHub's Windows machines, with every change to the app:
 
@@ -98,16 +115,14 @@ On GitHub's Windows machines, with every change to the app:
   up; Glossa then says that it skipped some speech.
 - Windows lets Glossa capture the sound of all other apps. These machines have no sound, so only silence was
   captured.
-
 - The app is started as each browser would, and saves and returns the list of words.
 
 The extension was added to Chromium on Linux with the steps above, and picked up new files from its folder, both
 at a restart and from the popup. There it also shared words with the app
-both ways, with the app open and closed. Chrome, Edge, Brave and Firefox on Windows haven't been tried.
+both ways, with the app open and closed. Edge, Brave and Firefox on Windows haven't been tried.
 
-Not tried yet: real sound, any real graphics card (NVIDIA, AMD or Intel), other languages in this app, pausing a browser or player by
-hovering, video in full screen, more than one screen, and calls.
-
+Not tried yet: AMD and Intel graphics cards, live sound in other languages than English, the second model without
+an NVIDIA graphics card, video players other than a browser, more than one screen, and calls.
 
 ## Not here yet
 
@@ -128,6 +143,9 @@ What goes out is the same as with the extension: requests to the translator, AI 
 (Wiktionary) you use. Pressing **Download** fetches the speech engine
 ([NeMo-Speech.cpp](https://github.com/NVIDIA/NeMo-Speech.cpp), from GitHub) and the model
 ([Nemotron 3.5](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b), from Hugging Face) once. Adding
+the model for more accurate lines fetches NVIDIA's
+[Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) once, from Hugging Face. Adding
 the model for speech over music fetches [DPDFNet](https://github.com/ceva-ip/DPDFNet) once, from the
 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx/releases/tag/speech-enhancement-models) project on GitHub; it cleans the
 sound inside the app. All of them are pinned and checked by SHA-256. API keys are kept in Windows Credential Manager, not in a file.

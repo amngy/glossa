@@ -20,9 +20,9 @@ a [browser extension](#browser-extension) and a [Windows app](#windows-app).
 
 > **Status:** early. The extension works on YouTube, and on any page with an HTML5 video, in Chrome, Edge, Brave
 > and Firefox on desktop. Netflix, Prime Video, Disney+ and Firefox for Android are experimental and untested.
-> The [Windows app](#desktop-app-windows) shows Glossa over anything that plays on the PC; it's new and has
-> only been tested on GitHub's Windows machines, which have no sound. There's also a [web player](#web-player-build-it-yourself) for your own video files,
-> which you build yourself.
+> The [Windows app](#desktop-app-windows) shows Glossa over anything that plays on the PC; it's new and
+> has been tried on one real PC so far. There's also a [web player](#web-player-build-it-yourself) for your own
+> video files, which you build yourself.
 
 ## Features
 
@@ -263,8 +263,9 @@ An early app that shows Glossa's subtitles over anything that plays on your PC: 
 call. It listens to the PC's sound, recognises the speech on your own computer and shows each line on the
 screen while it's spoken, with the same word cards and translations as the extension. No other program is
 needed; the app downloads its speech model (745 to 845 MB, depending on your graphics card) when you ask
-it to. It can also set up the browser extension. It's only been tested on
-GitHub's Windows machines so far, which have no sound. [Get it here](#windows-app), and see
+it to. For 25 European languages, a second model (714 MB) can correct the words and punctuation as you watch.
+The app can also set up the browser extension. It's been tried on one real PC, with an NVIDIA graphics card and
+English; the rest was checked on GitHub's Windows machines. [Get it here](#windows-app), and see
 [apps/desktop/README.md](apps/desktop/README.md) for how to use it and what has been tried.
 
 ## Other sites
@@ -400,7 +401,8 @@ last 30 videos, until you delete them in Settings → Optional packs.
 
 The [desktop app](#desktop-app-windows) sends the same requests to the same services and keeps API keys in your
 system's credential store. The PC's sound is recognised on your computer and is never saved or sent. Its speech
-engine (GitHub) and speech model (Hugging Face) are downloaded once, when you press Download.
+engine (GitHub) and speech model (Hugging Face) are downloaded once, when you press Download. So are the two models
+you can add in its settings, for more accurate lines (Hugging Face) and for speech over music (GitHub).
 The [web player](#web-player-build-it-yourself) makes the same requests as the extension, and no others: the
 dictionary, and the translator and AI model you chose. Your videos and subtitle files are opened from your
 device and never uploaded. Its settings, keys and saved words are kept in the browser's storage for the
