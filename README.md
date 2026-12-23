@@ -21,6 +21,13 @@
   </picture>
 </p>
 
+<details>
+<summary><b>▶ Watch it with music</b> (36 seconds)</summary>
+
+https://github.com/user-attachments/assets/f43a1425-5b42-4905-9dba-58fb51ed62dc
+
+</details>
+
 ## What it does
 
 - **Click a word** to see what it means, with a dictionary entry. Connect an AI model if you'd like it explained in its
@@ -50,13 +57,13 @@ Both are free and [open source](#license), with no account and no ads.
 2. Open it. Windows may say **"Windows protected your PC"**, because Glossa has no paid certificate that tells Windows who
    made it. Click **More info**, then **Run anyway**. The code is public, so anyone can check what it does.
 3. Glossa's settings open. Choose the language you listen to and press **Download**. This gets the speech model, once
-   (about 745 MB, or 845 MB with an NVIDIA graphics card).
+   (745 to 845 MB, depending on your graphics card).
 4. Under **Translation**, choose a translator. Without one, you still get dictionary entries.
    [Which one should I pick?](#translation-and-ai-options)
 5. Play something.
 
-It's made for Windows 11, with a fairly fast processor or an NVIDIA graphics card. AMD and Intel graphics cards aren't
-used yet; Glossa runs on the processor there. More about the app: [Desktop app](#desktop-app-windows).
+It's made for Windows 11, with a fairly fast processor or an NVIDIA graphics card. AMD and Intel graphics are
+used if they turn out faster than the processor, which hasn't been tried on a real one yet. More about the app: [Desktop app](#desktop-app-windows).
 
 ### Browser extension
 
@@ -150,7 +157,8 @@ services it talks to, and you can run every one of them yourself.
   "line" pause buttons). Jump to the previous or next line, or replay the current one.
 - **Explain a line.** Ask the AI to break down a whole sentence.
 - **Saved words.** Star words as you watch. They stay highlighted in later videos. Export them as CSV or
-  as an Anki deck, along with the sentence they appeared in. Mark words you already know with the check on
+  as an Anki deck, along with the sentence they appeared in, or [back them up](#saved-words-and-anki) and restore them. The
+  desktop app can share the same list. Mark words you already know with the check on
   the word card: they're never highlighted. In Settings you can also underline every word you haven't
   saved or marked, so the new ones stand out.
 - **Readings (optional).** Chinese lines can show pinyin over each character, with the tone marks the word
@@ -200,7 +208,7 @@ word fits. AI translation uses them the same way, and DeepL gets them as context
 | --- | --- | --- |
 | Built into the browser | Free, on your device | Chrome's own model (Gemini Nano). Chrome 138+ on a computer with 22 GB free disk space and a GPU with more than 4 GB of memory or 16 GB of RAM. Writes English, Spanish, Japanese, German and French. |
 | Glossa's on-device model | Free, on your device | Downloads [Qwen3.5](https://huggingface.co/Qwen) once and runs it on your graphics card with [WebLLM](https://github.com/mlc-ai/web-llm), even offline. Pick Standard (1.1 GB, recommended), Large (2.4 GB, needs about 4 GB of GPU memory) or Best (5.1 GB, needs about 8 GB). Chrome and Edge only for now. |
-| Claude (Anthropic) | Pay per use | Paste an API key from [console.anthropic.com](https://console.anthropic.com). Defaults to Claude Opus 5.5. The best explanations. |
+| Claude (Anthropic) | Pay per use | Paste an API key from [console.anthropic.com](https://console.anthropic.com). Defaults to Claude Sonnet 5.6. The best explanations, at about $0.002 each. |
 | Ollama, LM Studio or another server | Free if you run it | Any OpenAI-compatible server: [Ollama](https://ollama.com) (`http://localhost:11434`), [LM Studio](https://lmstudio.ai) (`http://localhost:1234/v1`), OpenRouter, a vLLM server, and so on. Good models: `gemma4:e4b` (best in our Japanese test), `qwen3.5:9b` or `qwen3.5:4b`. |
 
 How local models compare on Japanese → English (40 lines and words from
@@ -234,6 +242,15 @@ gives; `EVAL_SUITE=ja-en-hard.json`) separates the small models: `gemma4:12b-it-
 models are not clearly better than `gemma4:e4b`, only slower on an 8 GB card, so `gemma4:e4b` stays the
 recommendation. With 16 GB or more of video memory, `gemma4:26b-a4b` or `gemma4:31b` fit entirely and are
 worth trying; nobody has measured them on such a card yet.
+
+How Claude models compare on explanations (77 words and lines in 27 languages from `explain.json`, December 2026).
+Two Claude models judged the answers without seeing which model wrote them, so the counts are a guide:
+
+| Model | No flaw (reviewer 1 / 2) | Median per call | Cost each |
+| --- | --- | --- | --- |
+| `claude-sonnet-5-6` (default) | 74 / 71 of 77 | 1.3 s | $0.0019 |
+| `claude-opus-5-5` | 75 / 72 of 77 | 2.6 s | $0.0054 |
+| `claude-haiku-5-5` at medium effort (Glossa sends low) | 62 / 47 of 77 | 2.7 s | $0.0003 |
 
 Both sections have a **Test** button. Ollama normally refuses requests from browser extensions; Glossa
 handles that for you in Chrome and Edge. If you still get a 403 (for example in Firefox), set the environment
@@ -271,8 +288,8 @@ CUDA 13), [uv](https://docs.astral.sh/uv/) and Chrome, Edge or Brave.
    740 MB, Hugging Face) into `apps/companion/nemotron`. Both Nemotron files are pinned and checked by SHA-256.
 2. Restart the browser and reload Glossa. The extension ID is fixed by the `key` in `wxt.config.ts`.
 3. In Settings → Optional packs, turn on **Use the desktop companion for speech recognition**. The
-   browser asks for the "nativeMessaging" permission, and the switch shows whether the companion answers
-   and which models it runs (the first answer takes a few seconds while it loads the model).
+   switch shows whether the companion answers and which models it runs (the first answer takes a few seconds
+   while it loads the model).
 
 The companion only runs while the browser has it open, has no window, and reads audio only from Glossa
 over the browser's native messaging. After step 1 it never goes online.
@@ -282,7 +299,7 @@ over the browser's native messaging. After step 1 it never goes online.
 An early app that shows Glossa's subtitles over anything that plays on your PC: a browser, a video player, a
 call. It listens to the PC's sound, recognises the speech on your own computer and shows each line on the
 screen while it's spoken, with the same word cards and translations as the extension. No other program is
-needed; the app downloads its speech model (about 745 MB, or 845 MB with an NVIDIA graphics card) when you ask
+needed; the app downloads its speech model (745 to 845 MB, depending on your graphics card) when you ask
 it to. It can also set up the browser extension. It's only been tested on
 GitHub's Windows machines so far, which have no sound. [Get it here](#windows-app), and see
 [apps/desktop/README.md](apps/desktop/README.md) for how to use it and what has been tried.
@@ -428,6 +445,10 @@ player's address, on that device only. A web page has no separate background scr
 page code reads the keys; nothing else runs on that address if you serve only the player there. If you'd
 rather store no keys at all, use a server on your own network (Ollama, LM Studio, LibreTranslate).
 
+Saved words that you [share with the desktop app](#saved-words-and-anki) stay on this computer, in a file in the app's
+folder. The browser itself starts the app's program to read and write it (native messaging), so there's no
+network connection and no port that a website could reach. Only Glossa's extension is let in.
+
 API keys stay in your browser's extension storage on this device. They aren't synced, and only Glossa's
 background script and its settings page read them. Glossa asks for permission to reach a server only when you save a setting
 that uses it.
@@ -534,6 +555,15 @@ Saved words are on the settings page under **Saved words**:
 - **Export for Anki**: a text file. In Anki, choose **File → Import** and pick it. The fields, HTML and tags
   are set up automatically. Each card shows the word and its sentence on the front, and the translation,
   definition and translated sentence on the back.
+- **Back up** and **Restore a backup**: one file with your saved and known words, without settings or API keys.
+  Restoring only adds words. It works in the extension and in the desktop app, in either direction.
+- **Share words with Glossa's desktop app**: one list for the extension and the [desktop app](#desktop-app-windows)
+  on this computer. It's on by itself if the app set the extension up. Each keeps a full copy, so both work
+  alone, and removing the extension or changing browsers doesn't lose words: a newly added extension gets them from
+  the app. A word deleted in one is deleted in the other. It works while the app is closed, as long as the app has
+  been opened once. Firefox asks for permission to exchange messages with the app.
+
+Without the desktop app, removing the extension deletes its words, so make a backup first.
 
 ## Build from source
 
@@ -581,6 +611,7 @@ pnpm test           # unit tests (Vitest)
 pnpm --filter @glossa/core eval qwen3:8b   # Japanese→English translation check against a local Ollama model
                                            # (EVAL_SUITE=es-en.json for Spanish→English)
 pnpm --filter @glossa/core eval:gloss qwen3:8b   # word-order gloss check (Japanese, Korean, Hindi)
+pnpm --filter @glossa/core eval:explain   # compares Claude models on explanations (uses your API key; about $1, stops before $1.50)
 pnpm typecheck
 pnpm build
 pnpm --filter @glossa/extension zip   # a .zip of the build
@@ -601,6 +632,7 @@ packages/core        Platform-independent logic, no browser APIs
   src/providers      Translators, Wiktionary, AI models (Claude, OpenAI-compatible, the browser's built-in model), prompts
   src/asr            Speech: cutting audio at pauses, WebM demuxing, live lines, the companion protocol
   src/vocab.ts       CSV and Anki export
+  src/word-list.ts   Merging two copies of the saved words, and the file format of backups
 apps/companion       Desktop companion: GPU speech recognition over native messaging (Python, Windows installer)
 apps/desktop         Desktop app (Tauri, Windows): the extension's overlay over anything that plays, from the PC's sound; see its README
 apps/extension       Browser extension (WXT + Preact, Manifest V3)
