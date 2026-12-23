@@ -34,7 +34,8 @@ const REST: f32 = 5.0;
 /// What it hears this close to the end of the sound isn't trusted yet: the word may go on.
 const EDGE: f32 = 0.5;
 /// A word stays as the second model heard it with this many seconds of sound after it.
-const FIXED: f32 = 2.0;
+/// With 2 s, more words were wrong in Hungarian (18.3 % against 16.3 %).
+const FIXED: f32 = 3.0;
 /// With less sound than this it sometimes makes words up ("Of course.", at the start of German recordings), so
 /// until then its words only count once the engine heard some too.
 const ENOUGH: f32 = 4.0;
