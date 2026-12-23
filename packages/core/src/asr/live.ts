@@ -14,7 +14,7 @@ export function learnerDelayTarget(current: number, seekableStart: number, seeka
 /** A live line split by how sure the recogniser is. `settled` and `translatable` are prefixes of `text`. */
 export interface LiveText {
   text: string;
-  /** Words that stayed the same across two updates (or everything, once the line is final). */
+  /** As many words as once stayed the same across two updates (or everything, once the line is final). */
   settled: string;
   /** `settled` without its last few words: the part worth sending to a translator. */
   translatable: string;
@@ -29,8 +29,9 @@ function agreedLength(a: readonly string[], b: readonly string[]): number {
 
 /**
  * Splits the hypotheses of a line being recognised into settled and provisional text (the
- * LocalAgreement idea: a word is settled once two updates in a row agree on it). A settled prefix
- * never shrinks unless a later hypothesis contradicts it. Feed one line at a time; `final` ends it.
+ * LocalAgreement idea: a word is settled once two updates in a row agree on it). The settled part never
+ * gets shorter: a correction changes its words, but words that turned white don't turn grey again. Feed one
+ * line at a time; `final` ends it.
  */
 export class LiveLine {
   private previous: string[] = [];
@@ -45,11 +46,8 @@ export class LiveLine {
   update(text: string, final = false): LiveText {
     const tokens = tokenize(text, this.lang);
     const parts = tokens.map((token) => token.text);
-    let count = final ? parts.length : agreedLength(this.previous, parts);
-    // A hypothesis that still starts with what was settled keeps it, even if the last update disagreed.
-    if (!final && this.settledCount <= parts.length && agreedLength(this.previous.slice(0, this.settledCount), parts) === this.settledCount) {
-      count = Math.max(count, this.settledCount);
-    }
+    // The last word may still grow, so it settles only by agreement.
+    const count = final ? parts.length : Math.max(agreedLength(this.previous, parts), Math.min(this.settledCount, parts.length - 1));
     this.previous = parts;
     this.settledCount = count;
 

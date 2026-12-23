@@ -2,7 +2,8 @@
 //! guesses each one before it hears what follows, writes few full stops and ends its lines at pauses, wherever
 //! they fall in the sentence. If the viewer added the second model (parakeet.rs), that one hears the same sound
 //! again every second or so, with what comes before and after. Its words replace the engine's while the line is
-//! still being spoken, and its full stops end the lines. A finished line never changes.
+//! still being spoken, and its full stops end the lines. Once it heard enough of what follows, a word stays as it
+//! is, so that only the end of the line still changes. A finished line never does.
 
 use super::engine::{Heard, Recognizer, Stream};
 use super::parakeet::{Passes, Word};
@@ -12,8 +13,9 @@ const RATE: usize = super::audio::RATE;
 
 /// Longer lines than this many letters fill more than two rows.
 const LONG: usize = 100;
-/// A line that has to be cut keeps at least this much.
-const SHORT: usize = 35;
+/// A line that has to be cut keeps at least this much. The overlay adds the next words to a shorter line
+/// (`LONGEST_START` in its controller), which would only be cut again.
+const SHORT: usize = 56;
 /// And leaves at least this much for the next one.
 const LEAST: usize = 20;
 /// This many words have to follow before the end of a sentence is believed.
@@ -31,6 +33,8 @@ const STEP: f32 = 1.2;
 const REST: f32 = 5.0;
 /// What it hears this close to the end of the sound isn't trusted yet: the word may go on.
 const EDGE: f32 = 0.5;
+/// A word stays as the second model heard it with this many seconds of sound after it.
+const FIXED: f32 = 2.0;
 /// With less sound than this it sometimes makes words up ("Of course.", at the start of German recordings), so
 /// until then its words only count once the engine heard some too.
 const ENOUGH: f32 = 4.0;
@@ -148,18 +152,41 @@ fn cut(units: &[Unit], quiet: f32, more: usize) -> Option<usize> {
     comma.or_else(breath).or_else(|| fits(LONG * 4 / 5).last().copied()).or(over)
 }
 
-/// How many of the engine's units are the same speech as `words`: the fewest differences win, and times help.
+/// How different two words are, from 0 to 1. Accents hardly matter ("franciak", "franciák").
+fn unlike(a: &str, b: &str) -> f32 {
+    if a == b {
+        return 0.0;
+    }
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for x in &a {
+        let mut diagonal = row[0];
+        row[0] += 1;
+        for at in 1..row.len() {
+            let best = (diagonal + usize::from(b[at - 1] != *x)).min(row[at] + 1).min(row[at - 1] + 1);
+            diagonal = std::mem::replace(&mut row[at], best);
+        }
+    }
+    row[b.len()] as f32 / a.len().max(b.len()).max(1) as f32
+}
+
+/// How many of the engine's units are the same speech as `words`: the fewest differences win, and times help. A
+/// short word is missed or added more easily than a long one.
 fn aligned(words: &[Unit], units: &[Unit]) -> usize {
     let Some(last) = words.last() else { return 0 };
+    let extra = |word: &str| 0.5 + word.chars().count().min(4) as f32 / 8.0;
     let plain: Vec<String> = units.iter().map(Unit::plain).collect();
-    let mut row: Vec<f32> = (0..=units.len()).map(|n| n as f32).collect();
+    let alone: Vec<f32> = plain.iter().map(|word| extra(word)).collect();
+    let mut row = vec![0.0; units.len() + 1];
+    for at in 0..units.len() {
+        row[at + 1] = row[at] + alone[at];
+    }
     for word in words {
         let word = word.plain();
         let mut diagonal = row[0];
-        row[0] += 1.0;
+        row[0] += extra(&word);
         for at in 1..row.len() {
-            let same = if plain[at - 1] == word { 0.0 } else { 1.0 };
-            let best = (diagonal + same).min(row[at] + 1.0).min(row[at - 1] + 1.0);
+            let best = (diagonal + unlike(&plain[at - 1], &word)).min(row[at] + extra(&word)).min(row[at - 1] + alone[at - 1]);
             diagonal = std::mem::replace(&mut row[at], best);
         }
     }
@@ -408,9 +435,13 @@ impl Lines {
         self.took = answer.took;
         match answer.words {
             Ok(words) => {
+                let fixed = self.words.iter().take_while(|word| word.end <= self.heard - FIXED).count();
+                self.words.truncate(fixed);
                 self.heard = until;
                 let guess = until < ENOUGH && !over && self.recent.is_empty() && self.first().is_empty();
-                self.words = if guess { Vec::new() } else { self.after_done(&words) };
+                if !guess {
+                    self.words.extend(self.after_done(&words));
+                }
                 self.settle(over, still, out);
             }
             Err(error) => {
@@ -422,7 +453,7 @@ impl Lines {
         true
     }
 
-    /// The words after the last finished one, which it may hear at a slightly different time now.
+    /// The words after the last one that stays, which it may hear at a slightly different time now.
     fn after_done(&self, words: &[Word]) -> Vec<Unit> {
         let before = self.dropped as f32 / RATE as f32;
         let words: Vec<Unit> = words
@@ -430,14 +461,15 @@ impl Lines {
             .filter(|word| !word.text.trim().is_empty())
             .map(|word| Unit { text: word.text.trim().into(), spaced: true, start: before + word.start, end: before + word.end })
             .collect();
-        let Some(last) = &self.last else { return words.into_iter().filter(|word| word.middle() > self.done).collect() };
+        let done = self.words.last().map_or(self.done, |word| word.end.max(self.done));
+        let Some(last) = self.words.last().or(self.last.as_ref()) else { return words.into_iter().filter(|word| word.middle() > done).collect() };
         // Before a pause, a word can seem to last much longer than the first time.
         let distance = |word: &Unit| (word.middle() - last.middle()).abs().min((word.start - last.start).abs());
         let same = words.iter().enumerate().filter(|(_, word)| word.plain() == last.plain() && distance(word) < 0.4);
         match same.min_by(|(_, a), (_, b)| distance(a).total_cmp(&distance(b))) {
             Some((at, _)) => words[at + 1..].to_vec(),
             // It's written differently now ("sixes", "6s"), so only the times are left to go by.
-            None => words.into_iter().filter(|word| word.middle() > self.done && word.start > last.middle()).collect(),
+            None => words.into_iter().filter(|word| word.middle() > done && word.start > last.middle()).collect(),
         }
     }
 }
@@ -666,6 +698,27 @@ pub mod tests {
         let (_, out) = run(vec![partial(1.0, "one two"), line(2.5, 0.2, 1.0, "one two"), partial(3.0, "three")], broken, 4.0);
         assert_eq!(finals(&out), ["one two"]);
         assert_eq!(out.last(), Some(&Heard::Partial("three".into())));
+    }
+
+    #[test]
+    fn a_word_heard_twice_isnt_shown_twice() {
+        let of = |text: &str, start: f32| units(text, start, start + 0.3);
+        assert_eq!(aligned(&of("p franciák", 1.0), &of("pont a franciak", 1.0)), 3);
+        assert_eq!(aligned(&of("p franciák", 1.0), &of("pont a franciak miatt", 1.0)), 3);
+        assert_eq!(aligned(&of("one two", 1.0), &of("one two two", 1.0)), 2);
+    }
+
+    #[test]
+    fn words_stay_once_enough_was_heard_after_them() {
+        // It changes its mind about the first word with every second of sound.
+        let listen = |sound: &[f32]| {
+            let word = |text: &str, start, end| Word { text: text.into(), start, end };
+            Ok(vec![word(&format!("word{}", sound.len() / RATE), 1.0, 1.4), word("next", 1.5, 1.8)])
+        };
+        let (_, out) = run(vec![partial(1.9, "work next"), partial(5.0, "work next and")], Some(Arc::new(Now(listen, Mutex::new(None)))), 9.0);
+        let shown: Vec<&str> = out.iter().map(|item| match item { Heard::Partial(text) | Heard::Final { text, .. } => text.as_str() }).collect();
+        let last = shown.iter().filter_map(|text| text.split(' ').next()).collect::<std::collections::BTreeSet<_>>();
+        assert!(last.len() <= 4, "{shown:?}");
     }
 
     #[test]

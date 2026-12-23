@@ -31,6 +31,54 @@
   pointer-events: auto;
 }
 
+.glossa-room {
+  display: contents;
+}
+
+.glossa-room > * {
+  pointer-events: auto;
+}
+
+/* Lines that show up word by word start at a fixed left edge and keep room for a second row and the translation,
+ * so words only appear at the end and nothing that's already there moves. Two rows hold the longest line. */
+.glossa-growing {
+  width: calc(var(--glossa-font-size) * 34);
+  align-items: flex-start;
+}
+
+.glossa-growing > .glossa-toolbar {
+  align-self: center;
+}
+
+.glossa-growing .glossa-room {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-height: calc(var(--glossa-font-size) * 3);
+  pointer-events: none;
+}
+
+.glossa-growing .glossa-room-translated {
+  min-height: calc(var(--glossa-font-size) * 5.1);
+}
+
+.glossa-growing .glossa-current,
+.glossa-growing .glossa-previous {
+  align-items: flex-start;
+}
+
+.glossa-growing :is(.glossa-line, .glossa-gloss, .glossa-translation) {
+  text-align: left;
+}
+
+/* The one message about failing translations. */
+.glossa-growing .glossa-room > .glossa-translation {
+  padding: 0.1em 0.9em;
+  border-radius: 8px;
+  background: rgba(8, 8, 8, 0.78);
+}
+
 /* ----- subtitle line ----- */
 
 /* A line and its translation share one panel, so the subtitles read as one block, not a stack of boxes. */

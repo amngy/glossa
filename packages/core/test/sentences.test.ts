@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { endsSentence, joinSentences, joinText } from '../src';
+import { endsSentence, joinSentences, joinText, lineLength } from '../src';
 
 describe('joinSentences', () => {
   it('joins fragments split by short pauses, up to the sentence end', () => {
@@ -29,6 +29,19 @@ describe('joinSentences', () => {
   it('leaves lines apart that would fill more than two rows together', () => {
     const cues = Array.from({ length: 4 }, (_, i) => ({ start: i * 2, end: i * 2 + 1.8, text: 'and then they told me to clean the bolts' }));
     expect(joinSentences(cues).map((cue) => cue.text.length)).toEqual([81, 81]);
+  });
+
+  it('joins nothing to a line that is already long, if asked', () => {
+    const cues = [
+      { start: 0, end: 1.5, text: 'So when I got' },
+      { start: 2, end: 3, text: 'home the door' },
+      { start: 3.4, end: 4.5, text: 'was open' },
+    ];
+    expect(joinSentences(cues, { maxFirst: 20 }).map((cue) => cue.text)).toEqual(['So when I got home the door', 'was open']);
+  });
+
+  it('counts wide characters twice', () => {
+    expect(lineLength('今日は good')).toBe(11);
   });
 
   it('knows sentence ends and seams', () => {

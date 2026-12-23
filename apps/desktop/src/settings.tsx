@@ -317,7 +317,7 @@ function App({ initial, initialSecrets, secretsError }: { initial: Settings; ini
       </Section>
 
       <Section title="Translation" intro="Used for word cards and for each line.">
-        <Field label="Translator">
+        <Field label="Translator" hint={settings.translator === 'browser' ? 'Until you choose one, lines show without a translation.' : undefined}>
           <select value={settings.translator} onChange={(event) => save({ translator: event.currentTarget.value as Settings['translator'] })}>
             {settings.translator === 'browser' && <option value="browser">Choose a translator</option>}
             <option value="libretranslate">LibreTranslate (run it yourself, free)</option>

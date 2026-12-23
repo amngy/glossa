@@ -128,10 +128,21 @@ function Line({
   );
 }
 
+function translates({ settings, track }: OverlayState): boolean {
+  return !!track && settings.translationDisplay !== 'hide' && baseLanguage(track.lang) !== baseLanguage(settings.nativeLanguage);
+}
+
+function Retry({ message, onClick }: { message: string; onClick: () => void }) {
+  return (
+    <button class="glossa-translation glossa-translation-action" title={message} onMouseDown={keepFocus} onClick={onClick}>
+      Translation failed: retry
+    </button>
+  );
+}
+
 function Translation({ index, state, controller }: { index: number; state: OverlayState; controller: SubtitleController }) {
-  const { settings, track } = state;
-  if (!track || settings.translationDisplay === 'hide') return null;
-  if (baseLanguage(track.lang) === baseLanguage(settings.nativeLanguage)) return null;
+  const { settings } = state;
+  if (!translates(state)) return null;
 
   const fromTrack = controller.translationFromTrack(index);
   const own = state.lineTranslations.get(index);
@@ -158,19 +169,24 @@ function Translation({ index, state, controller }: { index: number; state: Overl
         </button>
       );
     case 'error':
-      return (
-        <button
-          class="glossa-translation glossa-translation-action"
-          title={line.message}
-          onMouseDown={keepFocus}
-          onClick={() => controller.translateLineNow(index)}
-        >
-          Translation failed: retry
-        </button>
-      );
+      // Lines that show up word by word share one message below them.
+      return wordByWord(state) ? null : <Retry message={line.message} onClick={() => controller.translateLineNow(index)} />;
     default:
       return null;
   }
+}
+
+const wordByWord = (state: OverlayState): boolean => !!state.wordByWord && state.trackKey === TRANSCRIPT_KEY;
+
+/** Says once that translating fails, and keeps saying it until a line is translated. */
+function TranslationFailed({ indexes, state, controller }: { indexes: number[]; state: OverlayState; controller: SubtitleController }) {
+  if (!translates(state)) return null;
+  for (const index of indexes) {
+    const line = state.lineTranslations.get(index);
+    if (line?.state === 'error') return <Retry message={line.message} onClick={() => controller.translateLineNow(index)} />;
+    if (line && line.state !== 'loading') return null;
+  }
+  return null;
 }
 
 /**
@@ -398,6 +414,7 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
       : undefined;
   const previous = previousIndex !== undefined ? track?.cues[previousIndex] : undefined;
   const fontSize = Math.round(Math.min(44, Math.max(15, state.playerHeight * 0.042 * settings.fontScale)));
+  const growing = wordByWord(state);
   const canExplain = settings.ai.provider !== 'none';
   const baseline = state.controlsHeight > 0 ? state.controlsHeight : state.playerHeight * 0.035;
   const roomAbove = ((state.playerHeight - subsHeight - baseline) / state.playerHeight) * 100;
@@ -412,7 +429,7 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
     <div ref={rootRef} class="glossa-root" style={{ '--glossa-font-size': `${fontSize}px`, ...placement }}>
       <div
         ref={subsRef}
-        class={`glossa-subs${state.hovering || state.controlsVisible ? ' glossa-show-toolbar' : ''}${state.card ? ' glossa-has-card' : ''}`}
+        class={`glossa-subs${state.hovering || state.controlsVisible ? ' glossa-show-toolbar' : ''}${state.card ? ' glossa-has-card' : ''}${growing ? ' glossa-growing' : ''}`}
         style={{ bottom: `calc(${state.controlsHeight > 0 ? `${state.controlsHeight}px` : '3.5%'} + ${raise}%)` }}
         onMouseEnter={() => controller.hoverStart()}
         onMouseLeave={() => controller.hoverEnd()}
@@ -432,10 +449,15 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
           </div>
         )}
         {cue && (
-          <div class="glossa-current">
-            <Line cue={cue} index={cueIndex} state={state} controller={controller} anchorFor={anchorFor} settledLength={live?.settledLength} />
-            <Gloss index={cueIndex} state={state} />
-            <Translation index={cueIndex} state={state} controller={controller} />
+          <div class={`glossa-room${growing && translates(state) && controller.hasTranslator() ? ' glossa-room-translated' : ''}`}>
+            <div class="glossa-current">
+              <Line cue={cue} index={cueIndex} state={state} controller={controller} anchorFor={anchorFor} settledLength={live?.settledLength} />
+              <Gloss index={cueIndex} state={state} />
+              <Translation index={cueIndex} state={state} controller={controller} />
+            </div>
+            {growing && (
+              <TranslationFailed indexes={previousIndex === undefined ? [cueIndex] : [cueIndex, previousIndex]} state={state} controller={controller} />
+            )}
           </div>
         )}
         {state.card && <WordCard card={state.card} state={state} controller={controller} />}
