@@ -1,0 +1,58 @@
+[← Glossa](../README.md)
+
+# Privacy
+
+Glossa has no server, collects no analytics, and never sees your data. Only these requests leave your
+browser:
+
+- **Wiktionary** (`en.wiktionary.org`): words you click, to look up definitions.
+- **The translator you chose**: words and lines you look at, and, for transcribed Japanese, Korean or Hindi
+  with the word-order gloss on, the pieces of each line. The built-in browser translator runs on your
+  device and sends nothing.
+- **The AI model you chose**, if any: the word or line you ask about, with the lines around it, or the
+  word when you press "Look up with AI". The two on-device options send nothing.
+- **Hugging Face**, once, if you download Glossa's on-device model, and once per speech or voice pack you
+  install. Hugging Face sees the download only; the audio and the words read aloud never leave your device.
+- **Google**, once per language, if you turn on Chrome's built-in speech recognition in Settings and press the
+  download button: a speech pack of about 60 MB. Google sees the download only. Recognition then runs on your
+  device, and Glossa never uses Chrome's cloud recognizer: if the pack is missing or the browser can't keep
+  recognition on the device, it stops instead. Only Google Chrome gets these packs: Brave, Chromium and Chrome for
+  Testing offer the download but never finish it, so Glossa gives up after five minutes.
+- **jsDelivr** (`cdn.jsdelivr.net`), once per pack, when you press Install on an [optional pack](sound-and-packs.md#optional-packs).
+  Nothing is requested from it otherwise.
+- **Desktop companion** (optional): the audio goes to a program on your computer, never over the
+  network. Only the one-time installs reach out: PyPI (Python packages, CUDA libraries), Hugging Face
+  (models) and GitHub (NVIDIA's NeMo-Speech.cpp release).
+- **YouTube**: Glossa reads the caption files the YouTube player already downloads, and, with
+  "transcribe ahead" on, the audio it already downloaded. Neither is a new request.
+- **The server of a video file**, only with "transcribe ahead" on and only after you start transcribing a page
+  that plays a plain MP4 file and allow access to that server: Glossa downloads the file's index and the
+  audio ahead of the playhead from it (see [Subtitles from sound](sound-and-packs.md#subtitles-from-sound)). Nothing is sent
+  to it but the requests for those parts of the file.
+
+On other sites Glossa only reads the subtitle tracks the page already loaded, or the file you pick. It
+sends nothing to those sites. On Stremio Web it reads the subtitle files and list Stremio already downloaded;
+that's no new request either. On Crunchyroll it downloads one subtitle file per episode (two if there's
+one in the spoken language) from Crunchyroll's own servers, the site you're watching. On Netflix it
+downloads up to two subtitle files per title, from the addresses Netflix's own player lists. On Prime
+Video it does the same with the files Prime Video's player lists; if the player's own listing has no
+subtitles, Glossa asks Amazon once more with the player's own request. On Disney+ it downloads the
+title's playlist and the subtitle pieces of up to two languages, from the addresses Disney+'s own player
+was given.
+
+Transcripts of YouTube videos you transcribed (the video ID and the lines) stay in the same storage, for the
+last 30 videos, until you delete them in Settings → Optional packs.
+
+The [desktop app](install.md#desktop-app-windows) sends the same requests to the same services and keeps API keys in your
+system's credential store. The PC's sound is recognised on your computer and is never saved or sent. Its speech
+engine (GitHub) and speech model (Hugging Face) are downloaded once, when you press Download.
+The [web player](web-player.md#web-player-build-it-yourself) makes the same requests as the extension, and no others: the
+dictionary, and the translator and AI model you chose. Your videos and subtitle files are opened from your
+device and never uploaded. Its settings, keys and saved words are kept in the browser's storage for the
+player's address, on that device only. A web page has no separate background script, so the player's own
+page code reads the keys; nothing else runs on that address if you serve only the player there. If you'd
+rather store no keys at all, use a server on your own network (Ollama, LM Studio, LibreTranslate).
+
+API keys stay in your browser's extension storage on this device. They aren't synced, and only Glossa's
+background script and its settings page read them. Glossa asks for permission to reach a server only when you save a setting
+that uses it.
