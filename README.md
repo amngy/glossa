@@ -17,7 +17,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/glossa-loop-still.webp">
-    <img src="docs/media/glossa-loop.webp" width="960" alt="Animation: sound turns into a Japanese subtitle, a click on the word 海 shows that it means sea, and the same works for a show, a game and a podcast.">
+    <img src="docs/media/glossa-loop.webp" width="100%" alt="Animation: sound turns into a Japanese subtitle, a click on the word 海 shows that it means sea, and the same works for a show, a game and a podcast.">
   </picture>
 </p>
 
@@ -90,7 +90,7 @@ folder's contents with the new zip's and click the reload button on the extensio
     <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/media/settings-dark-still.webp">
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/settings-light-still.webp">
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/settings-dark.webp">
-    <img src="docs/media/settings-light.webp" width="960" alt="Animation of Glossa's settings: choosing Japanese as the language to listen to, downloading the speech model once, choosing a translator, making the subtitles bigger, and blurring the translation until the mouse is over it.">
+    <img src="docs/media/settings-light.webp" width="100%" alt="Animation of Glossa's settings: choosing Japanese as the language to listen to, downloading the speech model once, choosing a translator, making the subtitles bigger, and blurring the translation until the mouse is over it.">
   </picture>
 </p>
 
