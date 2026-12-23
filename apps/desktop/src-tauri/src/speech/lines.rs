@@ -31,6 +31,9 @@ const STEP: f32 = 1.2;
 const REST: f32 = 5.0;
 /// What it hears this close to the end of the sound isn't trusted yet: the word may go on.
 const EDGE: f32 = 0.5;
+/// With less sound than this it sometimes makes words up ("Of course.", at the start of German recordings), so
+/// until then its words only count once the engine heard some too.
+const ENOUGH: f32 = 4.0;
 /// No line is this long, whatever happens.
 const WINDOW: f32 = 40.0;
 /// Finished words are remembered this long, since the engine may only say them now.
@@ -406,7 +409,8 @@ impl Lines {
         match answer.words {
             Ok(words) => {
                 self.heard = until;
-                self.words = self.after_done(&words);
+                let guess = until < ENOUGH && !over && self.recent.is_empty() && self.first().is_empty();
+                self.words = if guess { Vec::new() } else { self.after_done(&words) };
                 self.settle(over, still, out);
             }
             Err(error) => {
@@ -615,6 +619,17 @@ pub mod tests {
         let Heard::Partial(rest) = paused.last().or(out.last()).unwrap() else { panic!() };
         let whole = finals(&out).join(" ") + " " + rest;
         assert_eq!(whole, said[..33.min(said.len())].join(" "));
+    }
+
+    #[test]
+    fn a_guess_from_very_little_sound_isnt_shown() {
+        let listen = |sound: &[f32]| {
+            let word = |text: &str, start, end| Word { text: text.into(), start, end };
+            Ok(if sound.len() < 3 * RATE { vec![word("Of", 0.3, 0.5), word("course.", 0.5, 0.9)] } else { vec![word("Ich", 2.0, 2.3), word("auch.", 2.4, 2.8)] })
+        };
+        let (_, out) = run(vec![partial(3.4, "Ich auch")], Some(Arc::new(Now(listen, Mutex::new(None)))), 6.0);
+        assert_eq!(finals(&out), ["Ich auch."]);
+        assert!(!out.iter().any(|item| matches!(item, Heard::Partial(text) if text.contains("Of"))), "{out:?}");
     }
 
     #[test]
