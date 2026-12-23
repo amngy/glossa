@@ -46,7 +46,7 @@ the next screen**, **Settings** and **Quit**.
 Two more models can be added in Settings. Both run on your computer.
 
 - **More accurate lines** (714 MB): a second model hears the last seconds again and corrects the words and
-  punctuation of the line while it's spoken. A line that has turned white doesn't change any more. It knows 25
+  punctuation of the line while it's spoken. A finished line doesn't change any more. It knows 25
   European languages, not Japanese, Chinese or Korean, and needs about 1 GB more memory, on an NVIDIA graphics card if
   you have one. In a talk show and in read English it brought the wrong words from about 11 % to 6 %.
 - **Speech over music** (15 MB): a small model turns music down before the speech is recognised. It's off until you
@@ -104,7 +104,8 @@ On a real PC with Windows 11 and an NVIDIA RTX 3070:
 - Live subtitles for real sound in English, with and without the second model.
 - Hovering over a line to pause a video in the browser, subtitles over a full-screen video, and words shared with
   the extension in Chrome.
-- Recordings of a talk show and of read English and German, for the numbers above.
+- Recordings of a talk show, also mixed with songs, and of read English, German and Hungarian. With a song as loud as
+  the speech, turning music down brought the wrong words from 12 % to 10 %; with a much louder song, from 36 % to 24 %.
 
 On GitHub's Windows machines, with every change to the app:
 
