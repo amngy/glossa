@@ -25,6 +25,7 @@ import {
   stopListening,
   updatePrefs,
   type DesktopPrefs,
+  type SpeechPart,
   type SpeechStatus,
 } from './native';
 
@@ -116,11 +117,14 @@ function Listening({ language, saveLanguage }: { language: string; saveLanguage:
     if (restarts) run(restart());
   };
   if (!status) return error ? <p class="error">{error}</p> : null;
-  const download = (second: boolean) => {
-    setProgress({ done: 0, total: second ? status.secondMissingBytes : status.missingBytes });
+  const missing = { speech: status.missingBytes, second: status.secondMissingBytes, cleaner: status.cleanerMissingBytes };
+  const download = (part: SpeechPart) => {
+    setProgress({ done: 0, total: missing[part] });
     setStatus({ ...status, downloading: true });
-    run(downloadSpeech(second).then(async () => {
-      if (second) await restart();
+    run(downloadSpeech(part).then(async () => {
+      // It's off until it's asked for, and this asks for it.
+      if (part === 'cleaner') setPrefs(updatePrefs({ cleaner: true }));
+      if (part !== 'speech') await restart();
       // The viewer asked for subtitles: start as soon as they're there.
       else if (language) await startListening();
     }));
@@ -161,7 +165,7 @@ function Listening({ language, saveLanguage }: { language: string; saveLanguage:
             {status.downloading ? (
               downloading
             ) : (
-              <button class={status.ready ? 'button' : 'button primary'} type="button" onClick={() => download(false)}>
+              <button class={status.ready ? 'button' : 'button primary'} type="button" onClick={() => download('speech')}>
                 Download
               </button>
             )}
@@ -195,7 +199,7 @@ function Listening({ language, saveLanguage }: { language: string; saveLanguage:
               {status.downloading ? (
                 downloading
               ) : (
-                <button class="button" type="button" onClick={() => download(true)}>
+                <button class="button" type="button" onClick={() => download('second')}>
                   Download ({megabytes(status.secondMissingBytes)}, Hugging Face)
                 </button>
               )}
@@ -204,6 +208,31 @@ function Listening({ language, saveLanguage }: { language: string; saveLanguage:
             <label class="row">
               <input type="checkbox" checked={prefs.second} onChange={(event) => savePrefs({ second: event.currentTarget.checked })} />
               Correct lines with the second model
+            </label>
+          )}
+        </>
+      )}
+      {status.ready && status.missingBytes === 0 && (
+        <>
+          <h3>Speech over music</h3>
+          <p class="muted">
+            A small model, DPDFNet, turns down music before Glossa recognises the speech. More words come through when the music is loud, but song
+            lyrics can still show up while nobody talks. It needs about half of one processor core.
+          </p>
+          {status.cleanerMissingBytes > 0 ? (
+            <div class="row">
+              {status.downloading ? (
+                downloading
+              ) : (
+                <button class="button" type="button" onClick={() => download('cleaner')}>
+                  Download and turn on ({megabytes(status.cleanerMissingBytes)}, GitHub)
+                </button>
+              )}
+            </div>
+          ) : (
+            <label class="row">
+              <input type="checkbox" checked={prefs.cleaner} onChange={(event) => savePrefs({ cleaner: event.currentTarget.checked })} />
+              Turn down music before recognising speech
             </label>
           )}
         </>

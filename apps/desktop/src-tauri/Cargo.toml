@@ -10,11 +10,17 @@ rust-version = "1.89"
 name = "glossa_desktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+# On its own so that it can be built for speed, which the rest of the app doesn't need.
+[workspace]
+members = ["network"]
+default-members = [".", "network"]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 sha2 = "0.10"
 
 [dependencies]
+glossa-network = { path = "network" }
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-http = "2"
 serde = { version = "1", features = ["derive"] }
@@ -43,9 +49,17 @@ windows = { version = "0.62", features = [
 ] }
 
 [profile.release]
-# Small enough to keep on disk next to a player (#58 asks for under 15 MB).
 codegen-units = 1
 lto = true
-opt-level = "s"
+# The sound cleaner's network has to keep up with the sound, and with `lto` this level decides for all of the app
+# whether loops may use the processor's wide instructions.
+opt-level = 3
 panic = "abort"
 strip = true
+
+# The rest is small enough to keep on disk next to a player (#58 asks for under 15 MB).
+[profile.release.package."*"]
+opt-level = "s"
+
+[profile.release.package.glossa-network]
+opt-level = 3

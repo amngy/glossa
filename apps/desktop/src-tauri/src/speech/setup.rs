@@ -1,7 +1,7 @@
 //! Fetches the speech engine and its model once, when the viewer asks for it in Settings. The files are the
 //! ones apps/companion/install-windows.ps1 uses, pinned and checked by SHA-256.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
@@ -31,6 +31,24 @@ const SECOND: Download = Download {
     sha256: "e3880d0aaaaf2c308ea2c35016b2b895c423eb3fda924c1b463d1c19b7f4d32e",
     bytes: 713_975_456,
 };
+
+/// The model that takes music out of the sound, which the viewer can add (clean.rs).
+const CLEANER_FILE: &str = "dpdfnet8.onnx";
+const CLEANER: Download = Download {
+    url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/speech-enhancement-models/dpdfnet8.onnx",
+    sha256: "2751c1f5a4e849d23a07c675b4c838158b249b42152f10cc318522dd339134f0",
+    bytes: 14_623_619,
+};
+
+/// What the viewer can download.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Part {
+    /// The engine and its model.
+    Speech,
+    Second,
+    Cleaner,
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Engine {
@@ -134,6 +152,22 @@ impl Files {
             return Ok(());
         }
         fetch_file(&SECOND, &self.second_model(), cancel, |done| progress(done, SECOND.bytes)).await
+    }
+
+    pub fn cleaner(&self) -> PathBuf {
+        self.0.join(CLEANER_FILE)
+    }
+
+    /// The bytes still to download for cleaning the sound. 0 when it's here.
+    pub fn cleaner_missing(&self) -> u64 {
+        if self.cleaner().is_file() { 0 } else { CLEANER.bytes }
+    }
+
+    pub async fn fetch_cleaner(&self, cancel: &AtomicBool, progress: impl Fn(u64, u64)) -> Result<(), String> {
+        if self.cleaner_missing() == 0 {
+            return Ok(());
+        }
+        fetch_file(&CLEANER, &self.cleaner(), cancel, |done| progress(done, CLEANER.bytes)).await
     }
 
     /// Downloads what's missing. `progress` hears the bytes done and the total.

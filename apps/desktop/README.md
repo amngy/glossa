@@ -39,6 +39,10 @@ the next screen**, **Settings** and **Quit**.
 - **An app stays silent for Glossa?** Set **Listen to** in Settings to the output device. Microsoft Teams is
   [reported](https://github.com/microsoft/Windows-classic-samples/issues/414) to need this.
 
+- **Speech under music:** under **Settings → Speech over music** you can add a small model (15 MB) that turns music
+  down before the speech is recognised. It's off until you add it. It helps most when the music is as loud as the
+  speech or louder, needs about half of one processor core, and doesn't stop lyrics from showing up while nobody talks.
+
 ## The browser extension
 
 On YouTube and other video sites, the [extension](../../README.md) does more than listening can: it uses the
@@ -123,8 +127,10 @@ button or save a word, which keeps its sentence.
 What goes out is the same as with the extension: requests to the translator, AI model and dictionary
 (Wiktionary) you use. Pressing **Download** fetches the speech engine
 ([NeMo-Speech.cpp](https://github.com/NVIDIA/NeMo-Speech.cpp), from GitHub) and the model
-([Nemotron 3.5](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b), from Hugging Face) once; both
-are pinned and checked by SHA-256. API keys are kept in Windows Credential Manager, not in a file.
+([Nemotron 3.5](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b), from Hugging Face) once. Adding
+the model for speech over music fetches [DPDFNet](https://github.com/ceva-ip/DPDFNet) once, from the
+[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx/releases/tag/speech-enhancement-models) project on GitHub; it cleans the
+sound inside the app. All of them are pinned and checked by SHA-256. API keys are kept in Windows Credential Manager, not in a file.
 
 ## Build
 

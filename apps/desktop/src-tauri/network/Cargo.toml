@@ -1,0 +1,8 @@
+[package]
+name = "glossa-network"
+version = "0.0.0"
+description = "Runs the sound cleaner's neural network"
+license = "AGPL-3.0-or-later"
+edition = "2021"
+rust-version = "1.89"
+publish = false

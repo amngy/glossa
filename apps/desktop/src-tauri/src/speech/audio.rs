@@ -53,7 +53,7 @@ pub struct Chunk {
 }
 
 /// Quieter than this is digital silence: nothing plays.
-const SILENCE: f32 = 1e-4;
+pub const SILENCE: f32 = 1e-4;
 /// After this much silence the engine rests until something plays again. Longer than its own pause between lines.
 const REST_MS: i64 = 3_000;
 /// When an app that was playing goes silent, the silence waits this long for word that the app was paused.
