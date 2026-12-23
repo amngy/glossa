@@ -201,7 +201,7 @@ export function CompanionSetup({ enabled, onToggle }: { enabled: boolean; onTogg
             <>
               {' '}
               See{' '}
-              <a href="https://github.com/amngy/glossa#desktop-companion-optional-windows" target="_blank" rel="noreferrer noopener">
+              <a href="https://github.com/amngy/glossa/blob/main/docs/sound-and-packs.md#desktop-companion-optional-windows" target="_blank" rel="noreferrer noopener">
                 how to install it
               </a>
               .
