@@ -22,7 +22,7 @@
 </p>
 
 <details>
-<summary><b>▶ Watch it with music</b> (36 seconds)</summary>
+<summary><b>▶ Watch it with music</b> (36 seconds; it starts muted, so turn the sound on)</summary>
 
 https://github.com/user-attachments/assets/f43a1425-5b42-4905-9dba-58fb51ed62dc
 
