@@ -17,6 +17,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/glossa-loop-still.webp">
+    <source type="image/avif" srcset="docs/media/glossa-loop.avif">
     <img src="docs/media/glossa-loop.webp" width="100%" alt="Animation: sound turns into a Japanese subtitle, a click on the word 海 shows that it means sea, and the same works for a show, a game and a podcast.">
   </picture>
 </p>
