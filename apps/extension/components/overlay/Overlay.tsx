@@ -1,13 +1,14 @@
 import { baseLanguage, rubyIn, tokenize, type Cue, type RubySpan } from '@glossa/core';
 import type { RefObject } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { Logo } from '@/components/Logo';
 import { languageOptions } from '@/lib/languages';
 import { MAX_SUBTITLE_POSITION } from '@/lib/settings';
 import { useStore, type Store } from '@/lib/store';
 import { vocabKey } from '@/lib/vocab-store';
 import { LIVE_INDEX, PREVIOUS_LINE_SECONDS, TRANSCRIPT_KEY, type SubtitleController } from './controller';
-import { DownloadIcon, FileIcon, MouseIcon, MoveIcon, NextIcon, PauseLineIcon, PreviousIcon, ReplayIcon, SettingsIcon, SparkleIcon, TranslateIcon } from './icons';
-import type { CardAnchor, OverlayState } from './state';
+import { DownloadIcon, FileIcon, MouseIcon, NextIcon, PauseLineIcon, PreviousIcon, ReplayIcon, SettingsIcon, SparkleIcon, TranslateIcon } from './icons';
+import type { CardAnchor, CardState, OverlayState } from './state';
 import { WordCard } from './WordCard';
 
 /** Keeps keyboard focus on the player so YouTube's shortcuts keep working after a click. */
@@ -42,18 +43,57 @@ function useAnchor(subsRef: RefObject<HTMLDivElement>, rootRef: RefObject<HTMLDi
     const box = subsRef.current!.getBoundingClientRect();
     const root = rootRef.current!.getBoundingClientRect();
     const target = element.getBoundingClientRect();
+    // Readings stick out above the word.
+    const top = Math.min(target.top, ...[...element.querySelectorAll('rt')].map((reading) => reading.getBoundingClientRect().top));
     const margin = 8;
     return {
       x: target.left - box.left + target.width / 2,
-      top: target.top - box.top,
+      top: top - box.top,
       bottom: target.bottom - box.top,
       boxHeight: box.height,
       minX: root.left - box.left + margin,
       maxX: root.right - box.left - margin,
-      spaceAbove: target.top - root.top,
+      spaceAbove: top - root.top,
       spaceBelow: root.bottom - target.bottom,
     };
   };
+}
+
+/** Whether the picked word's meaning shows under it. There's room for it from the click on, so nothing moves when it arrives. */
+function showsMeaning({ card, settings }: OverlayState): boolean {
+  return card?.kind === 'word' && settings.wordMeaning && card.translation.state !== 'idle' && card.translation.state !== 'error';
+}
+
+/** What the picked word means, between its row and the next. It has the card's translation, so it asks for nothing new. */
+function Meaning({ card, lang }: { card: CardState; lang: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const text = card.translation.state === 'done' ? card.translation.value : '';
+  // Keep it on the line's panel: widen a panel that is narrower, and move it in from the edges.
+  useLayoutEffect(() => {
+    const meaning = ref.current;
+    const panel = meaning?.closest<HTMLElement>('.glossa-current, .glossa-previous');
+    if (!meaning || !panel) return;
+    meaning.style.translate = '';
+    panel.style.minWidth = `${meaning.offsetWidth}px`;
+    const inner = meaning.getBoundingClientRect();
+    const outer = panel.getBoundingClientRect();
+    const margin = 6;
+    const shift = Math.max(outer.left + margin - inner.left, 0) + Math.min(outer.right - margin - inner.right, 0);
+    if (shift) meaning.style.translate = `${shift}px`;
+    return () => {
+      panel.style.minWidth = '';
+    };
+  });
+  return (
+    <>
+      <span class="glossa-meaning-room" />
+      {text && (
+        <span ref={ref} class="glossa-meaning" lang={lang}>
+          {text}
+        </span>
+      )}
+    </>
+  );
 }
 
 function Line({
@@ -86,6 +126,17 @@ function Line({
   }, [cue.text, wantReadings, state.settings.japaneseReadings]);
   let offset = 0;
   const selected = state.card?.kind === 'word' && state.card.cueIndex === index ? state.card.word : null;
+  // A word can be in the line twice: only the one that was clicked is picked.
+  const starts: number[] = [];
+  if (selected !== null) {
+    let at = 0;
+    for (const token of tokens) {
+      if (token.text === selected) starts.push(at);
+      at += token.text.length;
+    }
+  }
+  const clicked = state.card?.wordStart;
+  const pickedAt = clicked !== undefined && starts.includes(clicked) ? clicked : starts[0];
 
   return (
     <div class="glossa-line" lang={lang}>
@@ -103,13 +154,13 @@ function Line({
           if (state.savedKeys.has(key)) classes.push('glossa-word-saved');
           else if (state.settings.markNewWords) classes.push('glossa-word-new');
         }
-        if (token.text === selected) classes.push('glossa-word-selected');
+        if (start === pickedAt) classes.push('glossa-word-selected');
         return (
           <span
             key={i}
             class={classes.join(' ')}
             onMouseDown={keepFocus}
-            onClick={(event) => controller.openWordCard(token.text, index, anchorFor(event.currentTarget))}
+            onClick={(event) => controller.openWordCard(token.text, index, anchorFor(event.currentTarget), start)}
           >
             {rubyIn(cue.text, spans, start, offset).map((part, j) =>
               part.ruby ? (
@@ -121,6 +172,7 @@ function Line({
                 part.text
               ),
             )}
+            {start === pickedAt && showsMeaning(state) && <Meaning card={state.card!} lang={state.settings.nativeLanguage} />}
           </span>
         );
       })}
@@ -229,7 +281,7 @@ function Toolbar({
         onPointerDown={(event) => startMove(event, controller, rootRef, maxRaise)}
         onDblClick={() => controller.moveSubtitles(0, true)}
       >
-        <MoveIcon />
+        <Logo size={20} />
         Glossa
       </span>
       {statusText && <span class="glossa-status">{statusText}</span>}
@@ -409,7 +461,7 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
     <div ref={rootRef} class="glossa-root" style={{ '--glossa-font-size': `${fontSize}px`, ...placement }}>
       <div
         ref={subsRef}
-        class={`glossa-subs${state.hovering || state.controlsVisible ? ' glossa-show-toolbar' : ''}${state.card ? ' glossa-has-card' : ''}`}
+        class={`glossa-subs${state.hovering || state.controlsVisible ? ' glossa-show-toolbar' : ''}${state.card ? ' glossa-has-card' : ''}${showsMeaning(state) ? (state.card!.cueIndex === cueIndex ? ' glossa-has-meaning' : ' glossa-has-meaning-above') : ''}`}
         style={{ bottom: `calc(${state.controlsHeight > 0 ? `${state.controlsHeight}px` : '3.5%'} + ${raise}%)` }}
         onMouseEnter={() => controller.hoverStart()}
         onMouseLeave={() => controller.hoverEnd()}

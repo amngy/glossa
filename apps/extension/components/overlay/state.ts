@@ -44,6 +44,8 @@ export interface CardState {
   kind: 'word' | 'sentence';
   /** Empty for sentence cards. */
   word: string;
+  /** Where the clicked word starts in the line. */
+  wordStart?: number;
   cueIndex: number;
   sentence: string;
   lang: string;

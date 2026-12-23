@@ -4,6 +4,7 @@ import { createShadowRootUi, defineContentScript } from '#imports';
 import { render } from 'preact';
 import { Overlay } from '@/components/overlay/Overlay';
 import { initialState } from '@/components/overlay/state';
+import { loadOverlayFont } from '@/lib/overlay-font';
 import { getSettings } from '@/lib/settings';
 import { createStore } from '@/lib/store';
 import { VideoController } from './controller';
@@ -34,6 +35,7 @@ export default defineContentScript({
     // YouTube has its own integration.
     if (/(^|\.)youtube\.com$/.test(location.hostname)) return { videos: 0 };
 
+    loadOverlayFont();
     const store = createStore(initialState(await getSettings()));
     const controller = new VideoController(ctx, store);
 

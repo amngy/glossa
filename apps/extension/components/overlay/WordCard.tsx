@@ -122,8 +122,9 @@ export function WordCard({ card, state, controller }: { card: CardState; state: 
     width: `${width}px`,
     ...(below
       ? // Below the whole subtitles, so the card doesn't cover the line's translation.
-        { top: `${anchor.boxHeight + 10}px`, maxHeight: `${Math.max(anchor.spaceBelow - (anchor.boxHeight - anchor.bottom) - 20, 120)}px` }
-      : { bottom: `${anchor.boxHeight - anchor.top + 10}px`, maxHeight: `${Math.max(anchor.spaceAbove - 20, 120)}px` }),
+        { top: 'calc(100% + 10px)', maxHeight: `${Math.max(anchor.spaceBelow - (anchor.boxHeight - anchor.bottom) - 45, 120)}px` }
+      : // From the box's top, which stays put when the meaning makes the box grow downwards.
+        { bottom: `calc(100% - ${anchor.top - 10}px)`, maxHeight: `${Math.max(anchor.spaceAbove - 20, 120)}px` }),
   };
 
   const isWord = card.kind === 'word';

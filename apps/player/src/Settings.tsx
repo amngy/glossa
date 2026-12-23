@@ -309,6 +309,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
         <Check label="Pause while the mouse is over the subtitles" checked={settings.pauseOnHover} onChange={(pauseOnHover) => set({ pauseOnHover })} />
         <Check label="Pause after every line" checked={settings.autoPause} onChange={(autoPause) => set({ autoPause })} />
         <Check label="Underline words you haven’t saved or marked as known" checked={settings.markNewWords} onChange={(markNewWords) => set({ markNewWords })} />
+        <Check label="Show the meaning under the word you pick" checked={settings.wordMeaning} onChange={(wordMeaning) => set({ wordMeaning })} />
         <Check label="Show pinyin over Chinese" checked={settings.showReadings} onChange={(showReadings) => set({ showReadings })} />
       </section>
 

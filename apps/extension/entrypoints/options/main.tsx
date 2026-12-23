@@ -16,6 +16,7 @@ import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { OPENAI_PRESETS } from '@/lib/ai-presets';
 import { languageOptions } from '@/lib/languages';
+import { PageHeader } from '@/components/Logo';
 import { BuiltInModelSetup, OnDeviceModelSetup } from './ai-models';
 import { ChromeSpeechSetup, CompanionSetup, OptionalPacks, usePackInstalled } from './packs';
 import { JAPANESE_READINGS } from '@/lib/packs';
@@ -440,10 +441,7 @@ function Options() {
 
   return (
     <div class="options">
-      <header class="page-header">
-        <h1>Glossa</h1>
-        <p class="muted">Interactive subtitles for language learners. Free and open source.</p>
-      </header>
+      <PageHeader />
 
       <div class="layout">
         <nav class="nav" aria-label="Settings">
@@ -565,6 +563,10 @@ function Options() {
                 <label class="switch">
                   <input type="checkbox" checked={settings.markNewWords} onChange={(event) => change({ markNewWords: event.currentTarget.checked })} />
                   Underline words I haven’t saved or marked as known
+                </label>
+                <label class="switch">
+                  <input type="checkbox" checked={settings.wordMeaning} onChange={(event) => change({ wordMeaning: event.currentTarget.checked })} />
+                  Show the meaning under the word I pick
                 </label>
               </Section>
 

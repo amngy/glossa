@@ -16,6 +16,7 @@
   *in this sentence*: grammar, conjugation, idioms. The model can run on your own computer, free and
   private. The Listen button reads the word aloud with an on-device voice for its language, if you have
   one, or with the opt-in offline voice pack. Voices that send the text to an online service are never used.
+  The translation also shows right under the word, between the lines. You can turn that off in Settings.
 - **Line translation.** Each line's translation is shown below it. You can show it, blur it until you hover,
   or hide it (<kbd>Q</kbd>). Transcribed speech keeps the line before above the current one; its translation
   is off unless you turn it on in Settings → General.
