@@ -1,30 +1,134 @@
 <p align="center">
-  <img src="apps/extension/public/icon/128.png" width="96" height="96" alt="">
+  <img src="docs/media/logo.svg" width="96" height="96" alt="Glossa's logo: a white Greek letter gamma and two red dots on blue">
 </p>
 
 <h1 align="center">Glossa</h1>
 
 <p align="center">
-  Open-source interactive subtitles for language learners.<br>
-  Watch videos in the language you're learning, and click any word for its translation, definition and an explanation.
+  <b>Click any word in the subtitles. Understand it.</b><br>
+  Free subtitles for people learning a language, for videos, shows, games and podcasts.
 </p>
+
+<p align="center">
+  <a href="https://github.com/amngy/glossa/releases/latest"><img src="docs/media/button-windows.png" height="56" alt="Download for Windows"></a>
+  <a href="#browser-extension"><img src="docs/media/button-browser.png" height="56" alt="Add it to your browser"></a>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/glossa-loop-still.webp">
+    <img src="docs/media/glossa-loop.webp" width="960" alt="Animation: sound turns into a Japanese subtitle, a click on the word 海 shows that it means sea, and the same works for a show, a game and a podcast.">
+  </picture>
+</p>
+
+## What it does
+
+- **Click a word** to see what it means, with a dictionary entry. Connect an AI model if you'd like it explained in its
+  sentence.
+- **Read the whole line** in your own language, right below the original.
+- **Save words** as you watch. The browser extension can turn them into flashcards for [Anki](https://apps.ankiweb.net).
+
+<p align="center">
+  <img src="docs/media/word-card.webp" width="720" alt="A Japanese subtitle with the word 海 picked. Its meaning, sea, is under the word, and a card above shows the dictionary entry and a short explanation.">
+</p>
+
+There are two ways to use it, and you can have both:
+
+| | Works with | Where the subtitles come from |
+| --- | --- | --- |
+| [**Windows app**](#windows-app) | Anything that plays on your PC | Glossa listens and writes them, on your PC |
+| [**Browser extension**](#browser-extension) | YouTube and many other video sites | The video's own subtitles, so they're more exact |
+
+## Get it
+
+Both are free and [open source](#license), with no account and no ads.
+
+### Windows app
+
+1. Open the [latest release](https://github.com/amngy/glossa/releases/latest) and download the file ending in
+   `-windows.exe`. That file is the whole app. There's nothing to install, and you can keep it anywhere.
+2. Open it. Windows may say **"Windows protected your PC"**, because Glossa has no paid certificate that tells Windows who
+   made it. Click **More info**, then **Run anyway**. The code is public, so anyone can check what it does.
+3. Glossa's settings open. Choose the language you listen to and press **Download**. This gets the speech model, once
+   (about 745 MB, or 845 MB with an NVIDIA graphics card).
+4. Under **Translation**, choose a translator. Without one, you still get dictionary entries.
+   [Which one should I pick?](#translation-and-ai-options)
+5. Play something.
+
+It's made for Windows 11, with a fairly fast processor or an NVIDIA graphics card. AMD and Intel graphics cards aren't
+used yet; Glossa runs on the processor there. More about the app: [Desktop app](#desktop-app-windows).
+
+### Browser extension
+
+Glossa isn't in the browsers' extension stores, so adding it takes a few more clicks than usual.
+
+**The easy way, with the Windows app (Chrome, Edge or Brave):** open Glossa's settings, go to **Browser extension** and
+press **Set up**. It shows you three short steps and keeps the extension up to date afterwards.
+
+**By hand, or on a Mac or Linux:**
+
+1. From the [latest release](https://github.com/amngy/glossa/releases/latest), download the file ending in
+   `-chrome.zip` (Chrome, Edge, Brave), or the one for Firefox (see step 3).
+2. **Chrome, Edge or Brave:** unzip it into a folder you will keep. Open `chrome://extensions` (or
+   `edge://extensions`), turn on **Developer mode**, click **Load unpacked**, and choose that folder.
+3. **Firefox** (140 or newer): if the release has a file ending in `-firefox.xpi`, it's signed by Mozilla.
+   Download it, then on Firefox's **Add-ons and themes** page click the gear, choose **Install Add-on From
+   File** and pick it. Do the same for a new version. With only the `-firefox.zip`, open
+   `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on**, and choose the zip. Firefox removes
+   temporary add-ons when it closes, so load it again after a restart.
+
+The settings page opens when you install Glossa. Pick your native language, then open any YouTube video
+that has subtitles.
+
+Unless the desktop app set it up, Glossa doesn't update itself. To update in Chrome, Edge or Brave, replace the
+folder's contents with the new zip's and click the reload button on the extensions page.
+
+## Set it up your way
+
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/media/settings-dark-still.webp">
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/settings-light-still.webp">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/settings-dark.webp">
+    <img src="docs/media/settings-light.webp" width="960" alt="Animation of Glossa's settings: choosing Japanese as the language to listen to, downloading the speech model once, choosing a translator, making the subtitles bigger, and blurring the translation until the mouse is over it.">
+  </picture>
+</p>
+
+In the Windows app you choose the language, the translator and, if you like, an AI model. The browser extension also lets
+you change the size and position of the subtitles, or blur the translation until you point at it, so you can guess first.
+
+## Your data stays yours
+
+- Glossa has no server, no account, no ads and no tracking.
+- What your PC plays is turned into text on your PC. The sound is never saved or sent anywhere.
+- Words you click are looked up in Wiktionary. Lines and words go to the translator or AI model **you** choose, and some
+  of those run on your own computer.
+
+The full list of what is sent where is under [Privacy](#privacy).
+
+## Good to know
+
+- **Glossa is young.** The Windows app is new and has been tried on very few PCs. If something doesn't work, please
+  [tell us](https://github.com/amngy/glossa/issues).
+- **Subtitles made from sound contain mistakes**, more so with music, noise or several people talking at once. Translations
+  and AI explanations can be wrong too.
+- **The extension** works on YouTube and on most pages with a normal web video, in Chrome, Edge, Brave and Firefox on a
+  computer. Netflix, Prime Video, Disney+ and Firefox for Android are experimental and untested.
 
 ---
 
-Glossa is a free and open-source alternative to tools like LingoPie and Language Reactor. It runs on top of
-the video sites you already use, needs no account, and you choose which translation and AI services it
-talks to. You can also run every one of those services yourself.
+# All the details
 
-**Get it:** [download the latest release](https://github.com/amngy/glossa/releases/latest), nothing to compile. There's
-a [browser extension](#browser-extension) and a [Windows app](#windows-app).
-
-> **Status:** early. The extension works on YouTube, and on any page with an HTML5 video, in Chrome, Edge, Brave
-> and Firefox on desktop. Netflix, Prime Video, Disney+ and Firefox for Android are experimental and untested.
-> The [Windows app](#desktop-app-windows) shows Glossa over anything that plays on the PC; it's new and has
-> only been tested on GitHub's Windows machines, which have no sound. There's also a [web player](#web-player-build-it-yourself) for your own video files,
-> which you build yourself.
+[Features](#features) · [Keyboard shortcuts](#keyboard-shortcuts-while-watching) ·
+[Translation and AI](#translation-and-ai-options) · [Desktop app](#desktop-app-windows) · [Other sites](#other-sites) ·
+[Web player](#web-player-build-it-yourself) · [Privacy](#privacy) · [Optional packs](#optional-packs) ·
+[Subtitles from sound](#subtitles-from-sound) · [Saved words and Anki](#saved-words-and-anki) ·
+[Build from source](#build-from-source) · [Development](#development) · [License](#license)
 
 ## Features
+
+Glossa is an open-source alternative to tools like LingoPie and Language Reactor. You choose which translation and AI
+services it talks to, and you can run every one of them yourself.
 
 - **Interactive subtitles.** Glossa replaces YouTube's captions with its own, made of words you can click.
   It uses the video's own subtitles, including auto-generated ones. If a video has none, load a `.srt` or
@@ -71,79 +175,6 @@ a [browser extension](#browser-extension) and a [Windows app](#windows-app).
 | <kbd>D</kbd> | Next line |
 | <kbd>Q</kbd> | Translation: show → blur → hide |
 | <kbd>Esc</kbd> | Close the word card |
-
-## Install
-
-The Windows app and the browser extension are on the [latest release](https://github.com/amngy/glossa/releases/latest)
-page, ready to use. You only need to [build from source](#build-from-source) if you want to change them.
-
-### Windows app
-
-Subtitles for anything that plays on your PC, not only in the browser.
-
-1. Download the file ending in `-windows.exe`. It's the whole app, with no installer; keep it anywhere.
-2. Start it. The app isn't signed, so Windows may warn about it: **More info → Run anyway**.
-3. In the settings that open, choose the language you listen to and press **Download** to get the speech model.
-
-It's made for Windows 11, with a fairly fast processor or an NVIDIA graphics card. See
-[Desktop app](#desktop-app-windows) for what it does.
-
-### Browser extension
-
-Glossa isn't published to any browser extension store. The Windows app can set the extension up in Chrome, Edge
-or Brave and keep it up to date, and add a signed release to Firefox: **Settings → Browser extension**. To add it
-yourself:
-
-1. From the [latest release](https://github.com/amngy/glossa/releases/latest), download the file ending in
-   `-chrome.zip` (Chrome, Edge, Brave), or the one for Firefox (see step 3).
-2. **Chrome, Edge or Brave:** unzip it into a folder you will keep. Open `chrome://extensions` (or
-   `edge://extensions`), turn on **Developer mode**, click **Load unpacked**, and choose that folder.
-3. **Firefox** (140 or newer): if the release has a file ending in `-firefox.xpi`, it's signed by Mozilla.
-   Download it, then on Firefox's **Add-ons and themes** page click the gear, choose **Install Add-on From
-   File** and pick it. Do the same for a new version. With only the `-firefox.zip`, open
-   `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on**, and choose the zip. Firefox removes
-   temporary add-ons when it closes, so load it again after a restart.
-
-The settings page opens when you install Glossa. Pick your native language, then open any YouTube video
-that has subtitles.
-
-Unless the desktop app set it up, Glossa doesn't update itself. To update in Chrome, Edge or Brave, replace the
-folder's contents with the new zip's and click the reload button on the extensions page.
-
-### Build from source
-
-It takes about two minutes.
-
-You need [Node.js](https://nodejs.org) 22.13 or newer, and [pnpm](https://pnpm.io/installation) 11
-(`npm install -g pnpm`).
-
-```bash
-git clone https://github.com/amngy/glossa.git
-cd glossa
-pnpm install
-pnpm build
-```
-
-**Chrome, Edge or Brave:** open `chrome://extensions` (or `edge://extensions`), turn on **Developer mode**,
-click **Load unpacked**, and choose `apps/extension/.output/chrome-mv3`.
-
-**Firefox:** run `pnpm --filter @glossa/extension build:firefox`. Then open `about:debugging#/runtime/this-firefox`,
-click **Load Temporary Add-on**, and choose `apps/extension/.output/firefox-mv3/manifest.json`.
-Firefox removes temporary add-ons when it closes, so load it again after a restart.
-
-**Firefox for Android (experimental, untested):** Glossa isn't on addons.mozilla.org, so on a phone it runs
-only as a temporary add-on loaded from a computer over USB.
-1. On the phone: turn on **Developer options** and **USB debugging** in Android's settings, then in Firefox
-   go to **Settings → Remote debugging via USB** and turn it on.
-2. On the computer: install [Android platform tools](https://developer.android.com/tools/releases/platform-tools)
-   so `adb` works, plug the phone in, accept the prompt on the phone, and run `adb devices` to get its ID.
-3. Run `pnpm android --adb-device <ID> --firefox-apk org.mozilla.firefox` (use `org.mozilla.firefox_beta`
-   for Beta, `org.mozilla.fenix` for Nightly). This builds for Firefox and starts it on the phone with Glossa
-   loaded. Glossa stays until you stop the command.
-
-On a phone the on-device model and tab transcription aren't available, and the keyboard shortcuts have no
-touch equivalent; use the toolbar buttons instead. The built-in translator is Chrome-only too, so choose
-LibreTranslate, DeepL or an AI model (for example Ollama on a computer on your network) on the settings page.
 
 ## Translation and AI options
 
@@ -503,6 +534,41 @@ Saved words are on the settings page under **Saved words**:
 - **Export for Anki**: a text file. In Anki, choose **File → Import** and pick it. The fields, HTML and tags
   are set up automatically. Each card shows the word and its sentence on the front, and the translation,
   definition and translated sentence on the back.
+
+## Build from source
+
+It takes about two minutes.
+
+You need [Node.js](https://nodejs.org) 22.13 or newer, and [pnpm](https://pnpm.io/installation) 11
+(`npm install -g pnpm`).
+
+```bash
+git clone https://github.com/amngy/glossa.git
+cd glossa
+pnpm install
+pnpm build
+```
+
+**Chrome, Edge or Brave:** open `chrome://extensions` (or `edge://extensions`), turn on **Developer mode**,
+click **Load unpacked**, and choose `apps/extension/.output/chrome-mv3`.
+
+**Firefox:** run `pnpm --filter @glossa/extension build:firefox`. Then open `about:debugging#/runtime/this-firefox`,
+click **Load Temporary Add-on**, and choose `apps/extension/.output/firefox-mv3/manifest.json`.
+Firefox removes temporary add-ons when it closes, so load it again after a restart.
+
+**Firefox for Android (experimental, untested):** Glossa isn't on addons.mozilla.org, so on a phone it runs
+only as a temporary add-on loaded from a computer over USB.
+1. On the phone: turn on **Developer options** and **USB debugging** in Android's settings, then in Firefox
+   go to **Settings → Remote debugging via USB** and turn it on.
+2. On the computer: install [Android platform tools](https://developer.android.com/tools/releases/platform-tools)
+   so `adb` works, plug the phone in, accept the prompt on the phone, and run `adb devices` to get its ID.
+3. Run `pnpm android --adb-device <ID> --firefox-apk org.mozilla.firefox` (use `org.mozilla.firefox_beta`
+   for Beta, `org.mozilla.fenix` for Nightly). This builds for Firefox and starts it on the phone with Glossa
+   loaded. Glossa stays until you stop the command.
+
+On a phone the on-device model and tab transcription aren't available, and the keyboard shortcuts have no
+touch equivalent; use the toolbar buttons instead. The built-in translator is Chrome-only too, so choose
+LibreTranslate, DeepL or an AI model (for example Ollama on a computer on your network) on the settings page.
 
 ## Development
 
