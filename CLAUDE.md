@@ -9,7 +9,8 @@ Manifest V3) on top of YouTube and other video sites. Public repo: https://githu
 - **Open work: [GitHub Issues](https://github.com/amngy/glossa/issues).** Anything the owner flags (a bug,
   an idea, "we should…") becomes an issue right away, with what they said, what you found, which files,
   and any decision made. Don't keep plans, roadmaps or checklists as files in the repo; they go stale.
-- **Layout and features:** `README.md` (keep it in sync when behaviour changes). Contributing: `CONTRIBUTING.md`.
+- **Layout and features:** `docs/` (keep it in sync when behaviour changes). `README.md` is the short page for
+  visitors who aren't technical: details go in `docs/`, not there. Contributing: `CONTRIBUTING.md`.
 - `packages/core`: platform-independent logic, **no browser APIs** (subtitle parsing, segmentation,
   providers, prompts, vocab export). `apps/extension`: everything browser-specific.
 - `apps/extension/components/overlay/`: the overlay shared by every site; each site has its own
@@ -26,7 +27,7 @@ Direct and concise: what changed, what was verified (with results), the recommen
 
 ## Guardrails
 1. **Privacy is the product.** No Glossa server, no analytics, no tracking. A new outgoing request must be
-   one the user chose (their translator or AI model) and must be listed in the README's Privacy section.
+   one the user chose (their translator or AI model) and must be listed in `docs/privacy.md`.
    API keys stay in `local:secrets` and are only read by the background worker and the settings page
    (which shows them for editing); content scripts never see them.
    **Local first:** every feature needs a path that runs on the user's machine (on-device model, browser
