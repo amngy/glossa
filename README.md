@@ -15,9 +15,14 @@ Glossa is a free and open-source alternative to tools like LingoPie and Language
 the video sites you already use, needs no account, and you choose which translation and AI services it
 talks to. You can also run every one of those services yourself.
 
-> **Status:** early (v0.1). It works on YouTube, and on any page with an HTML5 video, in Chrome, Edge, Brave
-> and Firefox on desktop. An early [desktop app](#desktop-app-windows) for Windows shows Glossa over
-> anything that plays on the PC. Streaming services, a standalone player and mobile support are on the [roadmap](#roadmap).
+**Get it:** [download the latest release](https://github.com/amngy/glossa/releases/latest), nothing to compile. There's
+a [browser extension](#browser-extension) and a [Windows app](#windows-app).
+
+> **Status:** early. The extension works on YouTube, and on any page with an HTML5 video, in Chrome, Edge, Brave
+> and Firefox on desktop. Netflix, Prime Video, Disney+ and Firefox for Android are experimental and untested.
+> The [Windows app](#desktop-app-windows) shows Glossa over anything that plays on the PC; it's new and has
+> only been tested on GitHub's Windows machines, which have no sound. There's also a [web player](#web-player-build-it-yourself) for your own video files,
+> which you build yourself.
 
 ## Features
 
@@ -70,11 +75,25 @@ talks to. You can also run every one of those services yourself.
 
 ## Install
 
-Glossa isn't published to any browser extension store: you download it from GitHub, or build it from source.
-The Windows [desktop app](#desktop-app-windows) can also set it up in Chrome, Edge or Brave and keep it up to
-date, and add a signed release to Firefox: **Settings → Browser extension**.
+The Windows app and the browser extension are on the [latest release](https://github.com/amngy/glossa/releases/latest)
+page, ready to use. You only need to [build from source](#build-from-source) if you want to change them.
 
-### Download
+### Windows app
+
+Subtitles for anything that plays on your PC, not only in the browser.
+
+1. Download the file ending in `-windows.exe`. It's the whole app, with no installer; keep it anywhere.
+2. Start it. The app isn't signed, so Windows may warn about it: **More info → Run anyway**.
+3. In the settings that open, choose the language you listen to and press **Download** to get the speech model.
+
+It's made for Windows 11, with a fairly fast processor or an NVIDIA graphics card. See
+[Desktop app](#desktop-app-windows) for what it does.
+
+### Browser extension
+
+Glossa isn't published to any browser extension store. The Windows app can set the extension up in Chrome, Edge
+or Brave and keep it up to date, and add a signed release to Firefox: **Settings → Browser extension**. To add it
+yourself:
 
 1. From the [latest release](https://github.com/amngy/glossa/releases/latest), download the file ending in
    `-chrome.zip` (Chrome, Edge, Brave), or the one for Firefox (see step 3).
@@ -100,7 +119,7 @@ You need [Node.js](https://nodejs.org) 22.13 or newer, and [pnpm](https://pnpm.i
 (`npm install -g pnpm`).
 
 ```bash
-git clone <this repository> glossa
+git clone https://github.com/amngy/glossa.git
 cd glossa
 pnpm install
 pnpm build
@@ -234,8 +253,9 @@ An early app that shows Glossa's subtitles over anything that plays on your PC: 
 call. It listens to the PC's sound, recognises the speech on your own computer and shows each line on the
 screen while it's spoken, with the same word cards and translations as the extension. No other program is
 needed; the app downloads its speech model (about 745 MB, or 845 MB with an NVIDIA graphics card) when you ask
-it to. It can also set up the browser extension. It hasn't been tried on many PCs yet; see [apps/desktop/README.md](apps/desktop/README.md) for getting
-it and for what works.
+it to. It can also set up the browser extension. It's only been tested on
+GitHub's Windows machines so far, which have no sound. [Get it here](#windows-app), and see
+[apps/desktop/README.md](apps/desktop/README.md) for how to use it and what has been tried.
 
 ## Other sites
 
@@ -395,7 +415,7 @@ pack in the same place to free the space. Packs are data only; the extension nev
 
 | Pack | Size | From | Used for |
 | --- | --- | --- | --- |
-| Japanese readings | 17 MB | jsDelivr (npm `@sglkc/kuromoji`, IPAdic) | Furigana over kanji |
+| Japanese readings | 17 MB | jsDelivr (npm `@sglkc/kuromoji`, IPAdic) | Furigana over kanji, or romaji |
 | Speech recognition (tiny) | 44 MB | Hugging Face (`onnx-community/whisper-tiny`) | Subtitles from sound |
 | Speech recognition (base) | 80 MB | Hugging Face (`onnx-community/whisper-base`) | Subtitles from sound, more accurate |
 | Offline voice | 207 MB | Hugging Face (`open-world-group/Supertonic-3-ONNX`) | Listen, when your system has no voice for the language |
@@ -533,8 +553,6 @@ packages/core        Platform-independent logic, no browser APIs
 apps/companion       Desktop companion: GPU speech recognition over native messaging (Python, Windows installer)
 apps/desktop         Desktop app (Tauri, Windows): the extension's overlay over anything that plays, from the PC's sound; see its README
 apps/extension       Browser extension (WXT + Preact, Manifest V3)
-apps/player          Web player (PWA, Vite + Preact): your own video files with the extension's overlay.
-                     src/platform.ts stands in for the extension APIs that overlay code imports
   entrypoints/youtube-hook.content.ts   Runs in YouTube's page; sees caption requests, drives the player API
   entrypoints/youtube.content/          YouTube's controller: loads captions, sizes the overlay to the player
   entrypoints/video.content/            Any page's HTML5 video: <track>s or a subtitle file. Started from the popup
@@ -549,6 +567,8 @@ apps/player          Web player (PWA, Vite + Preact): your own video files with 
   entrypoints/popup, options            Toolbar popup and settings page
   lib/                                  Settings, messaging, vocabulary storage, the on-device model list, video sites
   scripts/fetch-model-libs.mjs          Downloads the on-device models' GPU code (pinned, checked by SHA-256)
+apps/player          Web player (PWA, Vite + Preact): your own video files with the extension's overlay.
+                     src/platform.ts stands in for the extension APIs that overlay code imports
 ```
 
 **How it reads YouTube captions.** YouTube signs its caption requests, so Glossa doesn't request captions
@@ -565,8 +585,8 @@ they are: its build points their `#imports` (WXT's storage, messaging and conten
 ## Roadmap
 
 Open work is tracked in [GitHub Issues](https://github.com/amngy/glossa/issues): more sites,
-Jellyfin and Plex in the web player, mobile, learning tools, reading aids (pinyin, romaji), faster speech recognition (GPU,
-larger models; the plan is [#43](https://github.com/amngy/glossa/issues/43)) and better local models. Every feature keeps a local-first path; remote servers are
+testing the experimental ones, trying the Windows app on more PCs, Jellyfin and Plex in the web player, mobile,
+learning tools and better local models. Every feature keeps a local-first path; remote servers are
 opt-in. Glossa won't be published to the extension stores.
 
 Ideas and help are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
