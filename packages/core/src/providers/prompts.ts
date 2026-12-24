@@ -114,7 +114,7 @@ export function buildExplainPrompt(request: ExplainRequest): string {
   const videoLanguage = languageName(request.lang);
   const explainIn = languageName(request.explainIn);
   const contextNote = hasContext(request.context)
-    ? ['The lines before and after are only there so you understand the situation.']
+    ? ["The lines before and after are only there so you understand the situation. Don't explain or correct them."]
     : [];
 
   if (request.kind === 'word') {
@@ -124,9 +124,10 @@ export function buildExplainPrompt(request: ExplainRequest): string {
       `Word: "${request.word}" (in the subtitle line)`,
       '',
       `In ${explainIn}, explain:`,
-      `• what "${request.word}" means in this line`,
-      '• its dictionary form, and the grammar of this form (tense, person, case, gender…) when relevant',
-      '• anything else a learner should notice here (idiom, register, false friend), only if genuinely useful',
+      `• what "${request.word}" means in this line; if it is part of a set phrase or idiom, what the whole phrase means`,
+      '• its dictionary form and how this form is made, only if it differs from the word as shown',
+      '• one more thing, only if a learner would get the line wrong without it (tone, dialect, false friend)',
+      "One short sentence per point, under 45 words in total. Leave out a point that doesn't apply instead of saying so, and don't explain other words or translate the whole line.",
       ...contextNote,
       answerIn(request.explainIn),
     ].join('\n');
@@ -138,8 +139,11 @@ export function buildExplainPrompt(request: ExplainRequest): string {
     '',
     // Glossa already shows the line's translation (and a line in the viewer's own language needs none), so don't repeat it.
     baseLanguage(request.lang) === baseLanguage(request.explainIn)
-      ? `In ${explainIn}: explain the idioms, slang, wordplay or grammar in this line that a learner might miss. Don't restate or rephrase the whole line.`
-      : `The viewer already sees a translation of this line, so don't translate it. In ${explainIn}: briefly explain its grammar and any idioms or slang a learner might miss, quoting the words you explain.`,
+      ? `In ${explainIn}, explain what a learner is most likely to misunderstand in this subtitle line: an idiom, slang, wordplay or tricky grammar. Don't restate or rephrase the whole line.`
+      : `The viewer already sees a translation of this line, so don't translate it. In ${explainIn}, explain what a learner is most likely to misunderstand in this subtitle line: an idiom, slang or tricky grammar.`,
+    '• One to three points, the most useful first, each one short sentence that starts with the words it explains, quoted from the subtitle line.',
+    '• Fewer is better. Skip words that mean what they usually mean, and anything clear from the line itself.',
+    '• If nothing in the line is tricky, just say so in a few words.',
     ...contextNote,
     answerIn(request.explainIn),
   ].join('\n');

@@ -45,13 +45,18 @@ last 30 videos, until you delete them in Settings → Optional packs.
 
 The [desktop app](install.md#desktop-app-windows) sends the same requests to the same services and keeps API keys in your
 system's credential store. The PC's sound is recognised on your computer and is never saved or sent. Its speech
-engine (GitHub) and speech model (Hugging Face) are downloaded once, when you press Download.
+engine (GitHub) and speech model (Hugging Face) are downloaded once, when you press Download. So are the two models you can add in its settings, for more
+accurate lines (Hugging Face) and for speech over music (GitHub).
 The [web player](web-player.md#web-player-build-it-yourself) makes the same requests as the extension, and no others: the
 dictionary, and the translator and AI model you chose. Your videos and subtitle files are opened from your
 device and never uploaded. Its settings, keys and saved words are kept in the browser's storage for the
 player's address, on that device only. A web page has no separate background script, so the player's own
 page code reads the keys; nothing else runs on that address if you serve only the player there. If you'd
 rather store no keys at all, use a server on your own network (Ollama, LM Studio, LibreTranslate).
+
+Saved words that you [share with the desktop app](features.md#saved-words-and-anki) stay on this computer, in a file in the app's
+folder. The browser itself starts the app's program to read and write it (native messaging), so there's no
+network connection and no port that a website could reach. Only Glossa's extension is let in.
 
 API keys stay in your browser's extension storage on this device. They aren't synced, and only Glossa's
 background script and its settings page read them. Glossa asks for permission to reach a server only when you save a setting

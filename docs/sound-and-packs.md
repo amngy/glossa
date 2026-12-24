@@ -111,8 +111,8 @@ CUDA 13), [uv](https://docs.astral.sh/uv/) and Chrome, Edge or Brave.
    740 MB, Hugging Face) into `apps/companion/nemotron`. Both Nemotron files are pinned and checked by SHA-256.
 2. Restart the browser and reload Glossa. The extension ID is fixed by the `key` in `wxt.config.ts`.
 3. In Settings → Optional packs, turn on **Use the desktop companion for speech recognition**. The
-   browser asks for the "nativeMessaging" permission, and the switch shows whether the companion answers
-   and which models it runs (the first answer takes a few seconds while it loads the model).
+   switch shows whether the companion answers and which models it runs (the first answer takes a few seconds
+   while it loads the model).
 
 The companion only runs while the browser has it open, has no window, and reads audio only from Glossa
 over the browser's native messaging. After step 1 it never goes online.

@@ -3,7 +3,15 @@ import { DEFAULT_ANTHROPIC_MODEL } from './defaults';
 import { ProviderError, type ChatModel, type ChatOptions } from './types';
 
 /** Models that accept server-side refusal fallbacks (`fallbacks: "default"`). */
-const FALLBACK_MODELS = new Set(['claude-fable-5-1', 'claude-opus-5-5', 'claude-opus-5', 'claude-sonnet-5-5']);
+const FALLBACK_MODELS = new Set([
+  'claude-fable-5-2',
+  'claude-fable-5-1',
+  'claude-opus-5-6',
+  'claude-opus-5-5',
+  'claude-opus-5',
+  'claude-sonnet-5-6',
+  'claude-sonnet-5-5',
+]);
 /** Models that accept `output_config.effort`. */
 const EFFORT_MODELS = /^claude-(?:(?:opus|sonnet|haiku|fable|mythos)-5|opus-4-[5-8])/;
 

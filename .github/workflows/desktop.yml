@@ -45,10 +45,19 @@ jobs:
           name: glossa-desktop-windows
           path: apps/desktop/src-tauri/target/release/glossa-desktop.exe
           if-no-files-found: error
+      # The app starts itself again as the process that runs the AMD and Intel engine. Without one, it says so.
+      - run: |
+          $answer = '' | ./glossa-desktop.exe --speech-engine | Out-String
+          Write-Host $answer
+          if ($answer -notmatch '"Failed"') { throw 'The helper process gave no answer.' }
+        shell: pwsh
+        working-directory: apps/desktop/src-tauri/target/release
       # Pictures of the app on Windows, playing scripted lines, since CI machines have no sound.
       - run: ./try-windows.ps1
         shell: powershell
         working-directory: apps/desktop/scripts
+      # The app has run, so it has told the browsers where it is.
+      - run: node apps/desktop/scripts/try-words.mjs
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -60,6 +69,10 @@ jobs:
     env:
       GLOSSA_TEST_DIR: ${{ github.workspace }}\speech
       GLOSSA_TEST_WAV: ${{ github.workspace }}\speech.wav
+      # The same recording for the tests that take 16 kHz mono.
+      GLOSSA_TEST_WAVS: ${{ github.workspace }}\speech-16.wav
+      GLOSSA_TEST_LANGUAGE: en
+      GLOSSA_TEST_PROCESSOR: '1'
       GLOSSA_TEST_WORDS: library train tomorrow
     steps:
       - uses: actions/checkout@v7
@@ -69,7 +82,7 @@ jobs:
             ~/.cargo/registry
             apps/desktop/src-tauri/target
           key: desktop-test-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}
-      # The speech model is 740 MB; its address and hash are in setup.rs.
+      # The speech models are 740 and 714 MB; their addresses and hashes are in setup.rs.
       - uses: actions/cache@v5
         with:
           path: speech
@@ -79,11 +92,37 @@ jobs:
         run: |
           Add-Type -AssemblyName System.Speech
           $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
-          $format = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(48000, [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, [System.Speech.AudioFormat.AudioChannel]::Stereo)
-          $voice.SetOutputToWaveFile($env:GLOSSA_TEST_WAV, $format)
-          $voice.Speak('Where is the library? I would like to borrow a book about the history of music.')
-          $voice.Speak('The train to the coast leaves tomorrow morning at nine.')
+          foreach ($file in @(@($env:GLOSSA_TEST_WAV, 48000, 'Stereo'), @($env:GLOSSA_TEST_WAVS, 16000, 'Mono'))) {
+            $format = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo($file[1], [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, [System.Speech.AudioFormat.AudioChannel]$file[2])
+            $voice.SetOutputToWaveFile($file[0], $format)
+            $voice.Speak('Where is the library? I would like to borrow a book about the history of music.')
+            $voice.Speak('The train to the coast leaves tomorrow morning at nine.')
+          }
           $voice.Dispose()
+      # AMD and Intel graphics use Vulkan. These machines have no graphics card, but Mesa's Vulkan driver does
+      # it all on the processor: slow, and enough to check the results.
+      - name: Install a Vulkan driver that needs no graphics card
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          curl.exe -sSLfo mesa.7z https://github.com/pal1000/mesa-dist-win/releases/download/26.3.2/mesa3d-26.3.2-release-msvc.7z
+          if ((Get-FileHash mesa.7z).Hash -ne 'C84F03AB5732298821E9D72C9D459F5301A1F1A98CE9A195F0E5FABFC8056D08') { throw 'mesa.7z is not the expected file' }
+          7z x mesa.7z -omesa -y | Out-Null
+          $driver = (Get-ChildItem mesa -Recurse -Filter 'lvp_icd*.json' | Where-Object FullName -match 'x64|x86_64' | Select-Object -First 1).FullName
+          Write-Host "Driver: $driver"
+          # As drivers' installers do it. The variable for it (VK_DRIVER_FILES) is ignored for administrators.
+          New-Item 'HKLM:\SOFTWARE\Khronos\Vulkan\Drivers' -Force | Out-Null
+          New-ItemProperty 'HKLM:\SOFTWARE\Khronos\Vulkan\Drivers' -Name $driver -Value 0 -PropertyType DWord | Out-Null
+          # The engine leaves such drivers out unless it's told which one to use.
+          Add-Content $env:GITHUB_ENV 'GGML_VK_VISIBLE_DEVICES=0'
+          Add-Content $env:GITHUB_ENV 'GLOSSA_TEST_VULKAN=1'
+          # Real drivers bring Vulkan's own library along.
+          $library = "$env:SystemRoot\System32\vulkan-1.dll"
+          if (-not (Test-Path $library)) {
+            curl.exe -sSLfo vulkan.zip https://sdk.lunarg.com/sdk/download/latest/windows/vulkan-runtime-components.zip
+            Expand-Archive vulkan.zip vulkan
+            Copy-Item (Get-ChildItem vulkan -Recurse -Filter vulkan-1.dll | Where-Object FullName -match 'x64' | Select-Object -First 1).FullName $library
+          }
       - run: mkdir -Force apps/desktop/dist | Out-Null; Set-Content apps/desktop/dist/index.html ''
       - run: cargo test --lib -- --include-ignored --nocapture --test-threads=1
         working-directory: apps/desktop/src-tauri

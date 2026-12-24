@@ -30,6 +30,15 @@ describe('prompts with nearby lines', () => {
   it('never asks for a translation of the line, which Glossa already shows', () => {
     expect(buildExplainPrompt({ kind: 'sentence', sentence: 'Hola.', lang: 'es', explainIn: 'en' })).toContain("so don't translate it");
     expect(buildExplainPrompt({ kind: 'sentence', sentence: 'Hi there.', lang: 'en-US', explainIn: 'en' })).toContain("Don't restate");
+    const line = buildExplainPrompt({ kind: 'sentence', sentence: 'Hola.', lang: 'es', explainIn: 'en', context });
+    expect(line).toContain('One to three points');
+    expect(line).toContain("Don't explain or correct them.");
+  });
+
+  it('keeps word explanations to what applies', () => {
+    const prompt = buildExplainPrompt({ kind: 'word', word: 'banco', sentence: 'Lo vi en el banco.', lang: 'es', explainIn: 'en' });
+    expect(prompt).toContain('under 45 words');
+    expect(prompt).toContain("Leave out a point that doesn't apply");
   });
 
   it('leaves context out when there is none', () => {

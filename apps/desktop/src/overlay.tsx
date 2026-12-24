@@ -23,11 +23,13 @@ import {
   useScreen,
 } from './native';
 import './overlay.css';
+import { followSharedWords } from './shared-words';
 import { openSettingsWindow } from './windows';
 
 async function main(): Promise<void> {
   routeFetchThroughApp();
   startBackground();
+  followSharedWords();
   await useScreen(getPrefs().screen);
   await onScreen((screen) => updatePrefs({ screen }));
 
@@ -49,8 +51,8 @@ async function main(): Promise<void> {
   await onAsr((event) => controller.receive(event));
   /** Starts listening, or opens Settings if something is still missing for it. */
   const start = async () => {
-    const [{ missingBytes }, { spokenLanguage }] = await Promise.all([speechStatus(), getSettings()]);
-    if (missingBytes > 0 || !spokenLanguage) return openSettingsWindow();
+    const [{ ready }, { spokenLanguage }] = await Promise.all([speechStatus(), getSettings()]);
+    if (!ready || !spokenLanguage) return openSettingsWindow();
     await startListening();
   };
   const failed = (error: unknown) => controller.receive({ kind: 'error', message: error instanceof Error ? error.message : String(error) });
@@ -63,10 +65,10 @@ async function main(): Promise<void> {
     }
   });
 
-  const [{ missingBytes, demo }, settings] = await Promise.all([speechStatus(), getSettings()]);
+  const [{ ready, demo }, settings] = await Promise.all([speechStatus(), getSettings()]);
   let { spokenLanguage } = settings;
   if (demo && !spokenLanguage) ({ spokenLanguage } = await updateSettings({ spokenLanguage: 'ja' }));
-  if (getPrefs().autoStart || missingBytes > 0 || !spokenLanguage) await start().catch(failed);
+  if (getPrefs().autoStart || !ready || !spokenLanguage) await start().catch(failed);
 }
 
 void main();

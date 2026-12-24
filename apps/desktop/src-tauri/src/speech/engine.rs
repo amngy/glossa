@@ -2,12 +2,15 @@
 //! the app's data folder (see setup.rs). The bindings match include/nemo_speech/asr.h of the pinned release
 //! and apps/companion/glossa_companion.py, which uses the same engine.
 
+use super::parakeet::Word;
 use libloading::Library;
+use serde::{Deserialize, Serialize};
 use std::ffi::{c_char, c_void, CStr, CString};
 use std::path::Path;
 use std::ptr::{null, null_mut};
 use std::sync::Arc;
 
+#[derive(Serialize, Deserialize, Debug, PartialEq)]
 pub enum Heard {
     /// The current guess; empty if the line ended without text.
     Partial(String),
@@ -23,6 +26,10 @@ pub trait Stream {
     /// 16 kHz mono.
     fn push(&mut self, samples: &[f32]) -> Result<Vec<Heard>, String>;
     fn finish(&mut self) -> Result<Vec<Heard>, String>;
+    /// Called now and then while no sound comes, because the app that plays is paused.
+    fn rest(&mut self) -> Result<Vec<Heard>, String> {
+        Ok(Vec::new())
+    }
 }
 
 type Handle = *mut c_void;
@@ -89,6 +96,7 @@ struct Api {
     create: unsafe extern "C" fn(*const Config, *mut Handle) -> i32,
     last_error: unsafe extern "C" fn() -> *const c_char,
     options_default: unsafe extern "C" fn() -> Options,
+    recognize: unsafe extern "C" fn(Handle, *const Options, *const f32, usize, i32, *mut Handle) -> i32,
     streaming_recognize: unsafe extern "C" fn(Handle, *const Options, *mut Handle) -> i32,
     push: unsafe extern "C" fn(Handle, *const f32, usize, i32) -> i32,
     next: unsafe extern "C" fn(Handle, *mut Handle) -> i32,
@@ -98,6 +106,7 @@ struct Api {
     is_final: unsafe extern "C" fn(Handle) -> bool,
     audio_processed: unsafe extern "C" fn(Handle) -> f32,
     word_count: unsafe extern "C" fn(Handle, usize) -> usize,
+    word_text: unsafe extern "C" fn(Handle, usize, usize) -> *const c_char,
     word_start: unsafe extern "C" fn(Handle, usize, usize) -> i32,
     word_end: unsafe extern "C" fn(Handle, usize, usize) -> i32,
     destroy_result: unsafe extern "C" fn(Handle),
@@ -137,6 +146,7 @@ impl Api {
             create: symbol!("create"),
             last_error: symbol!("last_error"),
             options_default: symbol!("recognition_options_default"),
+            recognize: symbol!("recognize_f32"),
             streaming_recognize: symbol!("streaming_recognize"),
             push: symbol!("stream_push_f32"),
             next: symbol!("stream_next"),
@@ -146,6 +156,7 @@ impl Api {
             is_final: symbol!("result_is_final"),
             audio_processed: symbol!("result_audio_processed"),
             word_count: symbol!("result_word_count"),
+            word_text: symbol!("result_word_text"),
             word_start: symbol!("result_word_start_time"),
             word_end: symbol!("result_word_end_time"),
             destroy_result: symbol!("result_destroy"),
@@ -168,7 +179,36 @@ unsafe fn text(pointer: *const c_char) -> String {
     CStr::from_ptr(pointer).to_string_lossy().trim().to_owned()
 }
 
+/// Loads a model on the first of `devices` that works: a graphics card's number, or -1 for the processor.
+fn create(api: &Api, model: &Path, streaming: Option<&Streaming>, endpointing: Option<&Endpointing>, devices: &[i32]) -> Result<(Handle, bool), String> {
+    let path = CString::new(model.to_string_lossy().as_bytes()).map_err(|e| e.to_string())?;
+    let model = Model { size: size_of::<Model>(), path: path.as_ptr(), name: null() };
+    let mut last = String::new();
+    for device in devices {
+        let backend = Backend { size: size_of::<Backend>(), gpu: *device };
+        let config = Config {
+            size: size_of::<Config>(),
+            backend: &backend,
+            model: &model,
+            streaming: streaming.map_or(null(), |streaming| streaming),
+            decoder: null(),
+            vad: null(),
+            endpointing: endpointing.map_or(null(), |endpointing| endpointing),
+            postproc: null(),
+            diar: null(),
+            batching: null(),
+        };
+        let mut recognizer = null_mut();
+        match api.check(unsafe { (api.create)(&config, &mut recognizer) }) {
+            Ok(()) => return Ok((recognizer, *device >= 0)),
+            Err(error) => last = error,
+        }
+    }
+    Err(last)
+}
+
 /// The loaded model. Kept for as long as the app runs, since loading takes seconds.
+/// Dropping it leaves the model in memory: destroying it before its library unloads crashed on Windows.
 pub struct Nemotron {
     api: Arc<Api>,
     recognizer: Handle,
@@ -180,37 +220,88 @@ unsafe impl Send for Nemotron {}
 unsafe impl Sync for Nemotron {}
 
 impl Nemotron {
-    /// `gpu`: try the graphics card first, then the processor.
-    pub fn load(library: &Path, model: &Path, gpu: bool) -> Result<Self, String> {
+    pub fn load(library: &Path, model: &Path, devices: &[i32]) -> Result<Self, String> {
         let api = Arc::new(unsafe { Api::load(library)? });
-        let path = CString::new(model.to_string_lossy().as_bytes()).map_err(|e| e.to_string())?;
-        let model = Model { size: size_of::<Model>(), path: path.as_ptr(), name: null() };
-        // Measured for the companion (#48): 160 ms steps, and a line ends after 500 ms without speech.
+        // 320 ms steps, and a line ends after 800 ms without speech. Against the 80 ms and 500 ms before, on four
+        // minutes each of read Japanese, German and English and six of a talk show: as many words right or a few
+        // more, twice the full stops in German, and about half as many lines, so fewer are cut in mid-sentence.
         let streaming =
-            Streaming { size: size_of::<Streaming>(), chunk_size: 0.16, ctc_left_padding: 1.92, ctc_right_padding: 1.92, rnnt_right_context: 0 };
-        let endpointing = Endpointing { size: size_of::<Endpointing>(), enable: true, vad_based: false, stop_history_eou_ms: 500 };
-        let mut last = String::new();
-        for device in if gpu { &[0, -1][..] } else { &[-1][..] } {
-            let backend = Backend { size: size_of::<Backend>(), gpu: *device };
-            let config = Config {
-                size: size_of::<Config>(),
-                backend: &backend,
-                model: &model,
-                streaming: &streaming,
-                decoder: null(),
-                vad: null(),
-                endpointing: &endpointing,
-                postproc: null(),
-                diar: null(),
-                batching: null(),
-            };
-            let mut recognizer = null_mut();
-            match api.check(unsafe { (api.create)(&config, &mut recognizer) }) {
-                Ok(()) => return Ok(Self { api, recognizer, on_gpu: *device >= 0 }),
-                Err(error) => last = error,
-            }
+            Streaming { size: size_of::<Streaming>(), chunk_size: 0.16, ctc_left_padding: 1.92, ctc_right_padding: 1.92, rnnt_right_context: 3 };
+        let endpointing = Endpointing { size: size_of::<Endpointing>(), enable: true, vad_based: false, stop_history_eou_ms: 800 };
+        let (recognizer, on_gpu) = create(&api, model, Some(&streaming), Some(&endpointing), devices)?;
+        Ok(Self { api, recognizer, on_gpu })
+    }
+}
+
+/// The second model (parakeet.rs). Like the first, it stays in memory until Glossa quits.
+pub struct Parakeet {
+    api: Arc<Api>,
+    recognizer: Handle,
+    pub on_gpu: bool,
+}
+
+// Used by one thread at a time, the second model's worker.
+unsafe impl Send for Parakeet {}
+unsafe impl Sync for Parakeet {}
+
+impl Parakeet {
+    pub fn load(library: &Path, model: &Path, devices: &[i32]) -> Result<Self, String> {
+        let api = Arc::new(unsafe { Api::load(library)? });
+        let (recognizer, on_gpu) = create(&api, model, None, None, devices)?;
+        let loaded = Self { api, recognizer, on_gpu };
+        // The first time takes longer.
+        loaded.listen(&vec![0.0; super::audio::RATE])?;
+        Ok(loaded)
+    }
+
+    /// 16 kHz mono.
+    pub fn listen(&self, sound: &[f32]) -> Result<Vec<Word>, String> {
+        let api = &self.api;
+        let mut options = unsafe { (api.options_default)() };
+        options.enable_word_time_offsets = true;
+        options.enable_automatic_punctuation = true;
+        let mut result = null_mut();
+        api.check(unsafe { (api.recognize)(self.recognizer, &options, sound.as_ptr(), sound.len(), super::audio::RATE as i32, &mut result) })?;
+        if result.is_null() {
+            return Ok(Vec::new());
         }
-        Err(last)
+        let seconds = |ms: i32| ms as f32 / 1000.0;
+        unsafe {
+            let words = (0..(api.word_count)(result, 0))
+                .map(|at| Word {
+                    text: text((api.word_text)(result, 0, at)),
+                    start: seconds((api.word_start)(result, 0, at)),
+                    end: seconds((api.word_end)(result, 0, at)),
+                })
+                .collect();
+            (api.destroy_result)(result);
+            Ok(words)
+        }
+    }
+}
+
+/// The number and name of the graphics card to use, from the engine's own list, where laptops often have
+/// two: a card with its own memory comes before the one in the processor.
+pub fn graphics_device(library: &Path) -> Result<(i32, String), String> {
+    // ggml-backend.h, `enum ggml_backend_dev_type`.
+    const CARD: i32 = 1;
+    const INTEGRATED: i32 = 2;
+    unsafe {
+        let ggml = open_library(&library.with_file_name("ggml.dll"))?;
+        let base = open_library(&library.with_file_name("ggml-base.dll"))?;
+        let count = ggml.get::<unsafe extern "C" fn() -> usize>(b"ggml_backend_dev_count\0").map_err(|e| describe(&e))?;
+        let get = ggml.get::<unsafe extern "C" fn(usize) -> Handle>(b"ggml_backend_dev_get\0").map_err(|e| describe(&e))?;
+        let kind = base.get::<unsafe extern "C" fn(Handle) -> i32>(b"ggml_backend_dev_type\0").map_err(|e| describe(&e))?;
+        let name = base.get::<unsafe extern "C" fn(Handle) -> *const c_char>(b"ggml_backend_dev_description\0").map_err(|e| describe(&e))?;
+        // The engine numbers only these two kinds.
+        let devices: Vec<(i32, String)> =
+            (0..count()).map(|i| get(i)).map(|device| (kind(device), text(name(device)))).filter(|(kind, _)| [CARD, INTEGRATED].contains(kind)).collect();
+        let best = devices.iter().position(|(kind, _)| *kind == CARD).unwrap_or(0);
+        let (_, name) = devices.get(best).ok_or("it doesn’t support this graphics card or its driver")?;
+        let found = (best as i32, name.clone());
+        // Loaded again with the engine in a moment, which has to find the same devices.
+        std::mem::forget((ggml, base));
+        Ok(found)
     }
 }
 

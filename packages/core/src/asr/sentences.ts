@@ -4,6 +4,7 @@ import type { Cue } from '../subtitles/types';
 const SENTENCE_END = /[.!?。！？…‼⁇][\s"'”’」』)）\]]*$/u;
 /** Scripts written without spaces between words. */
 const NO_SPACE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+const WIDE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu;
 
 export function endsSentence(text: string): boolean {
   return SENTENCE_END.test(text.trim());
@@ -17,12 +18,22 @@ export function joinText(first: string, second: string): string {
   return NO_SPACE.test(a.at(-1)!) || NO_SPACE.test(b[0]!) ? a + b : `${a} ${b}`;
 }
 
+/** How much room a line takes: characters of scripts without spaces are about twice as wide as letters. */
+export function lineLength(text: string): number {
+  return text.length + (text.match(WIDE)?.length ?? 0);
+}
+
+/** The longest joined line, as `lineLength` counts: about two rows of subtitles. */
+export const LONGEST_LINE = 110;
+
 export interface SentenceOptions {
   /** Longest pause (seconds) inside one sentence. */
   gap?: number;
-  /** Longest joined line, in seconds and characters, for speech without punctuation. */
+  /** Longest joined line, in seconds and `lineLength`, for speech without punctuation. */
   maxSeconds?: number;
   maxLength?: number;
+  /** A line longer than this gets nothing joined to it. */
+  maxFirst?: number;
 }
 
 /**
@@ -30,7 +41,7 @@ export interface SentenceOptions {
  * translate badly on their own. Joins each line that doesn't end a sentence with the next one, if the
  * pause between them is short. Cues must be sorted; returns new cues.
  */
-export function joinSentences(cues: readonly Cue[], { gap = 1.5, maxSeconds = 10, maxLength = 160 }: SentenceOptions = {}): Cue[] {
+export function joinSentences(cues: readonly Cue[], { gap = 1.5, maxSeconds = 10, maxLength = LONGEST_LINE, maxFirst = Infinity }: SentenceOptions = {}): Cue[] {
   const joined: Cue[] = [];
   for (const cue of cues) {
     const last = joined.at(-1);
@@ -39,7 +50,8 @@ export function joinSentences(cues: readonly Cue[], { gap = 1.5, maxSeconds = 10
       !endsSentence(last.text) &&
       cue.start - last.end < gap &&
       cue.end - last.start <= maxSeconds &&
-      last.text.length + cue.text.length <= maxLength
+      lineLength(last.text) <= maxFirst &&
+      lineLength(last.text) + lineLength(cue.text) <= maxLength
     ) {
       joined[joined.length - 1] = { start: last.start, end: Math.max(last.end, cue.end), text: joinText(last.text, cue.text) };
     } else joined.push({ ...cue });

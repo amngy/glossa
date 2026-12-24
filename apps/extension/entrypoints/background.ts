@@ -7,11 +7,13 @@ import { handleMessages, type MessageMap } from '@/lib/messages';
 import { askOffscreen } from '@/lib/on-device-client';
 import { installedSpeechPack, isPackInstalled, VOICE_PACK } from '@/lib/packs';
 import { createChatModel, createTranslator, describeNetworkError } from '@/lib/providers';
+import { sharingStatus, startSharingWords, syncSharedWords } from '@/lib/shared-words';
 import { syncServerRules } from '@/lib/server-rules';
 import { getSettings, updateSettings, watchSettings } from '@/lib/settings';
 import { originPattern } from '@/lib/permissions';
 import { findDirectVideo, spokenLanguageFor, startTranscribing, TAB_CAPTURE, usesLookAhead } from '@/lib/transcribe';
 import { syncVideoSites, watchVideoSites } from '@/lib/video-sites';
+import { changeWords } from '@/lib/vocab-store';
 
 export default defineBackground(() => {
   /** The tab whose audio is being transcribed. Lost if the browser restarts this worker; the popup then offers Start again. */
@@ -42,6 +44,8 @@ export default defineBackground(() => {
   browser.runtime.onStartup.addListener(() => void syncVideoSites());
   browser.permissions.onAdded.addListener(() => void syncVideoSites());
   browser.permissions.onRemoved.addListener(() => void syncVideoSites());
+
+  startSharingWords();
 
   // New files from the desktop app. Only when the browser starts, since a reload takes Glossa off open
   // pages; during the day the popup offers it. The first call notes which files are running.
@@ -137,6 +141,16 @@ export default defineBackground(() => {
       return translator
         .translate({ text: 'Where is the library?', from: 'en', to: settings.nativeLanguage })
         .catch((error: unknown) => Promise.reject(describeNetworkError(error)));
+    },
+
+    async changeWords(change) {
+      await changeWords(change);
+      void syncSharedWords();
+      return null;
+    },
+    async syncWords() {
+      await syncSharedWords();
+      return sharingStatus();
     },
 
     async openOptions() {

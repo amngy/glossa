@@ -60,14 +60,12 @@ In the Windows app's settings, go to **Browser extension** and press **Set up**.
   </picture>
 </p>
 
-<p align="center"><sub>The pictures show Glossa's new look. It comes with the next version.</sub></p>
-
 ## Good to know
 
 - **Free and open source.** No account, no ads, no tracking.
 - **Private.** Your PC's sound never leaves your PC. [What is sent, and where](docs/privacy.md)
 - **New.** The Windows app has been tried on very few PCs. It needs Windows 11 and a fairly fast processor or an NVIDIA
-  graphics card.
+  graphics card. AMD and Intel graphics are used if they're faster than the processor, but are untested so far.
 - **Not perfect.** Subtitles made from sound, translations and AI explanations contain mistakes.
 
 <a name="desktop-companion-optional-windows"></a>

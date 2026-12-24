@@ -48,6 +48,7 @@ pnpm test           # unit tests (Vitest)
 pnpm --filter @glossa/core eval qwen3:8b   # Japanese→English translation check against a local Ollama model
                                            # (EVAL_SUITE=es-en.json for Spanish→English)
 pnpm --filter @glossa/core eval:gloss qwen3:8b   # word-order gloss check (Japanese, Korean, Hindi)
+pnpm --filter @glossa/core eval:explain   # compares Claude models on explanations (uses your API key; about $1, stops before $1.50)
 pnpm typecheck
 pnpm build
 pnpm --filter @glossa/extension zip   # a .zip of the build
@@ -68,6 +69,7 @@ packages/core        Platform-independent logic, no browser APIs
   src/providers      Translators, Wiktionary, AI models (Claude, OpenAI-compatible, the browser's built-in model), prompts
   src/asr            Speech: cutting audio at pauses, WebM demuxing, live lines, the companion protocol
   src/vocab.ts       CSV and Anki export
+  src/word-list.ts   Merging two copies of the saved words, and the file format of backups
 apps/companion       Desktop companion: GPU speech recognition over native messaging (Python, Windows installer)
 apps/desktop         Desktop app (Tauri, Windows): the extension's overlay over anything that plays, from the PC's sound; see its README
 apps/extension       Browser extension (WXT + Preact, Manifest V3)

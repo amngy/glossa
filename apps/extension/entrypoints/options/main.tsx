@@ -16,8 +16,11 @@ import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { OPENAI_PRESETS } from '@/lib/ai-presets';
 import { languageOptions } from '@/lib/languages';
+import { BackupWords } from '@/components/BackupWords';
+import { PageHeader } from '@/components/Logo';
 import { BuiltInModelSetup, OnDeviceModelSetup } from './ai-models';
 import { ChromeSpeechSetup, CompanionSetup, OptionalPacks, usePackInstalled } from './packs';
+import { ShareWords } from './share-words';
 import { JAPANESE_READINGS } from '@/lib/packs';
 import { sendMessage } from '@/lib/messages';
 import { requestOrigins, requiredOrigins } from '@/lib/permissions';
@@ -177,6 +180,11 @@ function SavedWords() {
           Delete all
         </button>
       </div>
+      <BackupWords
+        empty={words.length + known.length === 0}
+        save={async (name, text) => download(name, text, 'application/json')}
+      />
+      <ShareWords />
 
       {sorted.length === 0 ? (
         <p class="muted">No saved words yet. Click a word in the subtitles, then the star.</p>
@@ -201,23 +209,23 @@ function SavedWords() {
                     <strong lang={word.lang}>{word.word}</strong>
                     <div class="muted small">{languageName(word.lang)}</div>
                   </td>
-                  <td>{word.translation ?? <span class="muted">—</span>}</td>
+                  <td>{word.translation ?? word.definition ?? <span class="muted">—</span>}</td>
                   <td lang={word.lang}>
                     {word.sentence}
                     {word.sentenceTranslation && <div class="muted small">{word.sentenceTranslation}</div>}
                   </td>
                   <td>
-                    {word.source ? (
+                    {word.source?.url ? (
                       <a href={word.source.url} target="_blank" rel="noreferrer noopener" title={word.source.title}>
                         {word.source.title || 'Video'}
                       </a>
                     ) : (
-                      <span class="muted">—</span>
+                      <span class="muted">{word.source?.title || '—'}</span>
                     )}
                     <div class="muted small">{new Date(word.createdAt).toLocaleDateString()}</div>
                   </td>
                   <td>
-                    <button class="button small-button" aria-label={`Delete ${word.word}`} onClick={() => void removeWord(word.id)}>
+                    <button class="button small-button" aria-label={`Delete ${word.word}`} onClick={() => void removeWord(word)}>
                       Delete
                     </button>
                   </td>
@@ -440,10 +448,7 @@ function Options() {
 
   return (
     <div class="options">
-      <header class="page-header">
-        <h1>Glossa</h1>
-        <p class="muted">Interactive subtitles for language learners. Free and open source.</p>
-      </header>
+      <PageHeader />
 
       <div class="layout">
         <nav class="nav" aria-label="Settings">
@@ -565,6 +570,10 @@ function Options() {
                 <label class="switch">
                   <input type="checkbox" checked={settings.markNewWords} onChange={(event) => change({ markNewWords: event.currentTarget.checked })} />
                   Underline words I haven’t saved or marked as known
+                </label>
+                <label class="switch">
+                  <input type="checkbox" checked={settings.wordMeaning} onChange={(event) => change({ wordMeaning: event.currentTarget.checked })} />
+                  Show the meaning under the word I pick
                 </label>
               </Section>
 

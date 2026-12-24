@@ -19,6 +19,11 @@ async function buildOnDisk(): Promise<string | null> {
   }
 }
 
+/** Whether the desktop app looks after this extension's files. */
+export async function setUpByApp(): Promise<boolean> {
+  return (await buildOnDisk()) !== null;
+}
+
 /** Whether the desktop app has put newer files in place than the ones running. */
 export async function updateWaiting(): Promise<boolean> {
   const onDisk = await buildOnDisk();

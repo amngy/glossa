@@ -30,7 +30,7 @@ export class CompanionSpeechModel implements SpeechModel {
 
   private connect() {
     if (this.port) return this.port;
-    // Needs the optional "nativeMessaging" permission; the browser throws without it.
+    // Needs the "nativeMessaging" permission; the browser throws without it.
     const port = browser.runtime.connectNative(COMPANION_HOST);
     port.onMessage.addListener((message: unknown) => {
       const reply = parseCompanionReply(message);

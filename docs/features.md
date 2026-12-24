@@ -16,6 +16,7 @@
   *in this sentence*: grammar, conjugation, idioms. The model can run on your own computer, free and
   private. The Listen button reads the word aloud with an on-device voice for its language, if you have
   one, or with the opt-in offline voice pack. Voices that send the text to an online service are never used.
+  The translation also shows right under the word, between the lines. You can turn that off in Settings.
 - **Line translation.** Each line's translation is shown below it. You can show it, blur it until you hover,
   or hide it (<kbd>Q</kbd>). Transcribed speech keeps the line before above the current one; its translation
   is off unless you turn it on in Settings → General.
@@ -24,7 +25,8 @@
   "line" pause buttons). Jump to the previous or next line, or replay the current one.
 - **Explain a line.** Ask the AI to break down a whole sentence.
 - **Saved words.** Star words as you watch. They stay highlighted in later videos. Export them as CSV or
-  as an Anki deck, along with the sentence they appeared in. Mark words you already know with the check on
+  as an Anki deck, along with the sentence they appeared in, or [back them up](#saved-words-and-anki) and restore them. The
+  desktop app can share the same list. Mark words you already know with the check on
   the word card: they're never highlighted. In Settings you can also underline every word you haven't
   saved or marked, so the new ones stand out.
 - **Readings (optional).** Chinese lines can show pinyin over each character, with the tone marks the word
@@ -59,3 +61,12 @@ Saved words are on the settings page under **Saved words**:
 - **Export for Anki**: a text file. In Anki, choose **File → Import** and pick it. The fields, HTML and tags
   are set up automatically. Each card shows the word and its sentence on the front, and the translation,
   definition and translated sentence on the back.
+- **Back up** and **Restore a backup**: one file with your saved and known words, without settings or API keys.
+  Restoring only adds words. It works in the extension and in the desktop app, in either direction.
+- **Share words with Glossa's desktop app**: one list for the extension and the [desktop app](../apps/desktop/README.md)
+  on this computer. It's on by itself if the app set the extension up. Each keeps a full copy, so both work
+  alone, and removing the extension or changing browsers doesn't lose words: a newly added extension gets them from
+  the app. A word deleted in one is deleted in the other. It works while the app is closed, as long as the app has
+  been opened once. Firefox asks for permission to exchange messages with the app.
+
+Without the desktop app, removing the extension deletes its words, so make a backup first.

@@ -44,6 +44,8 @@ export interface CardState {
   kind: 'word' | 'sentence';
   /** Empty for sentence cards. */
   word: string;
+  /** Where the clicked word starts in the line. */
+  wordStart?: number;
   cueIndex: number;
   sentence: string;
   lang: string;
@@ -96,6 +98,8 @@ export interface OverlayState {
    * characters are final (clickable); the rest is provisional. Its translation lives at `LIVE_INDEX`.
    */
   live?: { cue: Cue; settledLength: number; previousIndex?: number };
+  /** The transcript's lines show up word by word, so they start at a fixed place and keep room to grow. */
+  wordByWord?: boolean;
   /** Index into `track.cues` of the line on screen, or -1. */
   displayIndex: number;
   lineTranslations: ReadonlyMap<number, LineTranslation>;

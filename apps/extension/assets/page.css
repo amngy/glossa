@@ -1,29 +1,34 @@
 /* Shared styles for the popup and settings pages. */
+@import './font.css';
 
 :root {
   color-scheme: light dark;
-  --bg: #ffffff;
-  --surface: #f5f6f8;
-  --border: #dfe1e5;
-  --text: #1f1f1f;
-  --muted: #5f6368;
-  --accent: #1a5ce6;
+  --bg: #f4f6f7;
+  --surface: #e6ebf0;
+  --field: #ffffff;
+  --border: #b6c0d3;
+  --field-border: #75829f;
+  --text: #0b1a3d;
+  --muted: #4c587a;
+  --accent: #1746b0;
   --accent-text: #ffffff;
-  --danger: #c5221f;
-  --ok: #137333;
+  --danger: #b3260f;
+  --ok: #136231;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #1b1c1f;
-    --surface: #26282c;
-    --border: #3c4043;
-    --text: #e8eaed;
-    --muted: #9aa0a6;
-    --accent: #8ab4ff;
-    --accent-text: #10213f;
-    --danger: #f28b82;
-    --ok: #81c995;
+    --bg: #0b1a3d;
+    --surface: #182b58;
+    --field: #101f47;
+    --border: #3a4f80;
+    --field-border: #7c8fbd;
+    --text: #eef2f8;
+    --muted: #aab8d6;
+    --accent: #9dbcff;
+    --accent-text: #0b1a3d;
+    --danger: #ff9d8a;
+    --ok: #8ad6a4;
   }
 }
 
@@ -36,8 +41,8 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif;
-  font-size: 14px;
+  font-family: 'Glossa Commissioner', system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif;
+  font-size: 15px;
   line-height: 1.5;
 }
 
@@ -45,10 +50,26 @@ h1,
 h2,
 h3 {
   line-height: 1.25;
+  font-weight: 600;
+}
+
+/* Commissioner has no letters with Ancient Greek accents: take the whole word from one other font. */
+:lang(grc) {
+  font-family: 'Segoe UI', system-ui, 'Noto Sans', sans-serif;
 }
 
 a {
   color: var(--accent);
+}
+
+input[type='range'],
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--accent);
+}
+
+input[type='range'] {
+  width: 100%;
 }
 
 button,
@@ -64,9 +85,9 @@ input[type='url'],
 select {
   width: 100%;
   padding: 7px 10px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--bg);
+  border: 1px solid var(--field-border);
+  border-radius: 3px;
+  background: var(--field);
 }
 
 input:focus-visible,
@@ -81,8 +102,8 @@ button:focus-visible {
   align-items: center;
   gap: 6px;
   padding: 7px 14px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
+  border: 1px solid var(--field-border);
+  border-radius: 3px;
   background: var(--surface);
   cursor: pointer;
   text-decoration: none;

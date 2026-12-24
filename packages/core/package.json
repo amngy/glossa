@@ -1,6 +1,6 @@
 {
   "name": "@glossa/core",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Platform-independent building blocks for Glossa: subtitle parsing, word segmentation, translation/dictionary/explanation providers, vocabulary export.",
   "license": "AGPL-3.0-or-later",
@@ -14,7 +14,8 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "eval": "jiti eval/translate.ts",
-    "eval:gloss": "jiti eval/gloss.ts"
+    "eval:gloss": "jiti eval/gloss.ts",
+    "eval:explain": "jiti eval/explain.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "0.133.0",

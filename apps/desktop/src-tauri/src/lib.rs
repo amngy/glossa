@@ -7,6 +7,7 @@ mod media;
 mod screen;
 mod secrets;
 mod speech;
+mod words;
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
@@ -34,6 +35,13 @@ fn quit(app: AppHandle) {
 }
 
 pub fn run() {
+    if std::env::args().nth(1).is_some_and(|argument| argument == speech::HELPER) {
+        return speech::run_helper();
+    }
+    // A browser started this program to read or write the shared words: no windows, only that.
+    if words::started_by_browser() {
+        return words::serve();
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_http::init())
         .manage(speech::Speech::default())
@@ -41,6 +49,7 @@ pub fn run() {
             speech::speech_status,
             speech::speech_download,
             speech::speech_cancel_download,
+            speech::speech_retry_graphics,
             speech::listen_start,
             speech::listen_stop,
             extension::extension_status,
@@ -50,14 +59,21 @@ pub fn run() {
             media::media_pause,
             media::media_resume,
             media::media_resumed,
+            media::media_state,
             screen::screen_use,
+            screen::window_in_front,
             secrets::secrets_get,
             secrets::secrets_set,
+            words::words_read,
+            words::words_write,
+            words::words_modified,
+            words::save_to_downloads,
             quit,
         ])
         .setup(|app| {
             screen::keep_above(app.handle());
             extension::update(app.handle());
+            words::register();
 
             let listen = MenuItem::with_id(app, "listen", "Start listening", true, None::<&str>)?;
             let next_screen = MenuItem::with_id(app, "screen", "Move to the next screen", true, None::<&str>)?;

@@ -1,0 +1,7 @@
+/* Ships with Glossa; nothing is loaded from a font server. The overlay on web pages gets it from lib/overlay-font.ts. */
+@font-face {
+  font-family: 'Glossa Commissioner';
+  src: url('./fonts/commissioner.woff2') format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+}

@@ -4,6 +4,7 @@ import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import '@/assets/page.css';
 import '@/entrypoints/options/style.css';
+import { PageHeader } from '@/components/Logo';
 import { OPENAI_PRESETS } from '@/lib/ai-presets';
 import { languageOptions } from '@/lib/languages';
 import { sendMessage } from '@/lib/messages';
@@ -11,18 +12,21 @@ import { getSecrets, getSettings, updateSecrets, updateSettings, type Secrets, t
 import { startBackground } from './background';
 import { BrowserExtension } from './browser-extension';
 import './settings.css';
+import { Words } from './words';
 import {
   cancelSpeechDownload,
   downloadSpeech,
   getPrefs,
   onAsr,
   onSpeechProgress,
+  retryGraphics,
   routeFetchThroughApp,
   speechStatus,
   startListening,
   stopListening,
   updatePrefs,
   type DesktopPrefs,
+  type SpeechPart,
   type SpeechStatus,
 } from './native';
 
@@ -68,10 +72,20 @@ function TestButton({ label, run }: { label: string; run: () => Promise<string> 
       >
         {label}
       </button>
-      {result && <span class={result.ok ? 'muted' : 'error'}>{result.text}</span>}
+      {result && <span class={`lines ${result.ok ? 'muted' : 'error'}`}>{result.text}</span>}
     </div>
   );
 }
+
+/** What speech recognition will run on. */
+function willUse({ graphics }: SpeechStatus): string {
+  if (graphics.kind === 'nvidia') return 'It will use your NVIDIA graphics card.';
+  if (graphics.kind === 'none') return 'It will run on your processor.';
+  return `It will try your graphics (${graphics.name}) and use them if they’re faster than your processor.`;
+}
+
+/** What Parakeet knows (src-tauri/src/speech/parakeet.rs). */
+const SECOND_MODEL_LANGUAGES = 'bg cs da de el en es et fi fr hr hu it lt lv mt nl pl pt ro ru sk sl sv uk'.split(' ');
 
 const megabytes = (bytes: number) => `${Math.round(bytes / 1e6)} MB`;
 
@@ -104,14 +118,28 @@ function Listening({ language, saveLanguage }: { language: string; saveLanguage:
     if (restarts) run(restart());
   };
   if (!status) return error ? <p class="error">{error}</p> : null;
-  const download = () => {
-    setProgress({ done: 0, total: status.missingBytes });
+  const missing = { speech: status.missingBytes, second: status.secondMissingBytes, cleaner: status.cleanerMissingBytes };
+  const download = (part: SpeechPart) => {
+    setProgress({ done: 0, total: missing[part] });
     setStatus({ ...status, downloading: true });
-    // The viewer asked for subtitles: start as soon as it's there.
-    run(downloadSpeech().then(async () => {
-      if (language) await startListening();
+    run(downloadSpeech(part).then(async () => {
+      // It's off until it's asked for, and this asks for it.
+      if (part === 'cleaner') setPrefs(updatePrefs({ cleaner: true }));
+      if (part !== 'speech') await restart();
+      // The viewer asked for subtitles: start as soon as they're there.
+      else if (language) await startListening();
     }));
   };
+  const downloading = (
+    <>
+      <progress value={progress?.done ?? 0} max={progress?.total || 1} />
+      <span class="muted">{progress ? `${megabytes(progress.done)} of ${megabytes(progress.total)}` : 'Downloading…'}</span>
+      <button class="button" type="button" onClick={() => void cancelSpeechDownload()}>
+        Stop
+      </button>
+    </>
+  );
+  const correctable = !language || SECOND_MODEL_LANGUAGES.includes(language.split('-')[0]!);
 
   return (
     <Section title="Subtitles from your PC’s sound" intro="Glossa listens to what plays on this PC and writes it down here, on your PC. The sound is never saved or sent anywhere.">
@@ -129,27 +157,23 @@ function Listening({ language, saveLanguage }: { language: string; saveLanguage:
       {status.supported && status.missingBytes > 0 && (
         <>
           <p class="muted">
-            Speech recognition is a one-time download of {megabytes(status.missingBytes)}: NVIDIA’s Nemotron 3.5 model (Hugging Face) and the
-            program that runs it (GitHub). {status.nvidia ? 'It will use your NVIDIA graphics card.' : 'It will run on your processor.'}
+            {status.ready
+              ? `Glossa can also recognise speech on your graphics card, with a one-time download of ${megabytes(status.missingBytes)} (GitHub).`
+              : `Speech recognition is a one-time download of ${megabytes(status.missingBytes)}: NVIDIA’s Nemotron 3.5 model (Hugging Face) and the program that runs it (GitHub).`}{' '}
+            {willUse(status)}
           </p>
           <div class="row">
             {status.downloading ? (
-              <>
-                <progress value={progress?.done ?? 0} max={progress?.total || 1} />
-                <span class="muted">{progress ? `${megabytes(progress.done)} of ${megabytes(progress.total)}` : 'Downloading…'}</span>
-                <button class="button" type="button" onClick={() => void cancelSpeechDownload()}>
-                  Stop
-                </button>
-              </>
+              downloading
             ) : (
-              <button class="button primary" type="button" onClick={download}>
+              <button class={status.ready ? 'button' : 'button primary'} type="button" onClick={() => download('speech')}>
                 Download
               </button>
             )}
           </div>
         </>
       )}
-      {status.missingBytes === 0 && (
+      {status.ready && (
         <div class="row">
           <button
             class="button primary"
@@ -163,6 +187,57 @@ function Listening({ language, saveLanguage }: { language: string; saveLanguage:
         </div>
       )}
       {error && <p class="error">{error}</p>}
+      {status.ready && status.missingBytes === 0 && correctable && (
+        <>
+          <h3>More accurate lines</h3>
+          <p class="muted">
+            A second model, NVIDIA’s Parakeet, listens to each sentence again and corrects its words and punctuation while you watch. It knows 25
+            European languages and needs about 1 GB more memory{status.graphics.kind === 'nvidia' && !prefs.processor ? ' on the graphics card' : ''}{' '}
+            while Glossa runs.
+          </p>
+          {status.secondMissingBytes > 0 ? (
+            <div class="row">
+              {status.downloading ? (
+                downloading
+              ) : (
+                <button class="button" type="button" onClick={() => download('second')}>
+                  Download ({megabytes(status.secondMissingBytes)}, Hugging Face)
+                </button>
+              )}
+            </div>
+          ) : (
+            <label class="row">
+              <input type="checkbox" checked={prefs.second} onChange={(event) => savePrefs({ second: event.currentTarget.checked })} />
+              Correct lines with the second model
+            </label>
+          )}
+        </>
+      )}
+      {status.ready && status.missingBytes === 0 && (
+        <>
+          <h3>Speech over music</h3>
+          <p class="muted">
+            A small model, DPDFNet, turns down music before Glossa recognises the speech. More words come through when the music is loud, but song
+            lyrics can still show up while nobody talks. It needs about half of one processor core.
+          </p>
+          {status.cleanerMissingBytes > 0 ? (
+            <div class="row">
+              {status.downloading ? (
+                downloading
+              ) : (
+                <button class="button" type="button" onClick={() => download('cleaner')}>
+                  Download and turn on ({megabytes(status.cleanerMissingBytes)}, GitHub)
+                </button>
+              )}
+            </div>
+          ) : (
+            <label class="row">
+              <input type="checkbox" checked={prefs.cleaner} onChange={(event) => savePrefs({ cleaner: event.currentTarget.checked })} />
+              Turn down music before recognising speech
+            </label>
+          )}
+        </>
+      )}
       <Field
         label="Listen to"
         hint="If an app stays silent for Glossa (Microsoft Teams can), choose the output device. Glossa’s own Listen voice is then heard too."
@@ -172,19 +247,34 @@ function Listening({ language, saveLanguage }: { language: string; saveLanguage:
           <option value="device">Everything on the output device</option>
         </select>
       </Field>
-      {status.nvidia && (
-        <Field label="Recognise speech on" hint="The graphics card is faster. The processor leaves its memory free, for example for Ollama.">
+      {status.graphics.kind !== 'none' && (
+        <Field
+          label="Recognise speech on"
+          hint={
+            status.graphics.kind === 'nvidia'
+              ? 'The graphics card is faster. The processor leaves its memory free, for example for Ollama.'
+              : 'Glossa tries the graphics card once, and only uses it if it’s right and faster than the processor.'
+          }
+        >
           <select value={prefs.processor ? 'processor' : 'gpu'} onChange={(event) => savePrefs({ processor: event.currentTarget.value === 'processor' })}>
             <option value="gpu">The graphics card</option>
             <option value="processor">The processor</option>
           </select>
         </Field>
       )}
+      {status.graphicsProblem && !prefs.processor && (
+        <div class="row">
+          <span class="muted">Glossa uses the processor, because the graphics card didn’t do well: {status.graphicsProblem}.</span>
+          <button class="button" type="button" onClick={() => run(retryGraphics().then(restart))}>
+            Try it again
+          </button>
+        </div>
+      )}
       <label class="row">
         <input type="checkbox" checked={prefs.autoStart} onChange={(event) => savePrefs({ autoStart: event.currentTarget.checked }, false)} />
         Start listening when Glossa opens
       </label>
-      {status.missingBytes === 0 && <p class="muted">The speech model is in {status.folder}. Quit Glossa and delete that folder to remove it.</p>}
+      {status.ready && <p class="muted">What was downloaded is in {status.folder}. Quit Glossa and delete that folder to remove it.</p>}
     </Section>
   );
 }
@@ -210,7 +300,7 @@ function App({ initial, initialSecrets, secretsError }: { initial: Settings; ini
 
   return (
     <main class="options">
-      <h1>Glossa settings</h1>
+      <PageHeader />
       {keyError && <p class="error">{keyError}</p>}
 
       <Listening language={settings.spokenLanguage} saveLanguage={(spokenLanguage) => save({ spokenLanguage })} />
@@ -228,7 +318,7 @@ function App({ initial, initialSecrets, secretsError }: { initial: Settings; ini
       </Section>
 
       <Section title="Translation" intro="Used for word cards and for each line.">
-        <Field label="Translator">
+        <Field label="Translator" hint={settings.translator === 'browser' ? 'Until you choose one, lines show without a translation.' : undefined}>
           <select value={settings.translator} onChange={(event) => save({ translator: event.currentTarget.value as Settings['translator'] })}>
             {settings.translator === 'browser' && <option value="browser">Choose a translator</option>}
             <option value="libretranslate">LibreTranslate (run it yourself, free)</option>
@@ -252,6 +342,10 @@ function App({ initial, initialSecrets, secretsError }: { initial: Settings; ini
           </Field>
         )}
         {settings.translator !== 'browser' && <TestButton label="Test translator" run={() => sendMessage('testTranslator', null)} />}
+        <label class="switch">
+          <input type="checkbox" checked={settings.wordMeaning} onChange={(event) => save({ wordMeaning: event.currentTarget.checked })} />
+          Show the meaning under the word I pick
+        </label>
       </Section>
 
       <Section title="AI model" intro="Optional. Explains words and lines in context, and can translate.">
@@ -306,6 +400,8 @@ function App({ initial, initialSecrets, secretsError }: { initial: Settings; ini
         )}
         {settings.ai.provider !== 'none' && <TestButton label="Test AI model" run={() => sendMessage('testAi', null)} />}
       </Section>
+
+      <Words />
 
       <BrowserExtension />
 

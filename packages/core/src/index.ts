@@ -22,7 +22,7 @@ export { chineseReadings } from './text/pinyin';
 export { romajiSpans } from './text/romaji';
 
 export { learnerDelayTarget, LiveLine, type LiveText } from './asr/live';
-export { endsSentence, joinSentences, joinText, type SentenceOptions } from './asr/sentences';
+export { endsSentence, joinSentences, joinText, lineLength, LONGEST_LINE, type SentenceOptions } from './asr/sentences';
 export {
   addTranscribedCues,
   Endpointer,
@@ -89,3 +89,15 @@ export {
 
 export { LruCache } from './cache';
 export { toCsv, toAnkiTsv, type SavedWord } from './vocab';
+export {
+  changeWordList,
+  emptyWordList,
+  knownKeys,
+  mergeWordLists,
+  parseWordList,
+  serializeWordList,
+  toBackup,
+  wordKey,
+  type WordChange,
+  type WordList,
+} from './word-list';

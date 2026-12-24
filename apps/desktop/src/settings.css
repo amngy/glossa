@@ -14,3 +14,7 @@
   user-select: all;
   overflow-wrap: anywhere;
 }
+
+.lines {
+  white-space: pre-line;
+}

@@ -28,6 +28,8 @@ export class DesktopController extends SubtitleController {
   private pointerUntil = 0;
   private messageUntil = 0;
   private lastLineAt = -Infinity;
+  /** The media clock knows that the app is paused. */
+  private stopRecorded = false;
   /** The viewer went back to an earlier line. */
   private reviewing = false;
   /** Passes an event on to SubtitleController. */
@@ -57,7 +59,8 @@ export class DesktopController extends SubtitleController {
     const { settings, playerHeight } = this.store.get();
     const bottom = height - controlsAllowance(height) - (settings.subtitlePosition / 100) * height;
     const near = Math.abs(x - width / 2) < width * 0.35 && y < bottom + 40 && y > bottom - Math.max(180, playerHeight * 0.22);
-    if (near && performance.now() - this.lastLineAt < RECENT_LINE_MS) this.pointerUntil = performance.now() + POINTER_IDLE_MS;
+    const recent = this.player.paused || performance.now() - this.lastLineAt < RECENT_LINE_MS;
+    if (near && recent) this.pointerUntil = performance.now() + POINTER_IDLE_MS;
   }
 
   protected onStart(): void {}
@@ -69,7 +72,11 @@ export class DesktopController extends SubtitleController {
     const box = state.box;
     const now = performance.now();
     const player = this.player;
-    player.poll();
+    if (this.transcribing || player.paused) player.poll();
+    // Lines are placed by the clock, which goes on while the app is paused.
+    const stopped = player.appStoppedAt;
+    if (stopped !== null && !this.stopRecorded) this.clock.record(Date.now(), stopped, 0);
+    this.stopRecorded = stopped !== null;
     // Pausing after a line has no use when the app plays on: only a reader holds the line then.
     if (player.onlyHeld && !state.hovering && !state.card && !this.reviewing) void player.play();
     if (!player.paused) {
@@ -77,7 +84,7 @@ export class DesktopController extends SubtitleController {
       for (const event of this.held.release()) this.show(event);
     }
     this.store.set({
-      active: this.transcribing || !!state.track || now < this.messageUntil,
+      active: !player.away && (this.transcribing || !!state.track || now < this.messageUntil),
       box: box && box.width === width && box.height === height ? box : { left: 0, top: 0, width, height },
       playerHeight: height,
       controlsHeight: controlsAllowance(height),

@@ -25,18 +25,19 @@ describe('LiveLine', () => {
     expect(third.translatable).toBe('I went to');
   });
 
-  it('does not settle words the recogniser changed', () => {
+  it('does not settle new words the recogniser changed', () => {
     const line = new LiveLine('en');
     line.update('this weekend we');
     expect(line.update('this week end we go').settled).toBe('this ');
   });
 
-  it('keeps settled text while later hypotheses still start with it, and drops it once contradicted', () => {
+  it('keeps as much settled when a later hypothesis changes a settled word', () => {
     const line = new LiveLine('en', 1);
     line.update('one two three');
     expect(line.update('one two three four').settled).toBe('one two three');
     expect(line.update('one two three five').settled).toBe('one two three ');
-    expect(line.update('one too three five').settled).toBe('one ');
+    expect(line.update('one too three five').settled).toBe('one too three ');
+    expect(line.update('one tooth').settled).toBe('one ');
   });
 
   it('settles everything when the line is final', () => {

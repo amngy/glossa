@@ -1,12 +1,13 @@
 //! Fetches the speech engine and its model once, when the viewer asks for it in Settings. The files are the
 //! ones apps/companion/install-windows.ps1 uses, pinned and checked by SHA-256.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::OnceLock;
 use tauri_plugin_http::reqwest;
 
 struct Download {
@@ -23,20 +24,58 @@ const MODEL: Download = Download {
     bytes: 740_000_000,
 };
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize)]
+/// The second model, which the viewer can add (parakeet.rs).
+const SECOND_FILE: &str = "parakeet-tdt-0.6b-v3.q8_0.gguf";
+const SECOND: Download = Download {
+    url: "https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3/resolve/541d1f99c6b0c3cd0b11a95167540bb8edefd82b/parakeet-tdt-0.6b-v3.q8_0.gguf",
+    sha256: "e3880d0aaaaf2c308ea2c35016b2b895c423eb3fda924c1b463d1c19b7f4d32e",
+    bytes: 713_975_456,
+};
+
+/// The model that takes music out of the sound, which the viewer can add (clean.rs).
+const CLEANER_FILE: &str = "dpdfnet8.onnx";
+const CLEANER: Download = Download {
+    url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/speech-enhancement-models/dpdfnet8.onnx",
+    sha256: "2751c1f5a4e849d23a07c675b4c838158b249b42152f10cc318522dd339134f0",
+    bytes: 14_623_619,
+};
+
+/// What the viewer can download.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
 #[serde(rename_all = "lowercase")]
+pub enum Part {
+    /// The engine and its model.
+    Speech,
+    Second,
+    Cleaner,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Engine {
     /// Works on any PC.
     Cpu,
     /// NVIDIA graphics cards.
     Cuda,
+    /// AMD and Intel graphics (graphics.rs).
+    Vulkan,
+}
+
+/// The graphics that can recognise speech.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+pub enum Graphics {
+    None,
+    Nvidia,
+    /// AMD or Intel. `pc` names every such card with its driver's version.
+    Other { name: String, #[serde(skip)] pc: String },
 }
 
 impl Engine {
-    fn name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         match self {
             Engine::Cpu => "nemo-speech-0.2.0-windows-x86_64-cpu",
             Engine::Cuda => "nemo-speech-0.2.0-windows-x86_64-cuda",
+            Engine::Vulkan => "nemo-speech-0.2.0-windows-x86_64-vulkan",
         }
     }
 
@@ -51,6 +90,11 @@ impl Engine {
                 url: "https://github.com/NVIDIA/NeMo-Speech.cpp/releases/download/v0.2.0/nemo-speech-0.2.0-windows-x86_64-cuda.zip",
                 sha256: "9ffe5e842c39a7d3211f3b2c3b3aa1bca8c0b2455d96d961ed5f22ec5108f98d",
                 bytes: 97_400_000,
+            },
+            Engine::Vulkan => Download {
+                url: "https://github.com/NVIDIA/NeMo-Speech.cpp/releases/download/v0.2.0/nemo-speech-0.2.0-windows-x86_64-vulkan.zip",
+                sha256: "edf15a04ba98740aa0ab75ae4681ac7ad0a488b22b35ce2cbebd10590bb1c1e1",
+                bytes: 19_300_000,
             },
         }
     }
@@ -70,22 +114,67 @@ impl Files {
     }
 
     /// The processor's engine is always fetched too (5 MB), in case the graphics card's doesn't start.
-    fn missing(&self, nvidia: bool) -> (Vec<Engine>, bool) {
-        let engines = if nvidia { &[Engine::Cpu, Engine::Cuda][..] } else { &[Engine::Cpu][..] };
-        (engines.iter().copied().filter(|engine| !self.library(*engine).is_file()).collect(), !self.model().is_file())
+    fn missing(&self, graphics: &Graphics) -> (Vec<Engine>, bool) {
+        let engines = match graphics {
+            Graphics::None => &[Engine::Cpu][..],
+            Graphics::Nvidia => &[Engine::Cpu, Engine::Cuda],
+            Graphics::Other { .. } => &[Engine::Cpu, Engine::Vulkan],
+        };
+        (engines.iter().copied().filter(|engine| !self.has(*engine)).collect(), !self.model().is_file())
+    }
+
+    pub fn has(&self, engine: Engine) -> bool {
+        self.library(engine).is_file()
+    }
+
+    /// Whether speech can be recognised with what's here, if only on the processor.
+    pub fn ready(&self) -> bool {
+        self.missing_bytes(&Graphics::None) == 0
     }
 
     /// What is still to download, in bytes. 0 when everything is here.
-    pub fn missing_bytes(&self, nvidia: bool) -> u64 {
-        let (engines, model) = self.missing(nvidia);
+    pub fn missing_bytes(&self, graphics: &Graphics) -> u64 {
+        let (engines, model) = self.missing(graphics);
         engines.iter().map(|engine| engine.download().bytes).sum::<u64>() + if model { MODEL.bytes } else { 0 }
     }
 
+    pub fn second_model(&self) -> PathBuf {
+        self.0.join(SECOND_FILE)
+    }
+
+    /// The bytes still to download for the second model. 0 when it's here.
+    pub fn second_missing(&self) -> u64 {
+        if self.second_model().is_file() { 0 } else { SECOND.bytes }
+    }
+
+    pub async fn fetch_second(&self, cancel: &AtomicBool, progress: impl Fn(u64, u64)) -> Result<(), String> {
+        if self.second_missing() == 0 {
+            return Ok(());
+        }
+        fetch_file(&SECOND, &self.second_model(), cancel, |done| progress(done, SECOND.bytes)).await
+    }
+
+    pub fn cleaner(&self) -> PathBuf {
+        self.0.join(CLEANER_FILE)
+    }
+
+    /// The bytes still to download for cleaning the sound. 0 when it's here.
+    pub fn cleaner_missing(&self) -> u64 {
+        if self.cleaner().is_file() { 0 } else { CLEANER.bytes }
+    }
+
+    pub async fn fetch_cleaner(&self, cancel: &AtomicBool, progress: impl Fn(u64, u64)) -> Result<(), String> {
+        if self.cleaner_missing() == 0 {
+            return Ok(());
+        }
+        fetch_file(&CLEANER, &self.cleaner(), cancel, |done| progress(done, CLEANER.bytes)).await
+    }
+
     /// Downloads what's missing. `progress` hears the bytes done and the total.
-    pub async fn fetch(&self, nvidia: bool, cancel: &AtomicBool, progress: impl Fn(u64, u64)) -> Result<(), String> {
+    pub async fn fetch(&self, graphics: &Graphics, cancel: &AtomicBool, progress: impl Fn(u64, u64)) -> Result<(), String> {
         fs::create_dir_all(&self.0).map_err(|e| format!("Couldn’t create {}: {e}", self.0.display()))?;
-        let total = self.missing_bytes(nvidia);
-        let (engines, model) = self.missing(nvidia);
+        let total = self.missing_bytes(graphics);
+        let (engines, model) = self.missing(graphics);
         let mut before = 0;
         for engine in engines {
             let download = engine.download();
@@ -104,9 +193,76 @@ impl Files {
     }
 }
 
-/// Whether an NVIDIA driver is installed.
-pub fn has_nvidia() -> bool {
-    std::env::var_os("SystemRoot").is_some_and(|root| Path::new(&root).join("System32").join("nvcuda.dll").is_file())
+fn in_system32(file: &str) -> bool {
+    std::env::var_os("SystemRoot").is_some_and(|root| Path::new(&root).join("System32").join(file).is_file())
+}
+
+/// This PC's graphics. Looked up once: a new card or driver needs a restart anyway.
+pub fn graphics() -> &'static Graphics {
+    static FOUND: OnceLock<Graphics> = OnceLock::new();
+    FOUND.get_or_init(|| {
+        // To try the AMD and Intel engine with other graphics.
+        let forced = std::env::var("GLOSSA_GRAPHICS").is_ok_and(|wanted| wanted == "vulkan");
+        if !forced && in_system32("nvcuda.dll") {
+            return Graphics::Nvidia;
+        }
+        // Drivers bring Vulkan's own library.
+        if !in_system32("vulkan-1.dll") {
+            return Graphics::None;
+        }
+        let cards = cards(forced).unwrap_or_else(|error| {
+            eprintln!("Couldn't list the graphics cards: {error}");
+            Vec::new()
+        });
+        match cards.iter().max_by_key(|card| card.memory) {
+            Some(best) => {
+                let pc: Vec<String> = cards.iter().map(|card| format!("{} {:x}", card.name, card.driver)).collect();
+                Graphics::Other { name: best.name.clone(), pc: pc.join(", ") }
+            }
+            None => Graphics::None,
+        }
+    })
+}
+
+struct Card {
+    name: String,
+    /// Its own memory; graphics in the processor have little or none.
+    memory: usize,
+    driver: i64,
+}
+
+/// The AMD and Intel graphics, or with `any` all of them.
+#[cfg(windows)]
+fn cards(any: bool) -> windows::core::Result<Vec<Card>> {
+    use windows::core::Interface;
+    use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIDevice, IDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE};
+    const AMD: u32 = 0x1002;
+    const INTEL: u32 = 0x8086;
+    let mut cards = Vec::new();
+    unsafe {
+        let factory: IDXGIFactory1 = CreateDXGIFactory1()?;
+        // Fails after the last one.
+        for index in 0.. {
+            let Ok(adapter) = factory.EnumAdapters1(index) else { break };
+            let about = adapter.GetDesc1()?;
+            let software = about.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0;
+            if !any && (software || ![AMD, INTEL].contains(&about.VendorId)) {
+                continue;
+            }
+            let name = String::from_utf16_lossy(&about.Description);
+            cards.push(Card {
+                name: name.trim_end_matches('\0').trim().to_owned(),
+                memory: about.DedicatedVideoMemory,
+                driver: adapter.CheckInterfaceSupport(&IDXGIDevice::IID).unwrap_or(0),
+            });
+        }
+    }
+    Ok(cards)
+}
+
+#[cfg(not(windows))]
+fn cards(_any: bool) -> Result<Vec<Card>, String> {
+    Ok(Vec::new())
 }
 
 /// Downloads under another name until it's checked, so a broken download is never taken as done. One that

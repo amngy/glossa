@@ -7,6 +7,8 @@ import {
   HeardSpans,
   joinSentences,
   joinText,
+  lineLength,
+  LONGEST_LINE,
   MediaClock,
   placeSpokenLines,
   baseLanguage,
@@ -64,6 +66,11 @@ const TRANSLATE_AHEAD_SECONDS = 60;
  * (joinSentences' 1.5 s) plus the half second before the first partial arrives.
  */
 const SENTENCE_GAP = 2;
+/**
+ * While lines show up word by word, a line longer than this moves up when the next one starts, even in the
+ * middle of a sentence. Shorter ones go on in place, so that not every pause starts a new line.
+ */
+const LONGEST_START = LONGEST_LINE / 2;
 /** The finished line before the live one stays above it for this many seconds. */
 export const PREVIOUS_LINE_SECONDS = 8;
 /** At most one live translation per this many ms, so the translation doesn't change with every word. */
@@ -160,7 +167,7 @@ export abstract class SubtitleController {
   private readonly glossQueue = new Map<number, { text: string; settledLength?: number }>();
   private glossBusy = false;
   private glossRetryAt = 0;
-  private readonly clock = new MediaClock();
+  protected readonly clock = new MediaClock();
   private lastClockSample = 0;
   /** What was already listened to; replaying it shows the lines Glossa has instead of recognising them again. */
   private readonly heard = new HeardSpans();
@@ -306,6 +313,7 @@ export abstract class SubtitleController {
     this.recognisingAhead = false;
     this.stopWaiting();
     this.endLiveLine();
+    this.store.set({ wordByWord: false });
   }
 
   /** Drops the line being recognised, e.g. because its final text arrived. */
@@ -347,12 +355,19 @@ export abstract class SubtitleController {
       this.livePrevious = previous && time - previous.end < PREVIOUS_LINE_SECONDS ? previousIndex : undefined;
       if (this.livePrevious !== undefined) this.ensureLineTranslation(this.livePrevious);
     }
-    const before = this.liveBefore;
     const spoken = text.trim();
+    if (this.liveBefore && lineLength(this.liveBefore) + lineLength(spoken) > LONGEST_LINE) {
+      // Too long for one line: what was there before moves up, as it will once this one is finished.
+      this.liveBefore = '';
+      this.livePrevious = track.cues.length - 1;
+      this.ensureLineTranslation(this.livePrevious);
+    }
+    const before = this.liveBefore;
     const { settled, translatable } = this.liveLine.update(spoken);
     const shown = joinText(before, spoken);
     const offset = shown.length - spoken.length;
     this.store.set({
+      wordByWord: true,
       live: { cue: { start: 0, end: 0, text: shown }, settledLength: offset + settled.length, previousIndex: this.livePrevious },
     });
     const whole = translatable && joinText(before, translatable);
@@ -387,13 +402,23 @@ export abstract class SubtitleController {
   private openSentence(): string {
     const last = this.transcript?.cues.at(-1);
     const time = this.video ? this.time(this.video) : undefined;
-    if (!last || time === undefined || endsSentence(last.text) || time - last.end > SENTENCE_GAP) return '';
+    if (!last || time === undefined || endsSentence(last.text) || lineLength(last.text) > LONGEST_START || time - last.end > SENTENCE_GAP) return '';
     return last.text;
+  }
+
+  /** The recognised lines as shown: those that show up word by word finish the way they were shown. */
+  private joinSpoken(): Cue[] {
+    return joinSentences(this.spoken, this.store.get().wordByWord ? { maxFirst: LONGEST_START, maxSeconds: 30 } : {});
+  }
+
+  /** Whether there's a translator to ask at all: some browsers and the desktop app have none built in. */
+  hasTranslator(): boolean {
+    return this.store.get().settings.translator !== 'browser' || isBrowserTranslatorSupported();
   }
 
   private translateLive(text: string): Promise<unknown> {
     const { track, settings } = this.store.get();
-    if (!track || settings.translationDisplay === 'hide' || baseLanguage(track.lang) === baseLanguage(settings.nativeLanguage)) {
+    if (!track || !this.hasTranslator() || settings.translationDisplay === 'hide' || baseLanguage(track.lang) === baseLanguage(settings.nativeLanguage)) {
       return Promise.resolve();
     }
     const generation = this.liveGeneration;
@@ -414,6 +439,16 @@ export abstract class SubtitleController {
     return index === LIVE_INDEX ? this.store.get().live?.cue : this.store.get().track?.cues[index];
   }
 
+  /** The lines around a card's line. The line being recognised comes after all the others. */
+  private contextOf({ cueIndex, sentence }: { cueIndex: number; sentence: string }): ReturnType<typeof subtitleContext> | undefined {
+    const cues = this.store.get().track?.cues;
+    if (!cues || cueIndex !== LIVE_INDEX) return cues && subtitleContext(cues, cueIndex);
+    const now = this.video ? this.time(this.video) : 0;
+    // The sentence so far may include the last finished line.
+    const earlier = this.liveBefore ? cues.slice(0, -1) : cues;
+    return subtitleContext([...earlier, { start: now, end: now, text: sentence }], earlier.length);
+  }
+
   private onAsrEvent(event: AsrEvent): void {
     switch (event.kind) {
       case 'loading':
@@ -427,7 +462,7 @@ export abstract class SubtitleController {
         this.recognisingAhead = !!event.ahead;
         // Lines saved or heard earlier for this video stay, if they're in the same language.
         if (!this.transcript || baseLanguage(this.transcript.lang) !== baseLanguage(event.language)) this.spoken = [];
-        this.transcript = { lang: event.language, label: 'Transcribed audio', cues: joinSentences(this.spoken) };
+        this.transcript = { lang: event.language, label: 'Transcribed audio', cues: this.joinSpoken() };
         this.onTranscriptionStart();
         this.showTranscript();
         this.store.set({ notice: 'Listening. Lines show up a few seconds after they’re spoken.' });
@@ -440,7 +475,7 @@ export abstract class SubtitleController {
         this.endLiveLine();
         const added = event.kind === 'cues' ? event.cues : placeSpokenLines(event.lines, this.clock);
         this.spoken = addTranscribedCues(this.spoken, added);
-        const cues = joinSentences(this.spoken);
+        const cues = this.joinSpoken();
         this.transcript = { ...this.transcript, cues };
         const cacheKey = this.transcriptCacheKey();
         if (cacheKey) void saveTranscript(cacheKey, { lang: this.transcript.lang, spoken: this.spoken }).catch(() => {});
@@ -785,6 +820,7 @@ export abstract class SubtitleController {
     return (
       !!track &&
       trackKey === TRANSCRIPT_KEY &&
+      this.hasTranslator() &&
       settings.enabled &&
       settings.sourceGloss !== 'off' &&
       settings.translationDisplay !== 'hide' &&
@@ -1006,7 +1042,7 @@ export abstract class SubtitleController {
     if (card?.id === id) this.store.set({ card: { ...card, ...patch } });
   }
 
-  openWordCard(word: string, cueIndex: number, anchor: CardAnchor): void {
+  openWordCard(word: string, cueIndex: number, anchor: CardAnchor, wordStart?: number): void {
     const { track, settings } = this.store.get();
     const cue = this.cueAt(cueIndex);
     if (!track || !cue) return;
@@ -1020,6 +1056,7 @@ export abstract class SubtitleController {
         id,
         kind: 'word',
         word,
+        wordStart,
         cueIndex,
         sentence: cue.text,
         lang,
@@ -1039,7 +1076,7 @@ export abstract class SubtitleController {
           },
         });
       } else {
-        this.translate(word, lang, { sentence: cue.text, context: subtitleContext(track.cues, cueIndex) }).then(
+        this.translate(word, lang, { sentence: cue.text, context: this.contextOf({ cueIndex, sentence: cue.text }) }).then(
           (value) => this.updateCard(id, { translation: { state: 'done', value } }),
           (error: unknown) => this.updateCard(id, { translation: { state: 'error', message: errorMessage(error) } }),
         );
@@ -1075,10 +1112,10 @@ export abstract class SubtitleController {
     );
   }
 
-  /** Opens a card explaining the whole line with AI. */
+  /** Opens a card explaining the whole line with AI, or as much as was understood of the line being recognised. */
   openLineCard(cueIndex: number, anchor: CardAnchor): void {
     const { track } = this.store.get();
-    const cue = track?.cues[cueIndex];
+    const cue = this.cueAt(cueIndex);
     if (!track || !cue) return;
     this.pauseForCard();
     const id = ++this.cardSequence;
@@ -1101,13 +1138,13 @@ export abstract class SubtitleController {
   }
 
   explainCard(): void {
-    const { card, settings, track } = this.store.get();
+    const { card, settings } = this.store.get();
     if (!card) return;
     const shared = {
       sentence: card.sentence,
       lang: card.lang,
       explainIn: settings.nativeLanguage,
-      context: track ? subtitleContext(track.cues, card.cueIndex) : undefined,
+      context: this.contextOf(card),
     };
     const request: ExplainRequest =
       card.kind === 'word' ? { kind: 'word', word: card.word, ...shared } : { kind: 'sentence', ...shared };

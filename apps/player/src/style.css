@@ -1,15 +1,18 @@
+@import '@/assets/font.css';
+
 :root {
   color-scheme: dark;
-  --bg: #111214;
-  --surface: #1b1c1f;
-  --raised: #26282c;
-  --border: #3c4043;
-  --text: #e8eaed;
-  --muted: #9aa0a6;
-  --accent: #8ab4ff;
-  --accent-text: #10213f;
-  --danger: #f28b82;
-  --ok: #81c995;
+  --bg: #071230;
+  --surface: #0b1a3d;
+  --raised: #182b58;
+  --border: #3a4f80;
+  --field-border: #7c8fbd;
+  --text: #eef2f8;
+  --muted: #aab8d6;
+  --accent: #9dbcff;
+  --accent-text: #0b1a3d;
+  --danger: #ff9d8a;
+  --ok: #8ad6a4;
 }
 
 * {
@@ -22,7 +25,7 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif;
+  font-family: 'Glossa Commissioner', system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif;
   font-size: 15px;
 }
 
@@ -43,8 +46,8 @@ body {
   display: grid;
   place-items: center;
   border: 2px dashed var(--accent);
-  border-radius: 16px;
-  background: rgb(17 18 20 / 85%);
+  border-radius: 3px;
+  background: rgb(7 18 48 / 88%);
   font-size: 1.3rem;
   z-index: 30;
   pointer-events: none;
@@ -82,8 +85,8 @@ body {
   font: inherit;
   color: var(--text);
   background: var(--raised);
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  border: 1px solid var(--field-border);
+  border-radius: 3px;
   padding: 6px 12px;
   cursor: pointer;
 }
@@ -144,7 +147,7 @@ body {
   width: 36px;
   height: 36px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 3px;
   background: rgb(0 0 0 / 55%);
   color: #fff;
   font-size: 20px;
@@ -225,8 +228,10 @@ code {
 }
 
 .settings h3 {
-  margin: 22px 0 10px;
-  font-size: 1rem;
+  margin: 24px 0 10px;
+  padding-top: 12px;
+  border-top: 2px solid var(--text);
+  font-size: 1.1rem;
 }
 
 .field {
@@ -247,8 +252,8 @@ code {
   font: inherit;
   color: var(--text);
   background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  border: 1px solid var(--field-border);
+  border-radius: 3px;
   padding: 7px 9px;
 }
 
@@ -290,4 +295,11 @@ code {
 .words li {
   padding: 4px 0;
   border-bottom: 1px solid var(--border);
+}
+
+/* The header above it already has a line. */
+.settings-head + section h3 {
+  margin-top: 10px;
+  padding-top: 0;
+  border-top: 0;
 }

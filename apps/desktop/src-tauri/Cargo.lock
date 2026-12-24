@@ -1465,8 +1465,9 @@ checksum = "e4eba85ea1d0a966a983acd07deee566e67395d2d96b6fb39e62b5a833f1eb0b"
 
 [[package]]
 name = "glossa-desktop"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
+ "glossa-network",
  "keyring",
  "libloading",
  "serde",
@@ -1479,6 +1480,10 @@ dependencies = [
  "windows",
  "zip",
 ]
+
+[[package]]
+name = "glossa-network"
+version = "0.0.0"
 
 [[package]]
 name = "gobject-sys"
