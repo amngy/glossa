@@ -101,7 +101,7 @@ Linux and macOS: the app builds and opens, but can't listen there yet.
 
 On a real PC with Windows 11 and an NVIDIA RTX 3070:
 
-- Live subtitles for real sound in English, with and without the second model.
+- Live subtitles for real sound in English and Hungarian, with and without the second model.
 - Hovering over a line to pause a video in the browser, subtitles over a full-screen video, and words shared with
   the extension in Chrome.
 - Recordings of a talk show, also mixed with songs, and of read English, German and Hungarian. With a song as loud as
@@ -122,7 +122,7 @@ The extension was added to Chromium on Linux with the steps above, and picked up
 at a restart and from the popup. There it also shared words with the app
 both ways, with the app open and closed. Edge, Brave and Firefox on Windows haven't been tried.
 
-Not tried yet: AMD and Intel graphics cards, live sound in other languages than English, the second model without
+Not tried yet: AMD and Intel graphics cards, live sound in other languages than English and Hungarian, the second model without
 an NVIDIA graphics card, video players other than a browser, more than one screen, and calls.
 
 ## Not here yet

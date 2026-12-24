@@ -20,8 +20,10 @@ An early app that shows Glossa's subtitles over anything that plays on your PC: 
 call. It listens to the PC's sound, recognises the speech on your own computer and shows each line on the
 screen while it's spoken, with the same word cards and translations as the extension. No other program is
 needed; the app downloads its speech model (745 to 845 MB, depending on your graphics card) when you ask
-it to. It can also set up the browser extension. It's only been tested on
-GitHub's Windows machines so far, which have no sound. [Get it here](#windows-app), and see
+it to. Two more models can be added in its settings: one that corrects the words and punctuation while you watch, for
+25 European languages (714 MB), and one that turns music down so that speech is recognised better (15 MB). The app can
+also set up the browser extension. It's been tried on one real PC, with an NVIDIA graphics card, in English and
+Hungarian; the rest was checked on GitHub's Windows machines. [Get it here](#windows-app), and see
 [apps/desktop/README.md](../apps/desktop/README.md) for how to use it and what has been tried.
 
 ## Browser extension
