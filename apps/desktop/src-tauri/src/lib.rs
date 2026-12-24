@@ -7,6 +7,7 @@ mod media;
 mod screen;
 mod secrets;
 mod speech;
+mod translate;
 mod words;
 
 use tauri::menu::{Menu, MenuItem};
@@ -45,6 +46,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_http::init())
         .manage(speech::Speech::default())
+        .manage(translate::Translate::default())
         .invoke_handler(tauri::generate_handler![
             speech::speech_status,
             speech::speech_download,
@@ -64,6 +66,10 @@ pub fn run() {
             screen::window_in_front,
             secrets::secrets_get,
             secrets::secrets_set,
+            translate::translator_status,
+            translate::translator_download,
+            translate::translator_cancel_download,
+            translate::translator_translate,
             words::words_read,
             words::words_write,
             words::words_modified,

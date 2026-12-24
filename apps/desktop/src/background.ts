@@ -1,6 +1,7 @@
 import {
   AnthropicChatModel,
   baseLanguage,
+  BrowserTranslator,
   chineseReadings,
   DeepLTranslator,
   LibreTranslateTranslator,
@@ -67,7 +68,8 @@ export async function createTranslator(): Promise<Translator> {
       return new LlmTranslator(model);
     }
     case 'browser':
-      throw new Error('The desktop app has no built-in translator. Choose one in Settings.');
+      // The app's own, which stands where the browser's would (translator.ts).
+      return new BrowserTranslator();
   }
 }
 

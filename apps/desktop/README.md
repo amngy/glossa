@@ -22,7 +22,8 @@ For a build of the newest change instead, open the newest green run of
 
 1. On the first start, Settings open. Choose the language you listen to and press **Download**: about 745 MB,
    765 MB with AMD or Intel graphics, or 845 MB with an NVIDIA graphics card, once.
-2. Choose a translator, and an AI model if you like (Ollama, LM Studio, LibreTranslate, DeepL or Claude).
+2. Under **Translation**, press **Download** for the built-in translator: 11 to 50 MB for English and one other
+   language, up to twice that between two others. Or choose LibreTranslate, DeepL or an AI model.
 3. Play something. Words show up grey while they're spoken and turn white once they're settled.
 
 Glossa has no window of its own. Its icon by the clock has a menu: **Start** or **Stop listening**, **Move to
@@ -40,6 +41,18 @@ the next screen**, **Settings** and **Quit**.
   [reported](https://github.com/microsoft/Windows-classic-samples/issues/414) to need this.
 - **When the sound pauses,** the last line stays on screen, and the sentence goes on where it stopped. The line
   hides when you switch to another window.
+
+### The built-in translator
+
+It uses the [models Mozilla trains for Firefox](https://github.com/mozilla/translations), on your processor: no key,
+no other program, and no internet once a language is downloaded. It knows about 55 languages, and translates between
+two others by way of English. A line takes 10 to 50 ms, and each model about 50 to 100 MB of memory while it's used.
+In a word card, the word's meaning is taken from the translation of its sentence, so "right" in "I'll be right back"
+isn't the opposite of "left".
+
+It translates each sentence by itself. DeepL and AI models see the lines before it, and do better with slang and
+with who "he" is. On the [translation check](../../docs/translation-and-ai.md)'s Japanese cases it passes 30 of 40 (23 of
+30 lines, 7 of 10 words). It needs a processor with AVX2 (most since 2013).
 
 ### Better lines
 
@@ -128,7 +141,7 @@ second model without an NVIDIA graphics card, video players other than a browser
 ## Not here yet
 
 - Stop and start from the keyboard.
-- Japanese readings, the offline voice, and the browser's built-in translator and models. The settings page
+- Japanese readings, the offline voice, and the browser's built-in AI models. The settings page
   offers only what works here.
 - A page that lists and exports saved words. The extension's does it for both once they share their words.
 - Subtitle files. The earlier version followed mpv and could read them; it needed mpv set up first, so
@@ -149,7 +162,9 @@ the model for more accurate lines fetches NVIDIA's
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) once, from Hugging Face. Adding
 the model for speech over music fetches [DPDFNet](https://github.com/ceva-ip/DPDFNet) once, from the
 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx/releases/tag/speech-enhancement-models) project on GitHub; it cleans the
-sound inside the app. All of them are pinned and checked by SHA-256. API keys are kept in Windows Credential Manager, not in a file.
+sound inside the app. Downloading a language for the built-in translator fetches Mozilla's model
+([MPL 2.0](https://www.mozilla.org/MPL/2.0/)) once, from Mozilla's storage at Google (`storage.googleapis.com`); what's
+translated stays on your computer. All of them are pinned and checked by SHA-256. API keys are kept in Windows Credential Manager, not in a file.
 
 ## Build
 
@@ -192,11 +207,14 @@ src/held.ts           What's said while a line is held
 src/click-through.ts  Lets the mouse through except over Glossa's own parts
 src/background.ts     The extension's background worker, in the page: translators, AI models, Wiktionary
 src/shim/imports.ts   What the extension imports from WXT: storage, messaging, the page's lifetime
+src/translator.ts     The built-in translator, put where Chrome has its own (`Translator`)
 src/settings.tsx      The settings window
 src/words.tsx         Its part about saved words
 src/shared-words.ts   Sharing them with the extension; the merging is apps/extension/lib/word-sync.ts
 src/browser-extension.tsx  Its part about the browser extension
 src-tauri/src/speech/ Rust: capturing the sound, the speech engine, its download, AMD and Intel graphics
+src-tauri/src/translate/ Rust: the built-in translator, its models and their download; scripts/translation-models.py updates the list
+src-tauri/translate-kernel/ What its engine, fxtranslate, needs to build its fast part on Windows
 src-tauri/src/extension.rs Rust: the browser extension's files; apps/extension/lib/app-update.ts notices new ones
 src-tauri/src/words.rs Rust: the shared words' file, and the browser's way to it
 src-tauri/src/        Rust: the media controls, the overlay's place on the screen, the credential store

@@ -24,10 +24,12 @@ import {
 } from './native';
 import './overlay.css';
 import { followSharedWords } from './shared-words';
+import { provideTranslator } from './translator';
 import { openSettingsWindow } from './windows';
 
 async function main(): Promise<void> {
   routeFetchThroughApp();
+  provideTranslator();
   startBackground();
   followSharedWords();
   await useScreen(getPrefs().screen);
