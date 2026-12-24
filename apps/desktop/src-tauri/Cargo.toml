@@ -1,6 +1,6 @@
 [package]
 name = "glossa-desktop"
-version = "0.3.0"
+version = "0.4.0"
 description = "Glossa's desktop overlay: interactive subtitles for anything playing on the PC"
 license = "AGPL-3.0-or-later"
 edition = "2021"

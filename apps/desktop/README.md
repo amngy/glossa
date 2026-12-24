@@ -122,8 +122,8 @@ The extension was added to Chromium on Linux with the steps above, and picked up
 at a restart and from the popup. There it also shared words with the app
 both ways, with the app open and closed. Edge, Brave and Firefox on Windows haven't been tried.
 
-Not tried yet: AMD and Intel graphics cards, live sound in other languages than English and Hungarian, the second model without
-an NVIDIA graphics card, video players other than a browser, more than one screen, and calls.
+Not tried yet: AMD and Intel graphics cards, live sound in other languages than English and Hungarian, the
+second model without an NVIDIA graphics card, video players other than a browser, more than one screen, and calls.
 
 ## Not here yet
 

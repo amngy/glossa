@@ -60,8 +60,6 @@ In the Windows app's settings, go to **Browser extension** and press **Set up**.
   </picture>
 </p>
 
-<p align="center"><sub>The pictures show Glossa's new look. It comes with the next version.</sub></p>
-
 ## Good to know
 
 - **Free and open source.** No account, no ads, no tracking.
