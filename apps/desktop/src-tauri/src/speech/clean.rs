@@ -266,16 +266,24 @@ mod tests {
         assert_eq!((chunk.at, chunk.samples), (0, sound(0, 1280)));
     }
 
-    /// Cleans a WAV file (16 kHz mono, 16 bit): `GLOSSA_TEST_CLEANER` is the model, `GLOSSA_TEST_WAV` the sound, and
-    /// the result goes next to it as `<name>.cleaned.wav`.
+    /// Cleans WAV files (16 kHz mono, 16 bit; `GLOSSA_TEST_WAVS`, separated by `;`). The model goes to
+    /// `GLOSSA_TEST_DIR` if it isn't there yet, and each result next to the file as `<name>.cleaned.wav`.
     #[test]
-    #[ignore = "needs the model"]
+    #[ignore = "downloads about 15 MB"]
     fn cleans_a_recording() {
-        let path = std::env::var("GLOSSA_TEST_WAV").unwrap();
+        let files = super::super::setup::Files(std::env::var("GLOSSA_TEST_DIR").unwrap().into());
+        std::fs::create_dir_all(&files.0).unwrap();
+        tauri::async_runtime::block_on(files.fetch_cleaner(&std::sync::atomic::AtomicBool::new(false), |_, _| {})).unwrap();
+        for path in std::env::var("GLOSSA_TEST_WAVS").unwrap().split(';') {
+            clean_file(&files.cleaner(), path);
+        }
+    }
+
+    fn clean_file(model: &Path, path: &str) {
         let started = std::time::Instant::now();
-        let mut cleaner = load(Path::new(&std::env::var("GLOSSA_TEST_CLEANER").unwrap())).unwrap();
+        let mut cleaner = load(model).unwrap();
         println!("loaded in {:?}", started.elapsed());
-        let wav = std::fs::read(&path).unwrap();
+        let wav = std::fs::read(path).unwrap();
         let data = wav.windows(4).position(|w| w == b"data").unwrap() + 8;
         let sound: Vec<f32> = wav[data..].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect();
         let started = std::time::Instant::now();

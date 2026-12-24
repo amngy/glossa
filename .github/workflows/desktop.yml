@@ -69,6 +69,10 @@ jobs:
     env:
       GLOSSA_TEST_DIR: ${{ github.workspace }}\speech
       GLOSSA_TEST_WAV: ${{ github.workspace }}\speech.wav
+      # The same recording for the tests that take 16 kHz mono.
+      GLOSSA_TEST_WAVS: ${{ github.workspace }}\speech-16.wav
+      GLOSSA_TEST_LANGUAGE: en
+      GLOSSA_TEST_PROCESSOR: '1'
       GLOSSA_TEST_WORDS: library train tomorrow
     steps:
       - uses: actions/checkout@v7
@@ -78,7 +82,7 @@ jobs:
             ~/.cargo/registry
             apps/desktop/src-tauri/target
           key: desktop-test-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}
-      # The speech model is 740 MB; its address and hash are in setup.rs.
+      # The speech models are 740 and 714 MB; their addresses and hashes are in setup.rs.
       - uses: actions/cache@v5
         with:
           path: speech
@@ -88,10 +92,12 @@ jobs:
         run: |
           Add-Type -AssemblyName System.Speech
           $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
-          $format = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(48000, [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, [System.Speech.AudioFormat.AudioChannel]::Stereo)
-          $voice.SetOutputToWaveFile($env:GLOSSA_TEST_WAV, $format)
-          $voice.Speak('Where is the library? I would like to borrow a book about the history of music.')
-          $voice.Speak('The train to the coast leaves tomorrow morning at nine.')
+          foreach ($file in @(@($env:GLOSSA_TEST_WAV, 48000, 'Stereo'), @($env:GLOSSA_TEST_WAVS, 16000, 'Mono'))) {
+            $format = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo($file[1], [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, [System.Speech.AudioFormat.AudioChannel]$file[2])
+            $voice.SetOutputToWaveFile($file[0], $format)
+            $voice.Speak('Where is the library? I would like to borrow a book about the history of music.')
+            $voice.Speak('The train to the coast leaves tomorrow morning at nine.')
+          }
           $voice.Dispose()
       # AMD and Intel graphics use Vulkan. These machines have no graphics card, but Mesa's Vulkan driver does
       # it all on the processor: slow, and enough to check the results.

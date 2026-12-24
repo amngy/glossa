@@ -492,12 +492,18 @@ mod tests {
     /// Runs WAV files (16 kHz mono, 16 bit; `GLOSSA_TEST_WAVS`, separated by `;`) through both models as fast as
     /// they go, in `GLOSSA_TEST_LANGUAGE`, and writes the lines to a `.json` beside each: `[start, end, text]`, and how
     /// the shown text changed. `GLOSSA_TEST_SECOND=0` leaves the second model out, `GLOSSA_TEST_PROCESSOR=1` the graphics card.
+    /// Each file must hold the words of `GLOSSA_TEST_WORDS`, if any.
     #[test]
-    #[ignore = "needs the models and recordings"]
+    #[ignore = "downloads about 1.5 GB"]
     fn writes_lines() {
         let var = |name: &str| std::env::var(name).unwrap_or_default();
         let files = setup::Files(var("GLOSSA_TEST_DIR").into());
         let engine = if var("GLOSSA_TEST_PROCESSOR") == "1" { setup::Engine::Cpu } else { setup::Engine::Cuda };
+        let graphics = if engine == setup::Engine::Cpu { setup::Graphics::None } else { setup::Graphics::Nvidia };
+        tauri::async_runtime::block_on(files.fetch(&graphics, &AtomicBool::new(false), |_, _| {})).unwrap();
+        if var("GLOSSA_TEST_SECOND") != "0" {
+            tauri::async_runtime::block_on(files.fetch_second(&AtomicBool::new(false), |_, _| {})).unwrap();
+        }
         let mut loaded = load_engine(&files, engine).unwrap();
         let second = (var("GLOSSA_TEST_SECOND") != "0").then(|| load_second(&files, &mut loaded).unwrap());
         for path in var("GLOSSA_TEST_WAVS").split(';') {
@@ -529,6 +535,11 @@ mod tests {
             }
             take(samples.len(), stream.finish().unwrap());
             println!("{path}: {} lines, {:.1}x real time", said.len(), samples.len() as f32 / audio::RATE as f32 / started.elapsed().as_secs_f32());
+            let text = said.iter().map(|line| line[2].as_str().unwrap_or_default()).collect::<Vec<_>>().join(" ");
+            println!("{text}");
+            for word in var("GLOSSA_TEST_WORDS").split_whitespace() {
+                assert!(text.to_lowercase().contains(word), "{word} not in: {text}");
+            }
             std::fs::write(format!("{path}.json"), json!({ "lines": said, "shown": shown }).to_string()).unwrap();
         }
     }
