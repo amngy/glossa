@@ -23,9 +23,9 @@
 </p>
 
 <details>
-<summary><b>▶ Watch it with music</b> (36 seconds; it starts muted, so turn the sound on)</summary>
+<summary><b>▶ Watch it with music</b> (47 seconds; it starts muted, so turn the sound on)</summary>
 
-https://github.com/user-attachments/assets/f43a1425-5b42-4905-9dba-58fb51ed62dc
+https://github.com/user-attachments/assets/2f46935e-bc7f-43c1-81c2-69d28ab61add
 
 </details>
 
