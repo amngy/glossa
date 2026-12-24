@@ -68,6 +68,7 @@ packages/core        Platform-independent logic, no browser APIs
   src/providers      Translators, Wiktionary, AI models (Claude, OpenAI-compatible, the browser's built-in model), prompts
   src/asr            Speech: cutting audio at pauses, WebM demuxing, live lines, the companion protocol
   src/vocab.ts       CSV and Anki export
+  src/word-list.ts   Merging two copies of the saved words, and the file format of backups
 apps/companion       Desktop companion: GPU speech recognition over native messaging (Python, Windows installer)
 apps/desktop         Desktop app (Tauri, Windows): the extension's overlay over anything that plays, from the PC's sound; see its README
 apps/extension       Browser extension (WXT + Preact, Manifest V3)
