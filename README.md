@@ -17,14 +17,15 @@
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/glossa-loop-still.webp">
+    <source type="image/avif" srcset="docs/media/glossa-loop.avif">
     <img src="docs/media/glossa-loop.webp" width="100%" alt="Animation: sound turns into a Japanese subtitle, a click on the word 海 shows that it means sea, and the same works for a show, a game and a podcast.">
   </picture>
 </p>
 
 <details>
-<summary><b>▶ Watch it with music</b> (36 seconds; it starts muted, so turn the sound on)</summary>
+<summary><b>▶ Watch it with music</b> (47 seconds; it starts muted, so turn the sound on)</summary>
 
-https://github.com/user-attachments/assets/f43a1425-5b42-4905-9dba-58fb51ed62dc
+https://github.com/user-attachments/assets/2f46935e-bc7f-43c1-81c2-69d28ab61add
 
 </details>
 
@@ -52,6 +53,8 @@ In the Windows app's settings, go to **Browser extension** and press **Set up**.
   <picture>
     <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/media/settings-dark-still.webp">
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/settings-light-still.webp">
+    <source type="image/avif" media="(prefers-color-scheme: dark)" srcset="docs/media/settings-dark.avif">
+    <source type="image/avif" media="(prefers-color-scheme: light)" srcset="docs/media/settings-light.avif">
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/settings-dark.webp">
     <img src="docs/media/settings-light.webp" width="100%" alt="Animation of Glossa's settings: choosing Japanese as the language to listen to, downloading the speech model once, choosing a translator, making the subtitles bigger, and blurring the translation until the mouse is over it.">
   </picture>
