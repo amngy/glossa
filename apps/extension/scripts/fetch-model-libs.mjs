@@ -23,13 +23,29 @@ const outDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'we
 const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 mkdirSync(outDir, { recursive: true });
 
+// GitHub answers 503 now and then, which failed whole builds, so it gets a few more chances.
+async function download(name) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const response = await fetch(`${BASE}/${name}`);
+      if (response.ok) return Buffer.from(await response.arrayBuffer());
+      const error = new Error(`${name}: HTTP ${response.status}`);
+      error.final = response.status < 500 && response.status !== 429;
+      throw error;
+    } catch (error) {
+      if (error.final || attempt === 5) throw error;
+      const seconds = 2 ** attempt;
+      console.log(`failed (${error.message}), trying again in ${seconds} s`);
+      await new Promise((resolve) => setTimeout(resolve, seconds * 1000));
+    }
+  }
+}
+
 for (const [name, expected] of Object.entries(FILES)) {
   const path = join(outDir, name);
   if (existsSync(path) && sha256(readFileSync(path)) === expected) continue;
   process.stdout.write(`Downloading ${name}… `);
-  const response = await fetch(`${BASE}/${name}`);
-  if (!response.ok) throw new Error(`${name}: HTTP ${response.status}`);
-  const data = Buffer.from(await response.arrayBuffer());
+  const data = await download(name);
   const actual = sha256(data);
   if (actual !== expected) throw new Error(`${name}: SHA-256 mismatch (expected ${expected}, got ${actual})`);
   writeFileSync(path, data);
