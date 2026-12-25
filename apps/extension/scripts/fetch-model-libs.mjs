@@ -23,7 +23,7 @@ const outDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'we
 const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 mkdirSync(outDir, { recursive: true });
 
-// GitHub answers 503 now and then, which failed whole builds, so it gets a few more chances.
+// GitHub answers 503 now and then, sometimes for a minute, which failed whole builds. So it gets two minutes.
 async function download(name) {
   for (let attempt = 1; ; attempt++) {
     try {
@@ -33,8 +33,8 @@ async function download(name) {
       error.final = response.status < 500 && response.status !== 429;
       throw error;
     } catch (error) {
-      if (error.final || attempt === 5) throw error;
-      const seconds = 2 ** attempt;
+      if (error.final || attempt === 8) throw error;
+      const seconds = Math.min(2 ** attempt, 30);
       console.log(`failed (${error.message}), trying again in ${seconds} s`);
       await new Promise((resolve) => setTimeout(resolve, seconds * 1000));
     }
