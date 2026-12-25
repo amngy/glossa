@@ -1,0 +1,8 @@
+# For the translator's fast kernel, which fxtranslate builds from C++.
+[env]
+# If that fails it quietly takes a kernel many times slower. This makes it an error instead.
+FXTRANSLATE_REQUIRE_SIMD = "1"
+# Its build script asks for AVX2 in GCC's words, which Microsoft's compiler ignores.
+CXXFLAGS_x86_64_pc_windows_msvc = "/arch:AVX2"
+# What it needs to build on Windows.
+GEMMOLOGY_DIR = { value = "translate-kernel", relative = true }

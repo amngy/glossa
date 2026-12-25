@@ -56,6 +56,7 @@ export { LlmDictionary, parseDictionaryReply } from './providers/llm-dictionary'
 export { LibreTranslateTranslator, type LibreTranslateConfig } from './providers/libretranslate';
 export { DeepLTranslator, deeplTargetLanguage } from './providers/deepl';
 export {
+  apiLanguage,
   BrowserTranslator,
   isBrowserTranslatorSupported,
   type BrowserTranslatorAvailability,

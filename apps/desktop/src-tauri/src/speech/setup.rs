@@ -151,7 +151,7 @@ impl Files {
         if self.second_missing() == 0 {
             return Ok(());
         }
-        fetch_file(&SECOND, &self.second_model(), cancel, |done| progress(done, SECOND.bytes)).await
+        fetch_file(SECOND.url, SECOND.sha256, &self.second_model(), cancel, |done| progress(done, SECOND.bytes)).await
     }
 
     pub fn cleaner(&self) -> PathBuf {
@@ -167,7 +167,7 @@ impl Files {
         if self.cleaner_missing() == 0 {
             return Ok(());
         }
-        fetch_file(&CLEANER, &self.cleaner(), cancel, |done| progress(done, CLEANER.bytes)).await
+        fetch_file(CLEANER.url, CLEANER.sha256, &self.cleaner(), cancel, |done| progress(done, CLEANER.bytes)).await
     }
 
     /// Downloads what's missing. `progress` hears the bytes done and the total.
@@ -179,7 +179,7 @@ impl Files {
         for engine in engines {
             let download = engine.download();
             let archive = self.0.join(format!("{}.zip", engine.name()));
-            fetch_file(&download, &archive, cancel, |done| progress(before + done, total)).await?;
+            fetch_file(download.url, download.sha256, &archive, cancel, |done| progress(before + done, total)).await?;
             unpack(&archive, &self.0, engine.name())?;
             if !self.library(engine).is_file() {
                 return Err("The speech engine’s archive doesn’t hold what Glossa expects.".into());
@@ -187,7 +187,7 @@ impl Files {
             before += download.bytes;
         }
         if model {
-            fetch_file(&MODEL, &self.model(), cancel, |done| progress(before + done, total)).await?;
+            fetch_file(MODEL.url, MODEL.sha256, &self.model(), cancel, |done| progress(before + done, total)).await?;
         }
         Ok(())
     }
@@ -267,7 +267,7 @@ fn cards(_any: bool) -> Result<Vec<Card>, String> {
 
 /// Downloads under another name until it's checked, so a broken download is never taken as done. One that
 /// was interrupted goes on where it stopped.
-async fn fetch_file(download: &Download, to: &Path, cancel: &AtomicBool, progress: impl Fn(u64)) -> Result<(), String> {
+pub async fn fetch_file(url: &str, sha256: &str, to: &Path, cancel: &AtomicBool, progress: impl Fn(u64)) -> Result<(), String> {
     let offline = |e: reqwest::Error| format!("The download failed: {e}. Try again to go on where it stopped.");
     let disk = |e: std::io::Error| format!("Couldn’t save the download: {e}");
     let part = to.with_extension("part");
@@ -284,7 +284,7 @@ async fn fetch_file(download: &Download, to: &Path, cancel: &AtomicBool, progres
             done += read as u64;
         }
     }
-    let mut request = reqwest::Client::new().get(download.url);
+    let mut request = reqwest::Client::new().get(url);
     if done > 0 {
         request = request.header("Range", format!("bytes={done}-"));
     }
@@ -310,7 +310,7 @@ async fn fetch_file(download: &Download, to: &Path, cancel: &AtomicBool, progres
         file.flush().map_err(disk)?;
     }
     let found: String = hash.finalize().iter().map(|byte| format!("{byte:02x}")).collect();
-    if found != download.sha256 {
+    if found != sha256 {
         let _ = fs::remove_file(&part);
         return Err("The downloaded file isn’t the expected one, so it was deleted. Try again.".into());
     }
