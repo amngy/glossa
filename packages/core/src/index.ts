@@ -17,6 +17,7 @@ export { tokenize, normalizeWord, type Token } from './text/segment';
 export { glossChunks, settledGlossChunks, wantsSourceOrderGloss } from './text/gloss';
 export { baseLanguage, languageName, languageFromFileName, languageFromSubtitleCode, COMMON_LANGUAGES } from './text/language';
 export { packVoiceInput, pickVoice, type VoiceLike } from './text/voice';
+export { findText, type TextRange } from './text/search';
 export { rubyIn, rubyParts, rubySpans, type ReadingToken, type RubyPart, type RubySpan } from './text/ruby';
 export { chineseReadings } from './text/pinyin';
 export { romajiSpans } from './text/romaji';

@@ -387,6 +387,213 @@ rt {
   font: inherit;
 }
 
+/* ----- the list of all lines ----- */
+
+/* Beside the subtitles, which move over into the room that's left. */
+.glossa-with-list {
+  --glossa-list-font: max(calc(14px * var(--glossa-scale, 1)), calc(var(--glossa-font-size) * 0.42));
+  --glossa-list-width: clamp(calc(var(--glossa-list-font) * 19), 31%, calc(var(--glossa-list-font) * 27));
+  container-type: inline-size;
+}
+
+.glossa-with-list .glossa-subs {
+  left: calc((100% - var(--glossa-list-width)) / 2);
+  max-width: calc((100% - var(--glossa-list-width)) * 0.92);
+}
+
+/* A card of the subtitles may reach over the list. */
+.glossa-with-list .glossa-has-card {
+  z-index: 2;
+}
+
+.glossa-list {
+  position: absolute;
+  z-index: 1;
+  right: 8px;
+  box-sizing: border-box;
+  width: calc(var(--glossa-list-width) - 8px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  font-size: var(--glossa-list-font);
+  line-height: 1.4;
+  background: rgb(var(--glossa-panel-color, 8 18 44) / 0.94);
+  color: var(--glossa-text, #fff);
+  border-radius: var(--glossa-corner, 3px);
+  pointer-events: auto;
+}
+
+/* On a narrow player there's no room beside the subtitles: the list covers them while it's open. */
+@container (max-width: 640px) {
+  .glossa-list {
+    left: 8px;
+    width: auto;
+  }
+
+  .glossa-with-list .glossa-subs {
+    left: 50%;
+    max-width: 88%;
+  }
+}
+
+.glossa-list-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 6px 6px 8px;
+}
+
+.glossa-list-search {
+  flex: 1;
+  box-sizing: border-box;
+  min-width: 0;
+  height: 32px;
+  margin-right: 4px;
+  padding: 0 9px;
+  border: 1px solid var(--glossa-translation, #c9d9ff);
+  border-radius: 2px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.glossa-list-search::placeholder {
+  color: var(--glossa-provisional, #b3bdd4);
+  opacity: 1;
+}
+
+.glossa-list-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.glossa-list-button:hover {
+  background: var(--glossa-hover, rgb(255 255 255 / 0.24));
+}
+
+.glossa-list :is(.glossa-list-search, .glossa-list-button, .glossa-row):focus-visible {
+  outline: 2px solid var(--glossa-accent-light);
+  outline-offset: -2px;
+}
+
+.glossa-list-count {
+  flex: none;
+  padding: 0 10px;
+  font-size: 0.9em;
+  color: var(--glossa-translation, #c9d9ff);
+}
+
+.glossa-list-count:not(:empty) {
+  padding-bottom: 6px;
+}
+
+.glossa-list-lines {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--glossa-provisional, #b3bdd4) transparent;
+}
+
+.glossa-row {
+  display: grid;
+  grid-template-columns: 4em 1fr;
+  padding: 0.35em 0.7em 0.35em 0;
+  border-left: 3px solid transparent;
+  cursor: pointer;
+}
+
+.glossa-row:hover {
+  background: color-mix(in srgb, var(--glossa-text, #fff) 8%, transparent);
+}
+
+.glossa-row-current {
+  border-left-color: var(--glossa-accent-light);
+  background: color-mix(in srgb, var(--glossa-text, #fff) 12%, transparent);
+}
+
+.glossa-row-time {
+  padding: 0.15em 0.7em 0 0;
+  text-align: right;
+  font-size: 0.82em;
+  font-variant-numeric: tabular-nums;
+  color: var(--glossa-provisional, #b3bdd4);
+}
+
+.glossa-row:hover .glossa-row-time {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.glossa-row-text,
+.glossa-row-line,
+.glossa-row-translation {
+  display: block;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.glossa-row-line {
+  white-space: pre-line;
+}
+
+.glossa-row-word:not(.glossa-word-selected):hover {
+  background: var(--glossa-hover, rgb(255 255 255 / 0.24));
+}
+
+.glossa-row-translation {
+  font-size: 0.88em;
+  color: var(--glossa-translation, #c9d9ff);
+}
+
+.glossa-row mark {
+  background: #ffe27a;
+  color: #17100e;
+}
+
+/* Lines still to come, until the mouse or the keyboard is at one. The mouse has to stay a moment. */
+.glossa-row-ahead .glossa-row-text {
+  filter: blur(5px);
+  transition: filter 0.15s;
+}
+
+.glossa-row-ahead:is(:hover, :focus) .glossa-row-text {
+  filter: none;
+  transition-delay: 0.25s;
+}
+
+.glossa-list-follow {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  box-shadow: 0 2px 10px rgba(0, 6, 24, 0.5);
+}
+
+.glossa-list-card {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.glossa-list-card > * {
+  pointer-events: auto;
+}
+
 /* ----- word card ----- */
 
 .glossa-card {
@@ -595,6 +802,17 @@ rt {
   color: var(--glossa-accent-light);
 }
 
+.glossa-high-contrast .glossa-list {
+  background: #000;
+  color: #fff;
+  border: 1px solid #fff;
+}
+
+.glossa-high-contrast :is(.glossa-row-time, .glossa-row-translation, .glossa-list-count),
+.glossa-high-contrast .glossa-list-search::placeholder {
+  color: #fff;
+}
+
 .glossa-high-contrast .glossa-word-provisional {
   color: #d0d0d0;
 }
@@ -646,12 +864,18 @@ rt {
     color: GrayText;
   }
 
+  .glossa-row-current {
+    border-left-color: Highlight;
+  }
+
   .glossa-current,
-  .glossa-previous {
+  .glossa-previous,
+  .glossa-list {
     background: Canvas;
   }
 
   .glossa-card,
+  .glossa-list,
   .glossa-toolbar,
   .glossa-button,
   .glossa-current,
@@ -663,6 +887,7 @@ rt {
 @media (prefers-reduced-motion: reduce) {
   .glossa-word,
   .glossa-blurred,
+  .glossa-row-text,
   .glossa-toolbar {
     transition: none;
   }

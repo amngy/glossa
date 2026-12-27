@@ -74,6 +74,8 @@ export interface Settings {
   announceLines: AnnounceLines;
   /** How far the subtitles are raised from their usual spot at the bottom, in percent of the video's height. */
   subtitlePosition: number;
+  /** In the list of all lines, blur those still to come, which could give the story away. */
+  hideUpcoming: boolean;
 }
 
 /**
@@ -118,6 +120,7 @@ export const DEFAULT_SETTINGS: Settings = {
   highContrast: false,
   announceLines: 'off',
   subtitlePosition: 0,
+  hideUpcoming: true,
 };
 
 const EMPTY_SECRETS: Secrets = {

@@ -189,6 +189,7 @@ export abstract class SubtitleController {
     // On the window, to come before the site's own listeners: some of the keys for picking words are player shortcuts too.
     this.ctx.addEventListener(window, 'keydown', (event) => this.onKeyDown(event), { capture: true });
     this.ctx.addEventListener(window, 'keyup', (event) => this.onKeyUp(event), { capture: true });
+    this.ctx.addEventListener(window, 'keypress', (event) => this.heldKeys.has(event.code) && event.stopPropagation(), { capture: true });
 
     const unwatchSettings = watchSettings((settings) => this.onSettingsChanged(settings));
     const setSaved = (words: { word: string; lang: string }[]) =>
@@ -591,6 +592,8 @@ export abstract class SubtitleController {
       lineTranslations: new Map(),
       glosses: new Map(),
       displayIndex: -1,
+      lineIndex: -1,
+      reachedIndex: -1,
       card: undefined,
       picking: undefined,
       ...patch,
@@ -694,9 +697,10 @@ export abstract class SubtitleController {
 
       this.waitForLine(video, cues, time);
 
-      if (display !== state.displayIndex) {
-        this.store.set({ displayIndex: display });
-        this.translateAround(display);
+      const lineIndex = findCueIndexAtOrBefore(cues, time);
+      if (display !== state.displayIndex || lineIndex !== state.lineIndex) {
+        this.store.set({ displayIndex: display, lineIndex, reachedIndex: Math.max(state.reachedIndex, lineIndex) });
+        if (display !== state.displayIndex) this.translateAround(display);
       }
     }
 
@@ -791,6 +795,55 @@ export abstract class SubtitleController {
     if (!track || !this.video) return;
     const target = findCueIndexAtOrBefore(track.cues, this.time(this.video)) + 1;
     if (target < track.cues.length) this.seekToCue(target);
+  }
+
+  // ------------------------------------------------------- the list of all lines
+
+  /** Whether the overlay has a list of all lines. Where lines are only heard live, `openHistory` does that job. */
+  readonly hasLineList: boolean = false;
+  /** What had the focus before the list opened. */
+  private focusBeforeList: Element | null = null;
+  private listWantsFocus = false;
+  /** Set while the list is shown: takes a key pressed in it, and says whether it did. */
+  onListKey?: (event: KeyboardEvent, target: Element) => boolean;
+
+  /** Opens or closes the list. Opened with the keyboard, it takes the focus. */
+  toggleList(byKeyboard = false): void {
+    const { listOpen, card } = this.store.get();
+    if (listOpen) {
+      if (card?.anchor.listRow) this.closeCard();
+      this.leaveList();
+    } else {
+      this.stopPicking();
+      this.focusBeforeList = document.activeElement;
+      this.listWantsFocus = byKeyboard;
+    }
+    this.store.set({ listOpen: !listOpen });
+  }
+
+  /** Whether the list, just drawn, should take the focus. */
+  takeListFocus(): boolean {
+    const wanted = this.listWantsFocus;
+    this.listWantsFocus = false;
+    return wanted;
+  }
+
+  /** Gives the focus back to the page if the list has it. */
+  leaveList(): void {
+    this.giveFocusBack(this.focusBeforeList, '.glossa-list');
+  }
+
+  jumpToLine(index: number): void {
+    this.seekToCue(index);
+  }
+
+  togglePlaying(): void {
+    if (this.video?.paused) void this.video.play();
+    else this.video?.pause();
+  }
+
+  toggleHideUpcoming(): void {
+    void updateSettings({ hideUpcoming: !this.store.get().settings.hideUpcoming });
   }
 
   hoverStart(): void {
@@ -981,7 +1034,8 @@ export abstract class SubtitleController {
     return findBestOverlap(translationTrack.cues, cue.start, cue.end)?.text;
   }
 
-  private lineTranslationText(index: number): string | undefined {
+  /** A line's translation, as far as there is one; asks for nothing. */
+  translationOf(index: number): string | undefined {
     const line = this.store.get().lineTranslations.get(index);
     const own = line?.state === 'done' ? line.value : undefined;
     return this.prefersOwnTranslator() ? (own ?? this.translationFromTrack(index)) : (this.translationFromTrack(index) ?? own);
@@ -1140,7 +1194,7 @@ export abstract class SubtitleController {
     if (!track || !cue) return;
     this.pauseForCard();
     const id = ++this.cardSequence;
-    const translation = this.lineTranslationText(cueIndex);
+    const translation = this.translationOf(cueIndex);
     this.store.set({
       card: {
         id,
@@ -1230,10 +1284,15 @@ export abstract class SubtitleController {
     this.resumePlayback(resume);
     const before = this.focusBefore;
     this.focusBefore = null;
+    this.giveFocusBack(before, '.glossa-root');
+  }
+
+  /** Moves the focus from this part of the overlay to what had it before. */
+  private giveFocusBack(before: Element | null, from: string): void {
     const focused = document.activeElement;
     // The desktop app's overlay has no shadow root around it.
     const inOverlay = focused?.shadowRoot?.activeElement ?? focused;
-    if (!(inOverlay instanceof HTMLElement) || !inOverlay.closest('.glossa-root')) return; // the viewer moved it elsewhere
+    if (!(inOverlay instanceof HTMLElement) || !inOverlay.closest(from)) return; // the viewer moved it elsewhere
     // The site's player had it, usually: its shortcuts work on.
     if (before instanceof HTMLElement && before !== focused && before !== document.body) before.focus({ preventScroll: true });
     if (document.activeElement === focused) inOverlay.blur();
@@ -1256,7 +1315,7 @@ export abstract class SubtitleController {
       definition:
         card.entries.state === 'done' ? card.entries.value[0]?.senses[0]?.definition : undefined,
       sentence: card.sentence,
-      sentenceTranslation: this.lineTranslationText(card.cueIndex),
+      sentenceTranslation: this.translationOf(card.cueIndex),
       source: { ...this.source(time), time },
     });
   }
@@ -1414,10 +1473,21 @@ export abstract class SubtitleController {
     if (!settings.enabled || !track || !active) return;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const target = event.composedPath()[0];
+    if (target instanceof Element && target.closest('.glossa-list') && this.onListKey?.(event, target)) {
+      this.heldKeys.add(event.code);
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     if (
       target instanceof HTMLElement &&
       (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
     ) {
+      // The site only sees that something in the overlay has the focus, and would take typing for its shortcuts.
+      if (target.closest('.glossa-root')) {
+        this.heldKeys.add(event.code);
+        event.stopPropagation();
+      }
       return;
     }
     if (target instanceof Element && this.onOverlayKey(event, target)) {
@@ -1445,8 +1515,9 @@ export abstract class SubtitleController {
         else this.startPicking();
         break;
       case 'h':
-        if (!this.openHistory) return;
-        this.openHistory();
+        if (this.openHistory) this.openHistory();
+        else if (this.hasLineList) this.toggleList(true);
+        else return;
         break;
       case 'escape':
         if (card) this.closeCard();

@@ -37,6 +37,8 @@ export interface CardAnchor {
   spaceAbove: number;
   /** Room between the clicked element and the bottom of the player. */
   spaceBelow: number;
+  /** For a word in the list of all lines: its row, in the player. The card is drawn there, not at the subtitles. */
+  listRow?: VideoBox;
 }
 
 /** A word on screen: its line, and where it starts in it. */
@@ -110,6 +112,12 @@ export interface OverlayState {
   wordByWord?: boolean;
   /** Index into `track.cues` of the line on screen, or -1. */
   displayIndex: number;
+  /** The list of all lines is open. */
+  listOpen: boolean;
+  /** The last line that has started, on screen or not, or -1. */
+  lineIndex: number;
+  /** The furthest line playback got to: what comes after it could give the story away. */
+  reachedIndex: number;
   lineTranslations: ReadonlyMap<number, LineTranslation>;
   /** Source-order glosses of transcribed lines (#46), keyed like `lineTranslations`, glossed pieces in order. */
   glosses: ReadonlyMap<number, readonly GlossPiece[]>;
@@ -144,6 +152,9 @@ export function initialState(settings: Settings): OverlayState {
     tracks: [],
     trackKey: null,
     displayIndex: -1,
+    listOpen: false,
+    lineIndex: -1,
+    reachedIndex: -1,
     lineTranslations: new Map(),
     glosses: new Map(),
     controlsVisible: false,
