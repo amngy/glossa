@@ -1,0 +1,28 @@
+[package]
+name = "glossa-translator"
+version = "0.0.0"
+description = "Glossa's built-in translator: runs the models Mozilla trains for Firefox, in the Windows app and, as WebAssembly, in the extension for Firefox"
+license = "AGPL-3.0-or-later"
+edition = "2021"
+rust-version = "1.89"
+publish = false
+
+# The extension builds it by itself; the Windows app has it as a dependency.
+[workspace]
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+fxtranslate = { version = "0.5.1", features = ["icu-segmenter"] }
+
+# There, its fast code is Rust, and there are no files.
+[target.'cfg(target_family = "wasm")'.dependencies]
+fxtranslate = { version = "0.5.1", default-features = false, features = ["icu-segmenter", "lean-embed"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
