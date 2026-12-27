@@ -4,6 +4,7 @@ import {
   BrowserTranslator,
   endsSentence,
   HeardSpans,
+  joinLines,
   joinRows,
   joinSentences,
   joinText,
@@ -12,11 +13,13 @@ import {
   MediaClock,
   placeSpokenLines,
   baseLanguage,
+  divideTranslation,
   findActiveCueIndex,
   findBestOverlap,
   findCueIndexAtOrBefore,
   formatWebVtt,
   isBrowserTranslatorSupported,
+  LineQueue,
   LiveLine,
   languageFromFileName,
   languageName,
@@ -28,6 +31,7 @@ import {
   romajiSpans,
   rubySpans,
   settledGlossChunks,
+  sentenceLines,
   subtitleContext,
   wantsSourceOrderGloss,
   type Cue,
@@ -65,6 +69,15 @@ const LINGER_SECONDS = 2;
 const TRANSCRIPT_LINGER_SECONDS = 4;
 /** Transcribed lines up to this far ahead of the playhead are translated as soon as they arrive. */
 const TRANSLATE_AHEAD_SECONDS = 60;
+/** Lines of a subtitle track that start this soon are translated while the video plays, so they're there on time. */
+const NEXT_LINES_SECONDS = 20;
+/** An AI model gets the lines up to this far ahead in one go, once the first of them starts within NEXT_LINES_SECONDS. */
+const TOGETHER_SECONDS = 60;
+const LINES_TOGETHER = 8;
+/** For words and explanations, which have the line itself, a few lines around it do. */
+const CARD_CONTEXT = { before: 3, after: 2, maxChars: 400 };
+/** After a failure, how long lines ahead wait before they're tried again. */
+const AHEAD_RETRY_MS = 10_000;
 /**
  * A live line that starts this soon after an unfinished one continues its sentence: the joining pause
  * (joinSentences' 1.5 s) plus the half second before the first partial arrives.
@@ -173,6 +186,15 @@ export abstract class SubtitleController {
   private liveEndTimer: number | undefined;
   /** Translations shown while a line's own translation loads, by cue index. */
   private readonly drafts = new Map<number, string>();
+  /** Translations of sentences that run over several lines, by their text. */
+  private readonly sentences = new Map<string, Promise<string>>();
+  /** Lines waiting for the AI model. */
+  private readonly lineQueue = new LineQueue({ together: LINES_TOGETHER, parallel: 2 }, () => this.currentLine(), (lines) => this.translateTogether(lines));
+  /** Where the video was when the lines ahead were last looked at. */
+  private lookedAheadAt = -Infinity;
+  private aheadRetryAt = 0;
+  /** Goes up when the translations so far no longer count: another track, language or translator. */
+  private translationGeneration = 0;
   /** Glosses by piece, for the current language pair and translator: a piece reads the same wherever it's spoken. */
   private readonly glossCache = new Map<string, string>();
   /** Lines waiting for their gloss, by index (LIVE_INDEX for the live line). One request runs at a time. */
@@ -518,11 +540,11 @@ export abstract class SubtitleController {
   /** The lines around a card's line. The line being recognised comes after all the others. */
   private contextOf({ cueIndex, sentence }: { cueIndex: number; sentence: string }): ReturnType<typeof subtitleContext> | undefined {
     const cues = this.store.get().track?.cues;
-    if (!cues || cueIndex !== LIVE_INDEX) return cues && subtitleContext(cues, cueIndex);
+    if (!cues || cueIndex !== LIVE_INDEX) return cues && subtitleContext(cues, cueIndex, CARD_CONTEXT);
     const now = this.video ? this.time(this.video) : 0;
     // The sentence so far may include the last finished line.
     const earlier = this.liveBefore ? cues.slice(0, -1) : cues;
-    return subtitleContext([...earlier, { start: now, end: now, text: sentence }], earlier.length);
+    return subtitleContext([...earlier, { start: now, end: now, text: sentence }], earlier.length, CARD_CONTEXT);
   }
 
   // -------------------------------------------- listening in Firefox
@@ -651,6 +673,7 @@ export abstract class SubtitleController {
 
   /** Called after the native language changed; YouTube reloads its translated track. */
   protected onNativeLanguageChanged(): void {
+    this.forgetTranslations();
     this.store.set({ lineTranslations: new Map() });
     this.resetGlosses();
     this.translateAround(this.store.get().displayIndex);
@@ -663,6 +686,7 @@ export abstract class SubtitleController {
     this.store.set({ settings });
     if (settings.nativeLanguage !== previous.nativeLanguage) this.onNativeLanguageChanged();
     else if (settings.translator !== previous.translator || JSON.stringify(settings.ai) !== JSON.stringify(previous.ai)) {
+      this.forgetTranslations();
       this.store.set({ lineTranslations: new Map() });
       this.resetGlosses();
       this.translateAround(this.store.get().displayIndex);
@@ -682,6 +706,7 @@ export abstract class SubtitleController {
     this.trackGeneration++;
     this.autoPausedIndex = -1;
     this.drafts.clear();
+    this.forgetTranslations();
     this.glossQueue.clear();
     if (track?.lang !== this.store.get().track?.lang) this.glossCache.clear();
     this.store.set({
@@ -737,6 +762,52 @@ export abstract class SubtitleController {
     for (let i = Math.max(0, findCueIndexAtOrBefore(cues, time)); i < cues.length && cues[i]!.start < time + TRANSLATE_AHEAD_SECONDS; i++) {
       this.ensureLineTranslation(i);
     }
+  }
+
+  /** Drops requests still waiting or on their way, e.g. for another track or translator. */
+  private forgetTranslations(): void {
+    this.translationGeneration++;
+    this.lineQueue.clear();
+    this.sentences.clear();
+    this.lookedAheadAt = -Infinity;
+    this.aheadRetryAt = 0;
+  }
+
+  /** The line on screen, or the next one between lines. */
+  private currentLine(): number {
+    const { displayIndex, track } = this.store.get();
+    if (displayIndex !== -1 || !track) return displayIndex;
+    return findCueIndexAtOrBefore(track.cues, this.video ? this.time(this.video) : 0) + 1;
+  }
+
+  /** While the video plays, translates the next lines of a subtitle track before they show. */
+  private translateNextLines(time: number): void {
+    if (Math.abs(time - this.lookedAheadAt) < 1) return;
+    this.lookedAheadAt = time;
+    const { track, lineTranslations, settings } = this.store.get();
+    if (!track || Date.now() < this.aheadRetryAt) return;
+    const { cues } = track;
+    const first = Math.max(0, findCueIndexAtOrBefore(cues, time));
+    if (settings.translator !== 'ai') {
+      for (let i = first; i < cues.length && cues[i]!.start < time + NEXT_LINES_SECONDS; i++) this.ensureLineTranslation(i);
+      return;
+    }
+    let next = first;
+    while (next < cues.length && cues[next]!.start < time + NEXT_LINES_SECONDS && lineTranslations.has(next)) next++;
+    if (next < cues.length && cues[next]!.start < time + NEXT_LINES_SECONDS) {
+      for (let i = next; i < Math.min(cues.length, next + LINES_TOGETHER) && cues[i]!.start < time + TOGETHER_SECONDS; i++) this.ensureLineTranslation(i);
+    }
+    // Lines left behind by a jump would hold up the ones needed now.
+    this.clearLineTranslations(this.lineQueue.keepOnly(first, findCueIndexAtOrBefore(cues, time + TOGETHER_SECONDS) + 1));
+  }
+
+  private clearLineTranslations(indexes: readonly number[]): void {
+    if (indexes.length === 0) return;
+    this.store.set((state) => {
+      const lineTranslations = new Map(state.lineTranslations);
+      for (const index of indexes) lineTranslations.delete(index);
+      return { lineTranslations };
+    });
   }
 
   /** Translates the line on screen and the next one, if needed. */
@@ -802,6 +873,7 @@ export abstract class SubtitleController {
         this.store.set({ displayIndex: display, lineIndex, reachedIndex: Math.max(state.reachedIndex, lineIndex) });
         if (display !== state.displayIndex) this.translateAround(display);
       }
+      if (!video.paused) this.translateNextLines(time);
     }
 
     const rest = performance.now() < this.everyFrameUntil ? 0 : this.restTime(video);
@@ -1204,23 +1276,95 @@ export abstract class SubtitleController {
   }
 
   private translateLine(index: number, lang: string, cue: Cue): void {
-    const generation = this.trackGeneration;
-    const cues = this.store.get().track?.cues ?? [];
     const draft = this.drafts.get(index);
     this.drafts.delete(index);
     this.setLineTranslation(index, { state: 'loading', draft });
-    // A line can still grow into a longer sentence; a reply for its old text is dropped.
-    const current = () => this.trackGeneration === generation && this.store.get().track?.cues[index]?.text === cue.text;
-    this.translate(cue.text, lang, { context: subtitleContext(cues, index) }).then(
+    if (this.store.get().settings.translator === 'ai') return this.lineQueue.add(index);
+    const current = this.stillWanted(index, cue);
+    this.translateSentence(index, lang, cue).then(
       (value) => {
-        if (current()) this.setLineTranslation(index, { state: 'done', value });
+        if (!current()) return;
+        this.setLineTranslation(index, { state: 'done', value });
+        this.afterDownload();
       },
       (error: unknown) => {
-        if (current()) {
-          this.setLineTranslation(index, { state: 'error', message: errorMessage(error) });
-        }
+        if (current()) this.setLineTranslation(index, { state: 'error', message: errorMessage(error) });
       },
     );
+  }
+
+  /** Whether a reply for this line can still be shown. A line can grow into a longer sentence; a reply for its old text is dropped. */
+  private stillWanted(index: number, cue: Cue): () => boolean {
+    const generation = this.translationGeneration;
+    return () => this.translationGeneration === generation && this.store.get().track?.cues[index]?.text === cue.text;
+  }
+
+  /** Once a language pack is there, the other lines that waited for a click no longer need one. */
+  private afterDownload(): void {
+    const { lineTranslations, displayIndex } = this.store.get();
+    const waiting = [...lineTranslations].filter(([, line]) => line.state === 'needs-click').map(([index]) => index);
+    if (waiting.length === 0) return;
+    this.clearLineTranslations(waiting);
+    this.translateAround(displayIndex);
+  }
+
+  /**
+   * Translates a line, or its part of a sentence that runs over several lines: such a sentence is translated as a
+   * whole and divided over its lines again. Recognised speech comes in whole sentences already.
+   */
+  private translateSentence(index: number, lang: string, cue: Cue): Promise<string> {
+    const { track, trackKey, settings } = this.store.get();
+    const cues = track?.cues ?? [];
+    const [first, last] = trackKey && trackKey !== TRANSCRIPT_KEY ? sentenceLines(cues, index) : [index, index];
+    if (first === last) return this.translate(cue.text, lang, { context: subtitleContext(cues, index) });
+    const lines = cues.slice(first, last + 1);
+    const text = joinLines(lines);
+    let translation = this.sentences.get(text);
+    if (!translation) {
+      const context = { before: subtitleContext(cues, first, { after: 0 }).before, after: subtitleContext(cues, last, { before: 0 }).after };
+      translation = this.translate(text, lang, { context });
+      this.sentences.set(text, translation);
+      translation.catch(() => this.sentences.delete(text));
+    }
+    return translation.then((value) => divideTranslation(value, lines.map((line) => line.text), settings.nativeLanguage)[index - first]!);
+  }
+
+  /** Translates lines that follow each other with the AI model, in one request if there are several. */
+  private async translateTogether(indexes: number[]): Promise<void> {
+    const { track, settings } = this.store.get();
+    const cues = track?.cues ?? [];
+    const lines = indexes.flatMap((index) => (cues[index] ? [{ index, cue: cues[index], current: this.stillWanted(index, cues[index]) }] : []));
+    if (!track || lines.length === 0) return;
+    const show = (i: number, translation: LineTranslation) => {
+      if (lines[i]!.current()) this.setLineTranslation(lines[i]!.index, translation);
+    };
+    const alone = (i: number) => {
+      const { index, cue } = lines[i]!;
+      return this.translate(cue.text, track.lang, { context: subtitleContext(cues, index) }).then((value) => show(i, { state: 'done', value }));
+    };
+    try {
+      if (lines.length > 1) {
+        const context = {
+          before: subtitleContext(cues, lines[0]!.index, { after: 0 }).before,
+          after: subtitleContext(cues, lines.at(-1)!.index, { before: 0 }).after,
+        };
+        const request = { lines: lines.map(({ cue }) => joinRows(cue.text)), from: track.lang, to: settings.nativeLanguage, context };
+        const values = await sendMessage('translateLines', request);
+        if (values) return values.forEach((value, i) => show(i, { state: 'done', value }));
+      }
+      for (let i = 0; i < lines.length; i++) if (lines[i]!.current()) await alone(i);
+    } catch (error) {
+      const onScreen = this.currentLine();
+      lines.forEach(({ index, current }, i) => {
+        if (!current() || this.store.get().lineTranslations.get(index)?.state !== 'loading') return;
+        if (index <= onScreen) show(i, { state: 'error', message: errorMessage(error) });
+        else {
+          // Tried again when it shows, or a little later.
+          this.clearLineTranslations([index]);
+          this.aheadRetryAt = Date.now() + AHEAD_RETRY_MS;
+        }
+      });
+    }
   }
 
   // ------------------------------------------------------------------ cards

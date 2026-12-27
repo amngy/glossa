@@ -19,8 +19,14 @@ translation often misses the point (Japanese especially); YouTube's version show
 
 **AI explanations** are optional. They explain a word or line in context. The model also sees the few
 subtitle lines before and after (within the same scene), so it can tell who "he" is or which meaning of a
-word fits. AI translation uses them the same way, and DeepL gets them as context.
+word fits. AI translation gets up to eight lines before and three after, and DeepL gets the same as context.
 A subtitle in two rows is translated as one piece, unless the rows belong to two speakers.
+
+With a subtitle track, the lines of the next 20 seconds are translated while the video plays, so a translation is
+there when its line shows. An AI model gets up to eight of them in one request: that costs less, and it translates them better, since it sees
+the conversation as a whole (table below). The
+other translators get a sentence that runs over two or three subtitles as a whole, and Glossa divides the
+translation over them.
 
 | Option | Cost | Notes |
 | --- | --- | --- |
@@ -61,6 +67,16 @@ gives; `EVAL_SUITE=ja-en-hard.json`) separates the small models: `gemma4:12b-it-
 models are not clearly better than `gemma4:e4b`, only slower on an 8 GB card, so `gemma4:e4b` stays the
 recommendation. With 16 GB or more of video memory, `gemma4:26b-a4b` or `gemma4:31b` fit entirely and are
 worth trying; nobody has measured them on such a card yet.
+
+How much context helps (67 lines nobody can translate right alone: he or she, du or Sie, names, split sentences;
+`eval:context`, December 2026, best and worst of two or three runs):
+
+| Model | Up to 0.5.0 (3 lines before, 2 after) | 8 before, 3 after | Up to eight lines in one request |
+| --- | --- | --- | --- |
+| `gemma4:e4b` | 43 | 48–51 | 57–60 |
+| `qwen3.5:9b` | 35 | 39–43 | 48–50 |
+| `qwen3.5:4b` | 34 | 38–41 | 49–51 |
+| `gemma4:e2b-it-qat` | 31–32 | 35–37 | 47–49 |
 
 How Claude models compare on explanations (77 words and lines in 27 languages from `explain.json`, December 2026).
 Two Claude models judged the answers without seeing which model wrote them, so the counts are a guide:

@@ -5,10 +5,11 @@
 Glossa has no server, collects no analytics, and never sees your data. Only these requests leave your
 browser:
 
-- **Wiktionary**: words you click, to look up definitions. They go to the Wiktionary in the language you translate
+- **Wiktionary**: words you click, and the base word of an inflected form, to look up definitions. They go to the Wiktionary in the language you translate
   into (such as `hu.wiktionary.org`) if Glossa can read it, and to the English one (`en.wiktionary.org`) if that has no
   entry or you translate into English.
-- **The translator you chose**: words and lines you look at, and, for transcribed Japanese, Korean or Hindi
+- **The translator you chose**: words and lines you look at, the lines around them, the lines of about the next
+  minute while a video plays, and, for transcribed Japanese, Korean or Hindi
   with the word-order gloss on, the pieces of each line. The built-in translator runs on your
   device and sends nothing.
 - **The AI model you chose**, if any: the word or line you ask about, with the lines around it, or the

@@ -112,6 +112,13 @@ export function startHandlers(): void {
       return cached(key, async () => (await createTranslator()).translate(request));
     },
 
+    async translateLines(request) {
+      const [model, settings] = await Promise.all([createChatModel(), getSettings()]);
+      if (!model) throw new Error('Choose an AI model in Glossa’s settings to translate with AI.');
+      const aiModel = settings.ai.provider === 'on-device' ? settings.ai.onDeviceModel : settings.ai.model;
+      return cached(`tl|${settings.ai.provider}:${aiModel}|${JSON.stringify(request)}`, () => new LlmTranslator(model).translateLines(request));
+    },
+
     lookup: ({ word, lang, to }) => cached(`d|${lang}>${to}|${word}`, () => dictionary.lookup(word, lang, to), describeDictionaryError),
 
     async lookupAi({ word, lang }) {
