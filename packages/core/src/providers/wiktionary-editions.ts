@@ -109,7 +109,8 @@ class Collector {
     if (!/\p{L}/u.test(definition) || /^(Définition manquante|definizione mancante)/i.test(definition)) return;
     if (this.all.length === 0 || this.under !== under) this.all.push({ partOfSpeech, definitions: [] });
     this.under = under;
-    this.all.at(-1)!.definitions.push(definition);
+    const { definitions } = this.all.at(-1)!;
+    if (!definitions.includes(definition)) definitions.push(definition);
   }
 }
 
@@ -142,7 +143,7 @@ const underHeading =
         under = isMeaning ? block : null;
         if (!isMeaning && block.level <= 3) above = block.text;
       } else if (under && block.type === 'item' && block.tag === 'ol') {
-        // Russian examples follow the meaning after a diamond.
+        // Russian and Ukrainian examples follow the meaning after a diamond.
         found.add(partOfSpeechAbove ? above : '', block.text.split('◆')[0]!.trim(), under);
       }
     }
@@ -170,11 +171,14 @@ const german: Layout = (blocks) => {
 const spanish: Layout = (blocks) => {
   const found = new Collector();
   let heading: Block = { type: 'heading', level: 0, text: '' };
-  let numbered = false;
+  /** The topic of the numbered meaning that comes next. */
+  let topic: string | null = null;
   for (const block of blocks) {
     if (block.type === 'heading') heading = block;
-    if (block.type === 'item' && block.tag === 'dd' && numbered) found.add(heading.text, block.text, heading);
-    numbered = block.type === 'item' && block.tag === 'dt' && /^\d/.test(block.text);
+    if (block.type === 'item' && block.tag === 'dd' && topic !== null) {
+      found.add(heading.text, topic ? `(${topic}) ${block.text}` : block.text, heading);
+    }
+    topic = block.type === 'item' && block.tag === 'dt' && /^\d/.test(block.text) ? block.text.replace(/^\d+\s*|\.$/g, '') : null;
   }
   return found.all;
 };
@@ -196,26 +200,35 @@ const polish: Layout = (blocks) => {
 };
 
 const EDITIONS: Record<string, Layout> = {
+  bg: numberedList,
+  ca: numberedList,
   cs: underHeading('význam', true),
+  da: numberedList,
   de: german,
   es: spanish,
+  fa: numberedList,
+  fi: numberedList,
   fr: numberedList,
   hu: numberedList,
   it: numberedList,
   ja: numberedList,
   ko: numberedList,
   nl: numberedList,
+  no: numberedList,
   pl: polish,
   pt: numberedList,
+  ro: numberedList,
   ru: underHeading('значение', false),
   sv: numberedList,
   tr: numberedList,
+  uk: underHeading('значення', false),
+  vi: numberedList,
   zh: numberedList,
 };
 
 /** The Wiktionary written in this language, if Glossa can read it: "hu" for Hungarian. */
 export function wiktionaryEdition(lang: string): string | null {
-  const base = baseLanguage(lang);
+  const base = baseLanguage(lang) === 'nb' ? 'no' : baseLanguage(lang);
   return base in EDITIONS ? base : null;
 }
 

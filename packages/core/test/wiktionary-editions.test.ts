@@ -18,7 +18,7 @@ const PAGES = {
   csMachen:
     '<h2>němčina</h2><h3>sloveso</h3><ul><li>pravidelné</li></ul><h4>význam</h4><ol><li>dělat, činit</li><li>vyrobit</li></ol><h4>synonyma</h4><ol><li>tun</li></ol>',
   ruMachen: '<h1>Немецкий</h1><h3>Семантические свойства</h3><h4>Значение</h4><ol><li>делать &#9670;&#160;Was machst du da?</li><li>—</li></ol><h4>Синонимы</h4><ol><li>tun</li></ol>',
-  esHaus: '<h2>Alemán</h2><h3>Sustantivo neutro</h3><dl><dt>1 Vivienda</dt><dd>Casa.</dd><dt>4</dt><dd>Sala.</dd></dl><h2>Referencias y notas</h2>',
+  esHaus: '<h2>Alemán</h2><h3>Sustantivo neutro</h3><dl><dt>1 Vivienda</dt><dd>Casa.</dd><dt>2</dt><dd>Sala.</dd><dt>4</dt><dd>Sala.</dd></dl><h2>Referencias y notas</h2>',
   plCasa:
     '<h2>casa (język galicyjski)</h2><dl><dt>znaczenia:</dt></dl><dl><dd>(1.1) nie</dd></dl><h2>casa (<span>język hiszpański</span>)</h2><dl><dt>wymowa&#58;</dt></dl><dl><dt>znaczenia&#58;</dt><dd></dd></dl>' +
     '<p>rzeczownik, rodzaj żeński</p><dl><dd>(1.1) dom</dd><dd>(1.2) mieszkanie</dd></dl><p>czasownik</p><dl><dd>(2.1) 3. os. lp od casar(se)</dd></dl><dl><dt>odmiana&#58;</dt><dd>(1) lm casas</dd></dl>',
@@ -35,7 +35,7 @@ describe('parseWiktionaryPage', () => {
       ['Konjugierte Form', ['3. Person Plural Indikativ historisches Perfekt Aktiv des Verbs decir']],
     ]);
     expect(read(PAGES.huMachen, 'hu', 'de', 'machen')).toEqual([['Ige', ['csinál, tesz']]]);
-    expect(read(PAGES.esHaus, 'es', 'de', 'Haus')).toEqual([['Sustantivo neutro', ['Casa.', 'Sala.']]]);
+    expect(read(PAGES.esHaus, 'es', 'de', 'Haus')).toEqual([['Sustantivo neutro', ['(Vivienda) Casa.', 'Sala.']]]);
     expect(read(PAGES.plCasa, 'pl', 'es', 'casa')).toEqual([
       ['rzeczownik, rodzaj żeński', ['dom', 'mieszkanie']],
       ['czasownik', ['3. os. lp od casar(se)']],
@@ -83,6 +83,12 @@ describe('WiktionaryDictionary in the learner’s language', () => {
     const fetch = stub(() => Response.json({ parse: { title: 'machen', text: PAGES.huMachen } }));
     expect(await lookup('hu')).toEqual(['hu', 'csinál, tesz']);
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('finds Norwegian Bokmål under “no”', async () => {
+    const fetch = stub(() => Response.json({ parse: { title: 'machen', text: '<h2>Tysk</h2><h3>Verb</h3><ol><li>gjøre</li></ol>' } }));
+    expect(await lookup('nb')).toEqual(['nb', 'gjøre']);
+    expect(fetch.mock.calls[0]?.[0]).toMatch('https://no.wiktionary.org/');
   });
 
   it('falls back to English when the page is missing or the edition fails', async () => {

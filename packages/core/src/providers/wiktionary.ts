@@ -79,7 +79,8 @@ export class WiktionaryDictionary implements Dictionary {
       try {
         const timeout = AbortSignal.timeout(OWN_LANGUAGE_TIMEOUT_MS);
         const own = await this.lookupIn(edition, candidates, lang, signal ? AbortSignal.any([signal, timeout]) : timeout);
-        if (own.length > 0) return own;
+        // Norwegian Bokmål's edition is "no".
+        if (own.length > 0) return own.map((entry) => ({ ...entry, definitionLanguage }));
       } catch {
         signal?.throwIfAborted();
         // Not reachable or too slow: the English one may still answer.
