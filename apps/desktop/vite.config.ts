@@ -24,7 +24,7 @@ export default defineConfig({
   server: { port: 1420, strictPort: true },
   build: {
     target: 'es2022',
-    // Pinyin's dictionary and the Anthropic SDK; it loads from disk, so size matters little.
+    // Mostly pinyin's dictionary; it loads from disk, so size matters little.
     chunkSizeWarningLimit: 1500,
     rollupOptions: { input: { overlay: here('./index.html'), settings: here('./settings.html'), history: here('./history.html') } },
   },
