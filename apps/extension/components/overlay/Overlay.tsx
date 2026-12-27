@@ -8,7 +8,8 @@ import { useStore, type Store } from '@/lib/store';
 import { vocabKey } from '@/lib/vocab-store';
 import { LIVE_INDEX, PREVIOUS_LINE_SECONDS, TRANSCRIPT_KEY, type SubtitleController } from './controller';
 import { DownloadIcon, FileIcon, HistoryIcon, MouseIcon, NextIcon, PauseLineIcon, PreviousIcon, ReplayIcon, SettingsIcon, SparkleIcon, TranslateIcon } from './icons';
-import type { CardAnchor, CardState, OverlayState } from './state';
+import { useLook } from './look';
+import type { CardAnchor, CardState, LineTranslation, OverlayState } from './state';
 import { WordCard } from './WordCard';
 import { findWord, positionOf } from './word-focus';
 
@@ -190,7 +191,8 @@ export function Line({
   const pickedAt = clicked !== undefined && starts.includes(clicked) ? clicked : starts[0];
 
   return (
-    <div class="glossa-line" lang={lang}>
+    // An application, so that screen readers leave the arrow keys to it. They read its label, not what's inside.
+    <div class="glossa-line" lang={lang} role="application" aria-roledescription="subtitle line" aria-label={cue.text}>
       {tokens.map((token, i) => {
         const start = offset;
         offset += token.text.length;
@@ -211,6 +213,8 @@ export function Line({
             key={i}
             class={classes.join(' ')}
             role="button"
+            aria-haspopup="dialog"
+            aria-description={classes.includes('glossa-word-saved') ? 'saved word' : undefined}
             tabIndex={start === tabStart ? 0 : -1}
             data-cue={index}
             data-start={start}
@@ -251,17 +255,36 @@ function Retry({ message, onClick }: { message: string; onClick: () => void }) {
   );
 }
 
+function lineTranslation(index: number, state: OverlayState, controller: SubtitleController): LineTranslation | undefined {
+  const fromTrack = controller.translationFromTrack(index);
+  const own = state.lineTranslations.get(index);
+  // The site's translation fills in while the viewer's own translator is still working (or failed).
+  return fromTrack && (!controller.prefersOwnTranslator() || own?.state !== 'done') ? { state: 'done', value: fromTrack } : own;
+}
+
+/**
+ * Has a screen reader say each finished line, or its translation, if the viewer asked for it. Lines still being
+ * recognised are left out: they change with every word.
+ */
+function Announcer({ state, controller }: { state: OverlayState; controller: SubtitleController }) {
+  const { settings, track, displayIndex } = state;
+  if (settings.announceLines === 'off') return null;
+  const cue = track?.cues[displayIndex];
+  const translated = settings.announceLines === 'translation' && translates(state);
+  const translation = translated && cue ? lineTranslation(displayIndex, state, controller) : undefined;
+  const text = !cue ? '' : !translated ? cue.text : translation?.state === 'done' ? translation.value : '';
+  return (
+    <div class="glossa-announcer" aria-live="polite" lang={translated ? settings.nativeLanguage : track?.lang}>
+      {text}
+    </div>
+  );
+}
+
 export function Translation({ index, state, controller }: { index: number; state: OverlayState; controller: SubtitleController }) {
   const { settings } = state;
   if (!translates(state)) return null;
 
-  const fromTrack = controller.translationFromTrack(index);
-  const own = state.lineTranslations.get(index);
-  // The site's translation fills in while the viewer's own translator is still working (or failed).
-  const line =
-    fromTrack && (!controller.prefersOwnTranslator() || own?.state !== 'done')
-      ? ({ state: 'done', value: fromTrack } as const)
-      : own;
+  const line = lineTranslation(index, state, controller);
   const blurred = settings.translationDisplay === 'blur' ? ' glossa-blurred' : '';
 
   switch (line?.state) {
@@ -343,9 +366,7 @@ function Toolbar({
     (status === 'loading'
       ? 'Loading subtitles…'
       : status === 'no-subtitles'
-        ? state.canLoadFile
-          ? 'No subtitles found. Load a subtitle file:'
-          : 'No subtitles for this video'
+        ? (state.noSubtitlesHint ?? (state.canLoadFile ? 'No subtitles found. Load a subtitle file:' : 'No subtitles for this video'))
         : status === 'error'
           ? state.error
           : null);
@@ -504,6 +525,7 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
   const anchorFor = useAnchor(subsRef, rootRef);
 
   usePickingFocus(rootRef, state, controller);
+  const look = useLook(state.settings);
 
   const { settings, track, displayIndex } = state;
   const visible = settings.enabled && state.active && !state.adShowing;
@@ -531,7 +553,7 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
       ? displayIndex - 1
       : undefined;
   const previous = previousIndex !== undefined ? track?.cues[previousIndex] : undefined;
-  const fontSize = Math.round(Math.min(44, Math.max(15, state.playerHeight * 0.042 * settings.fontScale)));
+  const fontSize = Math.round(Math.max(15, Math.min(44, state.playerHeight * 0.042) * settings.fontScale));
   const growing = wordByWord(state);
   const canExplain = settings.ai.provider !== 'none';
   const baseline = state.controlsHeight > 0 ? state.controlsHeight : state.playerHeight * 0.035;
@@ -544,7 +566,8 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
     : {};
 
   return (
-    <div ref={rootRef} class="glossa-root" style={{ '--glossa-font-size': `${fontSize}px`, ...placement }} onFocusOut={(event) => pickingFocusOut(event, controller)}>
+    <div ref={rootRef} class={`glossa-root${look.classes}`} style={{ '--glossa-font-size': `${fontSize}px`, ...look.style, ...placement }} onFocusOut={(event) => pickingFocusOut(event, controller)}>
+      <Announcer state={state} controller={controller} />
       <div
         ref={subsRef}
         class={`glossa-subs${state.hovering || state.controlsVisible || state.picking ? ' glossa-show-toolbar' : ''}${state.card ? ' glossa-has-card' : ''}${showsMeaning(state) ? (state.card!.cueIndex === cueIndex ? ' glossa-has-meaning' : ' glossa-has-meaning-above') : ''}${growing ? ' glossa-growing' : ''}`}

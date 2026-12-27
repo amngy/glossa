@@ -1,6 +1,7 @@
 import { baseLanguage, languageName, type DictionaryEntry } from '@glossa/core';
 import { vocabKey } from '@/lib/vocab-store';
 import type { SubtitleController } from './controller';
+import { controlScale } from './look';
 import { CheckIcon, CloseIcon, SpeakIcon, StarIcon } from './icons';
 import type { Async, CardState, OverlayState } from './state';
 
@@ -130,17 +131,20 @@ function Explanation({ card, controller, aiEnabled }: { card: CardState; control
 
 export function WordCard({ card, state, controller }: { card: CardState; state: OverlayState; controller: SubtitleController }) {
   const { anchor } = card;
-  const width = Math.min(CARD_WIDTH, anchor.maxX - anchor.minX);
+  const scale = controlScale(state.settings);
+  const width = Math.min(CARD_WIDTH * scale, anchor.maxX - anchor.minX);
   const left = Math.min(Math.max(anchor.x - width / 2, anchor.minX), anchor.maxX - width);
-  const below = anchor.spaceAbove < MIN_SPACE_ABOVE && anchor.spaceBelow > anchor.spaceAbove;
+  const below = anchor.spaceAbove < MIN_SPACE_ABOVE * scale && anchor.spaceBelow > anchor.spaceAbove;
+  // The card is zoomed by `scale` (style.css), its own lengths included.
+  const px = (length: number) => `${length / scale}px`;
   const style = {
-    left: `${left}px`,
-    width: `${width}px`,
+    left: px(left),
+    width: px(width),
     ...(below
       ? // Below the whole subtitles, so the card doesn't cover the line's translation.
-        { top: 'calc(100% + 10px)', maxHeight: `${Math.max(anchor.spaceBelow - (anchor.boxHeight - anchor.bottom) - 45, 120)}px` }
+        { top: 'calc(100% + 10px)', maxHeight: px(Math.max(anchor.spaceBelow - (anchor.boxHeight - anchor.bottom) - 45, 120)) }
       : // From the box's top, which stays put when the meaning makes the box grow downwards.
-        { bottom: `calc(100% - ${anchor.top - 10}px)`, maxHeight: `${Math.max(anchor.spaceAbove - 20, 120)}px` }),
+        { bottom: `calc(100% - ${px(anchor.top - 10)})`, maxHeight: px(Math.max(anchor.spaceAbove - 20, 120)) }),
   };
 
   const isWord = card.kind === 'word';
@@ -206,7 +210,7 @@ export function WordCard({ card, state, controller }: { card: CardState; state: 
         </button>
       </header>
 
-      {card.speechError && <p class="glossa-error">{card.speechError}</p>}
+      {card.speechError && <p class="glossa-error" role="alert">{card.speechError}</p>}
 
       {!isWord && (
         <p class="glossa-card-sentence" lang={card.lang}>
@@ -215,16 +219,21 @@ export function WordCard({ card, state, controller }: { card: CardState; state: 
       )}
 
       {!sameLanguage && translation.state !== 'idle' && (
-        <div class="glossa-card-translation">
+        <div class="glossa-card-translation" aria-live="polite">
           {translation.state === 'loading' && <span class="glossa-muted">{translation.message ?? 'Translating…'}</span>}
           {translation.state === 'done' && translation.value}
           {translation.state === 'error' && <span class="glossa-error">{translation.message}</span>}
         </div>
       )}
 
-      {isWord && <Definitions card={card} controller={controller} aiEnabled={aiEnabled} nativeLanguage={state.settings.nativeLanguage} />}
+      {/* What arrives in the open card is read out: "Looking up…", then the result. */}
+      {isWord && (
+        <div aria-live="polite">
+          <Definitions card={card} controller={controller} aiEnabled={aiEnabled} nativeLanguage={state.settings.nativeLanguage} />
+        </div>
+      )}
 
-      <div class="glossa-card-ai">
+      <div class="glossa-card-ai" aria-live="polite">
         <Explanation card={card} controller={controller} aiEnabled={aiEnabled} />
       </div>
     </div>

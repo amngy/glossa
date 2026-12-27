@@ -509,7 +509,7 @@ function Options() {
                   translates each piece as it’s spoken, in the speaker’s order. It uses your translator: an AI model in one
                   request, other translators piece by piece (with DeepL, that uses more of your quota).
                 </p>
-                <Field label={`Size: ${Math.round(settings.fontScale * 100)}%`}>
+                <Field label={`Size: ${Math.round(settings.fontScale * 100)}%`} hint="Above 100%, the word card and the toolbar grow too.">
                   <input
                     type="range"
                     min="0.6"
@@ -518,6 +518,30 @@ function Options() {
                     value={settings.fontScale}
                     onInput={(event) => change({ fontScale: Number(event.currentTarget.value) })}
                   />
+                </Field>
+                <Field label={`Background: ${Math.round(settings.panelOpacity * 100)}%`} hint="How solid the panel behind the subtitles is.">
+                  <input
+                    type="range"
+                    min="0"
+                    max="1"
+                    step="0.04"
+                    value={settings.panelOpacity}
+                    onInput={(event) => change({ panelOpacity: Number(event.currentTarget.value) })}
+                  />
+                </Field>
+                <label class="switch">
+                  <input type="checkbox" checked={settings.highContrast} onChange={(event) => change({ highContrast: event.currentTarget.checked })} />
+                  High contrast (also on when your system asks for it)
+                </label>
+                <Field label="Screen reader" hint="Reads each new line by itself. It talks over the video, so “Pause after every line” helps.">
+                  <select
+                    value={settings.announceLines}
+                    onChange={(event) => change({ announceLines: event.currentTarget.value as Settings['announceLines'] })}
+                  >
+                    <option value="off">Don’t read new lines</option>
+                    <option value="original">Read each new line</option>
+                    <option value="translation">Read each new line’s translation</option>
+                  </select>
                 </Field>
                 <Field
                   label={`Position: ${settings.subtitlePosition > 0 ? `raised ${Math.round(settings.subtitlePosition)}%` : 'bottom'}`}

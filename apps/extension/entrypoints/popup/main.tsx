@@ -11,7 +11,8 @@ import { CHROME_SPEECH } from '@/lib/chrome-speech';
 import { installedSpeechPack, type Pack } from '@/lib/packs';
 import { getSettings, updateSettings, watchSettings, type Settings } from '@/lib/settings';
 import { originPattern } from '@/lib/permissions';
-import { findDirectVideo, isYouTube, rememberSpokenLanguage, spokenLanguageFor, startTranscribing, TAB_CAPTURE, usesLookAhead } from '@/lib/transcribe';
+import { needsSpokenLanguage, rememberSpokenLanguage, spokenLanguageFor } from '@/lib/spoken-language';
+import { findDirectVideo, isYouTube, startTranscribing, TAB_CAPTURE, usesLookAhead } from '@/lib/transcribe';
 import {
   addVideoSite,
   grantedVideoSites,
@@ -37,8 +38,28 @@ const AI_NAMES: Record<Settings['ai']['provider'], string> = {
   'openai-compatible': 'Your own server',
 };
 
+interface SpokenLanguage {
+  language: string;
+  onPick: (language: string) => void;
+}
+
+function SpokenLanguageField({ language, onPick }: SpokenLanguage) {
+  return (
+    <label class="popup-field">
+      <span>Spoken language</span>
+      <select value={language} onChange={(event) => onPick(event.currentTarget.value)}>
+        {languageOptions(language).map((option) => (
+          <option key={option.code} value={option.code}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 /** Starts subtitles for the video on the current page, and turns them on for the whole site. */
-function PageVideo({ tab }: { tab: Browser.tabs.Tab }) {
+function PageVideo({ tab, spoken }: { tab: Browser.tabs.Tab; spoken: SpokenLanguage }) {
   const pattern = videoSitePattern(tab.url);
   const [always, setAlways] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -84,6 +105,7 @@ function PageVideo({ tab }: { tab: Browser.tabs.Tab }) {
       <button class="button primary popup-wide" onClick={start}>
         Subtitles for the video on this page
       </button>
+      {needsSpokenLanguage(tab.url) && <SpokenLanguageField {...spoken} />}
       <label class="switch popup-always">
         <input type="checkbox" checked={always} onChange={(event) => toggleAlways(event.currentTarget.checked)} />
         Always on {host}
@@ -97,11 +119,11 @@ function PageVideo({ tab }: { tab: Browser.tabs.Tab }) {
  * Recognises the speech in this tab's audio on this device, for videos without subtitles. It needs a
  * speech pack from Settings, and the tab's audio permission, which the browser asks for on first use.
  */
-function Transcribe({ tab, settings }: { tab: Browser.tabs.Tab; settings: Settings }) {
+function Transcribe({ tab, settings, spoken }: { tab: Browser.tabs.Tab; settings: Settings; spoken: SpokenLanguage }) {
   const [pack, setPack] = useState<Pack | null | undefined>(undefined);
   const [active, setActive] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const [language, setLanguage] = useState<string | null>(null);
+  const { language } = spoken;
   /** The video file the page plays, if it's a plain `<video src>` that look-ahead can read. */
   const [directSrc, setDirectSrc] = useState<string | null | undefined>(undefined);
   const tabId = tab.id;
@@ -113,11 +135,10 @@ function Transcribe({ tab, settings }: { tab: Browser.tabs.Tab; settings: Settin
     void installedSpeechPack().then((installed) => setPack(installed ?? null));
     if (settings.lookAhead) void findDirectVideo(tab).then(setDirectSrc);
     else setDirectSrc(null);
-    void spokenLanguageFor(tab.url, settings).then(setLanguage);
     void sendMessage('asrStatus', null).then(({ tabId: current }) => setActive(current === tabId), () => {});
   }, [tabId]);
 
-  if (tabId === undefined || pack === undefined || language === null || directSrc === undefined) return null;
+  if (tabId === undefined || pack === undefined || directSrc === undefined) return null;
 
   const engine = settings.chromeSpeech ? CHROME_SPEECH : pack?.id;
   // The background worker sends the audio to the desktop companion if it answers, otherwise to `engine`.
@@ -166,22 +187,7 @@ function Transcribe({ tab, settings }: { tab: Browser.tabs.Tab; settings: Settin
         </button>
       ) : (
         <>
-          <label class="popup-field">
-            <span>Spoken language</span>
-            <select
-              value={language}
-              onChange={(event) => {
-                setLanguage(event.currentTarget.value);
-                void rememberSpokenLanguage(tab.url, event.currentTarget.value);
-              }}
-            >
-              {languageOptions(language).map((option) => (
-                <option key={option.code} value={option.code}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
+          {!needsSpokenLanguage(tab.url) && <SpokenLanguageField {...spoken} />}
           <button class="button primary popup-wide" onClick={() => void start()}>
             Transcribe this video’s audio
           </button>
@@ -205,6 +211,7 @@ function Popup() {
   const [savedCount, setSavedCount] = useState(0);
   const [tab, setTab] = useState<Browser.tabs.Tab | null>(null);
   const [update, setUpdate] = useState(false);
+  const [language, setLanguage] = useState<string | null>(null);
 
   useEffect(() => {
     void updateWaiting().then(setUpdate);
@@ -220,7 +227,21 @@ function Popup() {
     };
   }, []);
 
+  // Once per tab: a change to another setting doesn't undo what was just picked here.
+  useEffect(() => {
+    if (settings && tab && language === null) void spokenLanguageFor(tab.url, settings).then(setLanguage);
+  }, [settings, tab]);
+
   if (!settings) return null;
+
+  const spoken = tab && language !== null && {
+    language,
+    onPick: (picked: string) => {
+      setLanguage(picked);
+      void rememberSpokenLanguage(tab.url, picked);
+      void updateSettings({ spokenLanguage: picked }); // Settings offers this language's speech pack
+    },
+  };
 
   const openWords = () => {
     void browser.tabs.create({ url: `${browser.runtime.getURL('/options.html')}#words` });
@@ -279,8 +300,8 @@ function Popup() {
         <dd>{AI_NAMES[settings.ai.provider]}</dd>
       </dl>
 
-      {settings.enabled && tab && !isYouTube(tab.url) && <PageVideo tab={tab} />}
-      {settings.enabled && tab && browser.offscreen && <Transcribe tab={tab} settings={settings} />}
+      {settings.enabled && spoken && !isYouTube(tab.url) && <PageVideo tab={tab} spoken={spoken} />}
+      {settings.enabled && spoken && browser.offscreen && <Transcribe tab={tab} settings={settings} spoken={spoken} />}
 
       <p class="popup-hint muted">
         Open a YouTube video, or any video with subtitles, and click any word in the subtitles. <kbd>A</kbd>{' '}

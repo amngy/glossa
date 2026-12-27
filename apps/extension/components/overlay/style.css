@@ -11,7 +11,9 @@
   --glossa-accent: #1746b0;
   --glossa-accent-light: #9dbcff;
   --glossa-saved: #ff7a62;
-  --glossa-panel: rgba(8, 18, 44, 0.92);
+  /* `--glossa-solid` and `--glossa-scale` come from the viewer's settings (look.ts). */
+  --glossa-panel: rgb(8 18 44 / var(--glossa-solid, 0.92));
+  --glossa-panel-previous: rgb(8 18 44 / calc(var(--glossa-solid, 0.92) * 0.935));
   /* How much a line grows to fit the picked word's meaning, in font sizes of that line. */
   --glossa-meaning-room: 0.62;
   position: absolute;
@@ -114,7 +116,7 @@
 
 /* The finished line above the one being recognised: smaller and fainter, still clickable. */
 .glossa-previous {
-  background: rgba(8, 18, 44, 0.86);
+  background: var(--glossa-panel-previous);
   color: #dfe5f2;
 }
 
@@ -259,8 +261,11 @@ rt {
 /* ----- toolbar ----- */
 
 .glossa-toolbar {
+  zoom: var(--glossa-scale, 1);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
   gap: 2px;
   padding: 3px 6px;
   font-size: 13px;
@@ -385,6 +390,7 @@ rt {
 /* ----- word card ----- */
 
 .glossa-card {
+  zoom: var(--glossa-scale, 1);
   position: absolute;
   box-sizing: border-box;
   overflow-y: auto;
@@ -540,17 +546,129 @@ rt {
   font-weight: 400;
 }
 
-/* Windows' high contrast mode drops backgrounds: keep what they show. */
+/* ----- what the viewer or the system asks for ----- */
+
+/* Read by screen readers only. */
+.glossa-announcer {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* With little or no panel, a dark edge keeps the text readable over a bright picture. */
+.glossa-see-through :is(.glossa-line, .glossa-gloss, .glossa-translation) {
+  text-shadow: 0 0 0.08em #000, 0 0 0.08em #000, 0 0 0.16em #000, 0 0.05em 0.3em #000;
+}
+
+.glossa-see-through .glossa-word-selected {
+  text-shadow: none;
+}
+
+.glossa-see-through .glossa-word:focus {
+  box-shadow: 0 0 0 5px rgb(8 18 44 / 0.8);
+}
+
+.glossa-high-contrast {
+  --glossa-marble: #fff;
+  --glossa-ink: #000;
+  --glossa-quiet: #000;
+  --glossa-rule: #000;
+  --glossa-accent: #0a2f8a;
+  --glossa-accent-light: #ffe14d;
+  --glossa-saved: #ffe14d;
+  --glossa-panel: #000;
+  --glossa-panel-previous: #000;
+}
+
+.glossa-high-contrast :is(.glossa-current, .glossa-previous) {
+  border: 1px solid #fff;
+}
+
+.glossa-high-contrast :is(.glossa-card, .glossa-toolbar) {
+  border: 2px solid #000;
+  outline: 1px solid #fff;
+}
+
+.glossa-high-contrast :is(.glossa-previous, .glossa-translation, .glossa-gloss, .glossa-meaning) {
+  color: #fff;
+}
+
+.glossa-high-contrast .glossa-translation-action {
+  color: var(--glossa-accent-light);
+}
+
+.glossa-high-contrast .glossa-word-provisional {
+  color: #d0d0d0;
+}
+
+.glossa-high-contrast .glossa-word:focus {
+  outline-width: 3px;
+}
+
+.glossa-high-contrast .glossa-word-new {
+  text-decoration: underline dotted 2px #fff;
+}
+
+.glossa-high-contrast .glossa-example {
+  color: #000;
+}
+
+.glossa-high-contrast :is(.glossa-error, .glossa-saved) {
+  color: #8a1500;
+}
+
+.glossa-high-contrast .glossa-tool:disabled {
+  color: #595959;
+}
+
+.glossa-high-contrast .glossa-select {
+  border-color: #000;
+}
+
+/* Windows' contrast themes drop backgrounds and shadows: keep what they show. */
 @media (forced-colors: active) {
   .glossa-word-selected,
+  .glossa-word-selected:has(rt),
   .glossa-tool-on {
-    outline: 2px solid Highlight;
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+
+  .glossa-word-selected rt {
+    color: CanvasText;
+  }
+
+  .glossa-word:focus {
+    outline-color: Highlight;
+  }
+
+  .glossa-word-provisional,
+  .glossa-tool:disabled {
+    color: GrayText;
+  }
+
+  .glossa-current,
+  .glossa-previous {
+    background: Canvas;
   }
 
   .glossa-card,
   .glossa-toolbar,
+  .glossa-button,
   .glossa-current,
   .glossa-previous {
     border: 1px solid CanvasText;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glossa-word,
+  .glossa-blurred,
+  .glossa-toolbar {
+    transition: none;
   }
 }

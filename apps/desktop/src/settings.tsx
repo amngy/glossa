@@ -502,6 +502,19 @@ function App({ initial, initialSecrets, secretsError }: { initial: Settings; ini
         {settings.ai.provider !== 'none' && <TestButton label="Test AI model" run={() => sendMessage('testAi', null)} />}
       </Section>
 
+      <Section title="Look">
+        <Field label={`Text size: ${Math.round(settings.fontScale * 100)}%`} hint="Above 100%, the word card and the toolbar grow too.">
+          <input type="range" min="0.6" max="1.8" step="0.1" value={settings.fontScale} onInput={(event) => save({ fontScale: Number(event.currentTarget.value) })} />
+        </Field>
+        <Field label={`Background: ${Math.round(settings.panelOpacity * 100)}%`} hint="How solid the panel behind the subtitles is.">
+          <input type="range" min="0" max="1" step="0.04" value={settings.panelOpacity} onInput={(event) => save({ panelOpacity: Number(event.currentTarget.value) })} />
+        </Field>
+        <label class="switch">
+          <input type="checkbox" checked={settings.highContrast} onChange={(event) => save({ highContrast: event.currentTarget.checked })} />
+          High contrast (also on when Windows asks for it)
+        </label>
+      </Section>
+
       <KeyboardLookup />
 
       <Words />

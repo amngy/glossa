@@ -11,7 +11,8 @@ import { sharingStatus, startSharingWords, syncSharedWords } from '@/lib/shared-
 import { syncServerRules } from '@/lib/server-rules';
 import { getSettings, updateSettings, watchSettings } from '@/lib/settings';
 import { originPattern } from '@/lib/permissions';
-import { findDirectVideo, spokenLanguageFor, startTranscribing, TAB_CAPTURE, usesLookAhead } from '@/lib/transcribe';
+import { spokenLanguageFor } from '@/lib/spoken-language';
+import { findDirectVideo, startTranscribing, TAB_CAPTURE, usesLookAhead } from '@/lib/transcribe';
 import { syncVideoSites, watchVideoSites } from '@/lib/video-sites';
 import { changeWords } from '@/lib/vocab-store';
 

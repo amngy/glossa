@@ -306,6 +306,17 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
         <Field label={`Text size: ${Math.round(settings.fontScale * 100)}%`}>
           <input type="range" min="0.6" max="1.8" step="0.1" value={settings.fontScale} onInput={(event) => set({ fontScale: Number(event.currentTarget.value) })} />
         </Field>
+        <Field label={`Background: ${Math.round(settings.panelOpacity * 100)}%`}>
+          <input type="range" min="0" max="1" step="0.04" value={settings.panelOpacity} onInput={(event) => set({ panelOpacity: Number(event.currentTarget.value) })} />
+        </Field>
+        <Check label="High contrast (also on when your system asks for it)" checked={settings.highContrast} onChange={(highContrast) => set({ highContrast })} />
+        <Field label="Screen reader">
+          <select value={settings.announceLines} onChange={(event) => set({ announceLines: event.currentTarget.value as SettingsValue['announceLines'] })}>
+            <option value="off">Don’t read new lines</option>
+            <option value="original">Read each new line</option>
+            <option value="translation">Read each new line’s translation</option>
+          </select>
+        </Field>
         <Check label="Pause while the mouse is over the subtitles" checked={settings.pauseOnHover} onChange={(pauseOnHover) => set({ pauseOnHover })} />
         <Check label="Pause after every line" checked={settings.autoPause} onChange={(autoPause) => set({ autoPause })} />
         <Check label="Underline words you haven’t saved or marked as known" checked={settings.markNewWords} onChange={(markNewWords) => set({ markNewWords })} />
