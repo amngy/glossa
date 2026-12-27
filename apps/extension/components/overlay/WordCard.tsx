@@ -113,6 +113,20 @@ function Explanation({ card, controller, aiEnabled }: { card: CardState; control
   }
 }
 
+/** What went wrong, with a way to the settings that solve it. */
+function CardError({ message, page, label = 'Open settings', controller }: { message: string; page?: string; label?: string; controller: SubtitleController }) {
+  return (
+    <span class="glossa-error">
+      {message}{' '}
+      {page && (
+        <button class="glossa-link" onMouseDown={keepFocus} onClick={() => controller.openSettings(page)}>
+          {label}
+        </button>
+      )}
+    </span>
+  );
+}
+
 export function WordCard({ card, state, controller }: { card: CardState; state: OverlayState; controller: SubtitleController }) {
   const { anchor } = card;
   const scale = controlScale(state.settings);
@@ -194,7 +208,11 @@ export function WordCard({ card, state, controller }: { card: CardState; state: 
         </button>
       </header>
 
-      {card.speechError && <p class="glossa-error" role="alert">{card.speechError}</p>}
+      {card.speechError && (
+        <p role="alert">
+          <CardError {...card.speechError} label="Get the offline voice" controller={controller} />
+        </p>
+      )}
 
       {!isWord && (
         <p class="glossa-card-sentence" lang={card.lang}>
@@ -206,7 +224,7 @@ export function WordCard({ card, state, controller }: { card: CardState; state: 
         <div class="glossa-card-translation" aria-live="polite">
           {translation.state === 'loading' && <span class="glossa-muted">{translation.message ?? 'Translating…'}</span>}
           {translation.state === 'done' && translation.value}
-          {translation.state === 'error' && <span class="glossa-error">{translation.message}</span>}
+          {translation.state === 'error' && <CardError {...translation} controller={controller} />}
         </div>
       )}
 

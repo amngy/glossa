@@ -101,7 +101,7 @@ const TRANSLATORS: { value: TranslatorChoice; title: string; description: string
 const PROVIDERS: { value: AiProvider; title: string }[] = [
   { value: 'none', title: 'None' },
   { value: 'built-in', title: 'Built-in browser AI (on this device; Chrome on computers)' },
-  { value: 'openai-compatible', title: 'Ollama, LM Studio or another OpenAI-compatible server' },
+  { value: 'openai-compatible', title: 'ChatGPT, Gemini, DeepSeek, Ollama or another service or server' },
   { value: 'anthropic', title: 'Claude (Anthropic API)' },
 ];
 
@@ -126,7 +126,10 @@ function AiSettings({ settings, secrets, setSecrets }: { settings: SettingsValue
               value={preset?.id ?? ''}
               onChange={(event) => {
                 const next = OPENAI_PRESETS.find((p) => p.id === event.currentTarget.value);
-                if (next) setAi({ baseUrl: next.baseUrl, model: next.model || ai.model });
+                if (!next) return;
+                // The key belongs to the service before.
+                setSecrets({ openaiCompatibleApiKey: '' });
+                setAi({ baseUrl: next.baseUrl, model: next.model });
               }}
             >
               <option value="">Other</option>
@@ -143,7 +146,7 @@ function AiSettings({ settings, secrets, setSecrets }: { settings: SettingsValue
           <Field label="Model">
             <input type="text" value={ai.model} placeholder="gemma4:e4b" onChange={(event) => setAi({ model: event.currentTarget.value.trim() })} />
           </Field>
-          <Field label={preset?.needsKey ? 'API key' : 'API key (if the server needs one)'}>
+          <Field label={preset?.needsKey ? 'API key' : 'API key (if the server needs one)'} hint={preset?.keyUrl && `Get a key from ${preset.keyUrl.replace('https://', '')}`}>
             <input
               type="password"
               autocomplete="off"

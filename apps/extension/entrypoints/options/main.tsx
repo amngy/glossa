@@ -6,7 +6,6 @@ import {
   DEFAULT_ANTHROPIC_MODEL,
   isBrowserTranslatorSupported,
   languageName,
-  normalizeOpenAIBaseUrl,
   toAnkiTsv,
   toCsv,
   type SavedWord,
@@ -14,13 +13,16 @@ import {
 import type { ComponentChildren } from 'preact';
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { OPENAI_PRESETS } from '@/lib/ai-presets';
 import { languageOptions } from '@/lib/languages';
 import { BackupWords } from '@/components/BackupWords';
 import { PageHeader } from '@/components/Logo';
+import { AiServiceSetup, FIRST_LOCAL, FIRST_SERVICE, isHostedService, LocalServerSetup } from './ai-server';
 import { BuiltInModelSetup, OnDeviceModelSetup } from './ai-models';
+import { Field } from './field';
 import { ChromeSpeechSetup, CompanionSetup, OptionalPacks, usePackInstalled } from './packs';
 import { ShareWords } from './share-words';
+import { LocalTranslatorSetup } from './translator';
+import { provideTranslator } from '@/lib/local-translator';
 import { JAPANESE_READINGS } from '@/lib/packs';
 import { sendMessage } from '@/lib/messages';
 import { requestOrigins, requiredOrigins } from '@/lib/permissions';
@@ -53,7 +55,9 @@ const PAGES = [
 ] as const;
 type PageId = (typeof PAGES)[number]['id'];
 
-const pageFromHash = (): PageId => PAGES.find((page) => `#${page.id}` === location.hash)?.id ?? 'general';
+/** The hash is a page, maybe with details: `#translation?from=de`. */
+const pageFromHash = (): PageId => PAGES.find((page) => page.id === location.hash.slice(1).split('?')[0])?.id ?? 'general';
+const languageFromHash = (): string => new URLSearchParams(location.hash.split('?')[1]).get('from') ?? '';
 
 const SHORTCUTS = [
   ['A', 'Previous line'],
@@ -71,16 +75,6 @@ function Section({ title, intro, children }: { title: string; intro?: ComponentC
       {intro && <p class="muted section-intro">{intro}</p>}
       {children}
     </section>
-  );
-}
-
-function Field({ label, hint, children }: { label: string; hint?: ComponentChildren; children: ComponentChildren }) {
-  return (
-    <label class="field">
-      <span class="field-label">{label}</span>
-      {children}
-      {hint && <span class="field-hint muted">{hint}</span>}
-    </label>
   );
 }
 
@@ -297,74 +291,6 @@ function VideoSites() {
 }
 
 /** Turns `code` spans in a preset hint into <code> elements. */
-function renderHint(text: string): ComponentChildren {
-  return text.split('`').map((part, index) => (index % 2 ? <code>{part}</code> : part));
-}
-
-function OpenAICompatibleSetup({
-  ai,
-  apiKey,
-  changeAi,
-  changeApiKey,
-}: {
-  ai: Settings['ai'];
-  apiKey: string;
-  changeAi: (patch: Partial<Settings['ai']>) => void;
-  changeApiKey: (apiKey: string) => void;
-}) {
-  const [presetId, setPresetId] = useState(
-    () => OPENAI_PRESETS.find((p) => normalizeOpenAIBaseUrl(p.baseUrl) === normalizeOpenAIBaseUrl(ai.baseUrl))?.id ?? '',
-  );
-  const preset = OPENAI_PRESETS.find((p) => p.id === presetId);
-
-  const choosePreset = (id: string) => {
-    const next = OPENAI_PRESETS.find((p) => p.id === id);
-    setPresetId(id);
-    // One key field serves every server, so a key must never be carried over to a different one.
-    changeApiKey('');
-    changeAi({ baseUrl: next?.baseUrl ?? '', model: next?.model ?? '' });
-  };
-
-  return (
-    <>
-      <Field label="Service" hint={preset ? renderHint(preset.hint) : 'Pick a service to fill in its URL and a suggested model, or enter your own below.'}>
-        <select value={presetId} onChange={(event) => choosePreset(event.currentTarget.value)}>
-          <option value="">Other server</option>
-          {OPENAI_PRESETS.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.label}
-            </option>
-          ))}
-        </select>
-      </Field>
-      <Field
-        label="Server URL"
-        hint={
-          <>
-            Ollama: <code>http://localhost:11434/v1</code> · LM Studio: <code>http://localhost:1234/v1</code>
-          </>
-        }
-      >
-        <input
-          type="url"
-          value={ai.baseUrl}
-          onInput={(event) => {
-            setPresetId('');
-            changeAi({ baseUrl: event.currentTarget.value.trim() });
-          }}
-          onBlur={(event) => event.currentTarget.value && changeAi({ baseUrl: normalizeOpenAIBaseUrl(event.currentTarget.value) })}
-        />
-      </Field>
-      <Field label="Model" hint="The model name as the server knows it, e.g. qwen3.5:9b or gemma4:e4b.">
-        <input type="text" value={ai.model} onInput={(event) => changeAi({ model: event.currentTarget.value.trim() })} />
-      </Field>
-      <Field label={preset?.needsKey ? 'API key' : 'API key (if the server needs one)'}>
-        <input type="password" autocomplete="off" value={apiKey} onInput={(event) => changeApiKey(event.currentTarget.value.trim())} />
-      </Field>
-    </>
-  );
-}
-
 function Options() {
   // What's stored (also changed from the overlay and the popup) and the edits not saved yet on top of it.
   const [stored, setStored] = useState<Settings | null>(null);
@@ -375,6 +301,7 @@ function Options() {
   const [translatorTest, setTranslatorTest] = useState<Notice>(null);
   const [aiTest, setAiTest] = useState<Notice>(null);
   const [page, setPage] = useState<PageId>(pageFromHash);
+  const [translateFrom, setTranslateFrom] = useState(languageFromHash);
   const readingsInstalled = usePackInstalled(JAPANESE_READINGS) === true;
 
   useEffect(() => {
@@ -382,7 +309,10 @@ function Options() {
       setStored(loadedSettings);
       setSecrets(loadedSecrets);
     });
-    const onHashChange = () => setPage(pageFromHash());
+    const onHashChange = () => {
+      setPage(pageFromHash());
+      setTranslateFrom(languageFromHash());
+    };
     window.addEventListener('hashchange', onHashChange);
     const unwatch = watchSettings(setStored);
     return () => {
@@ -442,6 +372,15 @@ function Options() {
       (text) => setAiTest({ kind: 'ok', text }),
       (error: unknown) => setAiTest({ kind: 'error', text: error instanceof Error ? error.message : String(error) }),
     );
+  };
+
+  // Services with a key and servers of the viewer's own are one provider with different addresses.
+  const aiChoice = settings.ai.provider !== 'openai-compatible' ? settings.ai.provider : isHostedService(settings.ai.baseUrl) ? 'service' : 'local';
+  const changeServerKey = (openaiCompatibleApiKey: string) => changeSecret({ openaiCompatibleApiKey });
+  // One call each: a second `change` in the same event would undo the first.
+  const chooseServer = (server: { baseUrl: string; model: string }) => {
+    changeServerKey('');
+    changeAi({ provider: 'openai-compatible', ...server });
   };
 
   const browserTranslatorAvailable = isBrowserTranslatorSupported();
@@ -628,13 +567,17 @@ function Options() {
                   value="browser"
                   current={settings.translator}
                   onSelect={(translator) => change({ translator })}
-                  title="Built-in browser translator"
+                  title="Built-in translator"
                   description={
-                    browserTranslatorAvailable
-                      ? 'Free and private: runs on your device. Available in this browser.'
-                      : 'Free and private, but not available in this browser (needs Chrome or Edge 138+). Choose another option.'
+                    import.meta.env.FIREFOX
+                      ? 'Free and private: runs on your device, with the models Firefox translates pages with. You download each language once.'
+                      : browserTranslatorAvailable
+                        ? 'Free and private: runs on your device. Available in this browser.'
+                        : 'Free and private, but not available in this browser (needs Chrome or Edge 138+). Choose another option.'
                   }
-                />
+                >
+                  {import.meta.env.FIREFOX && <LocalTranslatorSetup from={translateFrom || settings.spokenLanguage} to={settings.nativeLanguage} />}
+                </Choice>
                 <Choice<TranslatorChoice>
                   name="translator"
                   value="libretranslate"
@@ -682,23 +625,26 @@ function Options() {
                   current={settings.translator}
                   onSelect={(translator) => change({ translator })}
                   title="AI model"
-                  description="Uses the AI model set up below. Good with slang and context, but slower."
+                  description="Uses the model you choose under AI explanations. Good with slang and context, but slower."
                 />
               </div>
-              <div class="row">
-                <button class="button" onClick={testTranslator} disabled={dirty}>
-                  Test translator
-                </button>
-                {dirty && <span class="muted">Save your changes to test them.</span>}
-                {translatorTest && <span class={translatorTest.kind}>{translatorTest.text}</span>}
-              </div>
+              {/* Glossa's own translator says above whether it's ready; the test's English may not be downloaded. */}
+              {!(import.meta.env.FIREFOX && settings.translator === 'browser') && (
+                <div class="row">
+                  <button class="button" onClick={testTranslator} disabled={dirty}>
+                    Test translator
+                  </button>
+                  {dirty && <span class="muted">Save your changes to test them.</span>}
+                  {translatorTest && <span class={translatorTest.kind}>{translatorTest.text}</span>}
+                </div>
+              )}
             </Section>
           )}
 
           {page === 'ai' && (
             <Section
               title="AI explanations (optional)"
-              intro="Explains a word or line in context: meaning, dictionary form, grammar and idioms. When you ask, the word, its subtitle line and the lines around it go to the model you choose. The first two options keep everything on this computer."
+              intro="Explains a word or line in context: meaning, dictionary form, grammar and idioms. When you ask, the word, its subtitle line and the lines around it go to the model you choose. A model on your computer keeps everything there; the ones with an API key send it to their service."
             >
               <div class="choices">
                 <Choice<AiProvider>
@@ -709,32 +655,56 @@ function Options() {
                   title="Off"
                   description="Dictionary definitions and translations only."
                 />
-                <Choice<AiProvider>
+                {(!import.meta.env.FIREFOX || settings.ai.provider === 'built-in') && (
+                  <Choice<AiProvider>
+                    name="ai"
+                    value="built-in"
+                    current={settings.ai.provider}
+                    onSelect={(provider) => changeAi({ provider })}
+                    title="Built into the browser"
+                    description="Free and private. Chrome’s own model (Gemini Nano) runs on this computer. Best in English, Spanish, Japanese, German and French."
+                  >
+                    <BuiltInModelSetup language={settings.nativeLanguage} />
+                  </Choice>
+                )}
+                {(!import.meta.env.FIREFOX || settings.ai.provider === 'on-device') && (
+                  <Choice<AiProvider>
+                    name="ai"
+                    value="on-device"
+                    current={settings.ai.provider}
+                    onSelect={(provider) => changeAi({ provider })}
+                    title="Glossa’s on-device model"
+                    description="Free and private. Downloads an open model (Qwen3.5) once, then runs it on your graphics card, even offline. Knows many languages."
+                  >
+                    <OnDeviceModelSetup value={settings.ai.onDeviceModel} onChange={(onDeviceModel) => changeAi({ onDeviceModel })} />
+                  </Choice>
+                )}
+                <Choice
                   name="ai"
-                  value="built-in"
-                  current={settings.ai.provider}
-                  onSelect={(provider) => changeAi({ provider })}
-                  title="Built into the browser"
-                  description="Free and private. Chrome’s own model (Gemini Nano) runs on this computer. Best in English, Spanish, Japanese, German and French."
+                  value="local"
+                  current={aiChoice}
+                  onSelect={() => chooseServer(FIRST_LOCAL)}
+                  title="Ollama or LM Studio, on your computer"
+                  description="Free and private. A program you install runs the model on your computer, or on another one in your network."
                 >
-                  <BuiltInModelSetup language={settings.nativeLanguage} />
+                  <LocalServerSetup ai={settings.ai} apiKey={secrets.openaiCompatibleApiKey} changeAi={changeAi} changeApiKey={changeServerKey} />
                 </Choice>
-                <Choice<AiProvider>
+                <Choice
                   name="ai"
-                  value="on-device"
-                  current={settings.ai.provider}
-                  onSelect={(provider) => changeAi({ provider })}
-                  title="Glossa’s on-device model"
-                  description="Free and private. Downloads an open model (Qwen3.5) once, then runs it on your graphics card, even offline. Knows many languages."
+                  value="service"
+                  current={aiChoice}
+                  onSelect={() => chooseServer(FIRST_SERVICE)}
+                  title="ChatGPT, Gemini, DeepSeek and others, with an API key"
+                  description="OpenAI, Google Gemini, DeepSeek, Mistral, Groq or OpenRouter. You need a key from the service, and most charge per use."
                 >
-                  <OnDeviceModelSetup value={settings.ai.onDeviceModel} onChange={(onDeviceModel) => changeAi({ onDeviceModel })} />
+                  <AiServiceSetup ai={settings.ai} apiKey={secrets.openaiCompatibleApiKey} changeAi={changeAi} changeApiKey={changeServerKey} />
                 </Choice>
                 <Choice<AiProvider>
                   name="ai"
                   value="anthropic"
                   current={settings.ai.provider}
                   onSelect={(provider) => changeAi({ provider, model: '' })}
-                  title="Claude (Anthropic)"
+                  title="Claude (Anthropic), with an API key"
                   description={
                     <>
                       Needs an API key from{' '}
@@ -762,22 +732,13 @@ function Options() {
                     />
                   </Field>
                 </Choice>
-                <Choice<AiProvider>
-                  name="ai"
-                  value="openai-compatible"
-                  current={settings.ai.provider}
-                  onSelect={(provider) => changeAi({ provider, model: '' })}
-                  title="OpenAI, Gemini, Ollama or another server"
-                  description="Any service or server with an OpenAI-compatible API: hosted (OpenAI, Gemini, Groq, Mistral, OpenRouter…), on your computer, or on your network. Bigger models give better answers."
-                >
-                  <OpenAICompatibleSetup
-                    ai={settings.ai}
-                    apiKey={secrets.openaiCompatibleApiKey}
-                    changeAi={changeAi}
-                    changeApiKey={(openaiCompatibleApiKey) => changeSecret({ openaiCompatibleApiKey })}
-                  />
-                </Choice>
               </div>
+              {import.meta.env.FIREFOX && (
+                <p class="muted small">
+                  In Chrome and Edge, Glossa can also use the browser’s own model or download one. Firefox has no model that extensions
+                  can use, and doesn’t reliably let them run one on the graphics card.
+                </p>
+              )}
               {settings.ai.provider !== 'none' && (
                 <div class="row">
                   <button class="button" onClick={testAi} disabled={dirty}>
@@ -851,4 +812,5 @@ function Options() {
   );
 }
 
+provideTranslator();
 render(<Options />, document.getElementById('app')!);

@@ -6,14 +6,16 @@ export type Async<T> =
   /** `draft`: an earlier translation (of the live or a shorter line) shown until this one arrives. */
   | { state: 'loading'; message?: string; draft?: string }
   | { state: 'done'; value: T }
-  | { state: 'error'; message: string };
+  /** `page`: the page of Glossa's settings that solves it. */
+  | { state: 'error'; message: string; page?: string };
 
 /**
  * A line's fallback translation. "needs-click" means the built-in browser
  * translator must download a language pack first, which browsers only
- * allow after a click.
+ * allow after a click. "needs-download" means the viewer downloads the
+ * language in Glossa's settings (Firefox).
  */
-export type LineTranslation = Async<string> | { state: 'needs-click' };
+export type LineTranslation = Async<string> | { state: 'needs-click' } | { state: 'needs-download'; lang: string };
 
 /** One piece of a line, as spoken, and what it means. */
 export interface GlossPiece {
@@ -62,7 +64,7 @@ export interface CardState {
   aiLookup?: boolean;
   explanation: Async<string>;
   /** Why Listen did nothing, e.g. no voice for the language. */
-  speechError?: string;
+  speechError?: { message: string; page?: string };
 }
 
 /** A subtitle track the viewer can pick in the toolbar. */

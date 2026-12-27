@@ -56,6 +56,12 @@ export { LlmDictionary, parseDictionaryReply } from './providers/llm-dictionary'
 export { LibreTranslateTranslator, type LibreTranslateConfig } from './providers/libretranslate';
 export { DeepLTranslator, deeplTargetLanguage } from './providers/deepl';
 export {
+  translationModelFiles,
+  translationRoute,
+  type TranslationModelFile,
+  type TranslationModelList,
+} from './providers/translation-models';
+export {
   apiLanguage,
   BrowserTranslator,
   isBrowserTranslatorSupported,
@@ -71,6 +77,7 @@ export {
 export { AnthropicChatModel, type AnthropicConfig } from './providers/anthropic';
 export { DEFAULT_ANTHROPIC_MODEL } from './providers/defaults';
 export {
+  listOpenAIModels,
   OpenAICompatibleChatModel,
   normalizeOpenAIBaseUrl,
   type OpenAICompatibleConfig,

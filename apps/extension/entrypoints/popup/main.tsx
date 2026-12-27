@@ -3,6 +3,7 @@ import './style.css';
 import { browser, type Browser } from '#imports';
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
+import { OPENAI_PRESETS } from '@/lib/ai-presets';
 import { applyUpdate, updateWaiting } from '@/lib/app-update';
 import { Logo } from '@/components/Logo';
 import { languageOptions } from '@/lib/languages';
@@ -23,7 +24,7 @@ import {
 import { getVocab, watchVocab } from '@/lib/vocab-store';
 
 const TRANSLATOR_NAMES: Record<Settings['translator'], string> = {
-  browser: 'Built-in browser translator',
+  browser: 'Built-in translator',
   ai: 'AI model',
   libretranslate: 'LibreTranslate',
   deepl: 'DeepL',
@@ -36,6 +37,9 @@ const AI_NAMES: Record<Settings['ai']['provider'], string> = {
   anthropic: 'Claude',
   'openai-compatible': 'Your own server',
 };
+
+const aiName = ({ provider, baseUrl }: Settings['ai']): string =>
+  (provider === 'openai-compatible' && OPENAI_PRESETS.find((preset) => preset.baseUrl === baseUrl)?.label) || AI_NAMES[provider];
 
 /** Starts subtitles for the video on the current page, and turns them on for the whole site. */
 function PageVideo({ tab }: { tab: Browser.tabs.Tab }) {
@@ -143,7 +147,7 @@ function Transcribe({ tab, settings }: { tab: Browser.tabs.Tab; settings: Settin
         setMessage(`Glossa needs access to ${new URL(directSrc!).hostname} to read the video file ahead.`);
         return;
       }
-      if (!aheadReady && !(await browser.permissions.contains(TAB_CAPTURE)) && !(await browser.permissions.request(TAB_CAPTURE))) {
+      if (!import.meta.env.FIREFOX && !aheadReady && !(await browser.permissions.contains(TAB_CAPTURE)) && !(await browser.permissions.request(TAB_CAPTURE))) {
         setMessage('Glossa needs permission to listen to this tab’s audio.');
         return;
       }
@@ -190,8 +194,13 @@ function Transcribe({ tab, settings }: { tab: Browser.tabs.Tab; settings: Settin
               ? `On this device, from the video file, read ahead of playback so lines can be ready before they’re spoken. Glossa downloads the file’s audio from ${new URL(directSrc).hostname} a second time.`
               : ahead
                 ? 'On this device, from the audio YouTube has already loaded, so lines can be ready before they’re spoken.'
-                : 'On this device. Starts Glossa on the page too.'}{' '}
-            Shortcut: <kbd>Alt</kbd> <kbd>T</kbd>.
+                : 'On this device. Starts Glossa on the page too.'}
+            {!import.meta.env.FIREFOX && (
+              <>
+                {' '}
+                Shortcut: <kbd>Alt</kbd> <kbd>T</kbd>.
+              </>
+            )}
           </p>
         </>
       )}
@@ -276,11 +285,11 @@ function Popup() {
         <dt>Translator</dt>
         <dd>{TRANSLATOR_NAMES[settings.translator]}</dd>
         <dt>AI explanations</dt>
-        <dd>{AI_NAMES[settings.ai.provider]}</dd>
+        <dd>{aiName(settings.ai)}</dd>
       </dl>
 
       {settings.enabled && tab && !isYouTube(tab.url) && <PageVideo tab={tab} />}
-      {settings.enabled && tab && browser.offscreen && <Transcribe tab={tab} settings={settings} />}
+      {settings.enabled && tab && (browser.offscreen || import.meta.env.FIREFOX) && <Transcribe tab={tab} settings={settings} />}
 
       <p class="popup-hint muted">
         Open a YouTube video, or any video with subtitles, and click any word in the subtitles. <kbd>A</kbd>{' '}

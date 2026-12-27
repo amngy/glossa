@@ -1,8 +1,9 @@
-import { baseLanguage, rubyIn, tokenize, type Cue, type RubySpan } from '@glossa/core';
+import { baseLanguage, languageName, rubyIn, tokenize, type Cue, type RubySpan } from '@glossa/core';
 import type { RefObject } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Logo } from '@/components/Logo';
 import { languageOptions } from '@/lib/languages';
+import { downloadPage } from '@/lib/local-translator';
 import { MAX_SUBTITLE_POSITION } from '@/lib/settings';
 import { useStore, type Store } from '@/lib/store';
 import { vocabKey } from '@/lib/vocab-store';
@@ -300,6 +301,12 @@ export function Translation({ index, state, controller }: { index: number; state
       return (
         <button class="glossa-translation glossa-translation-action" onMouseDown={keepFocus} onClick={() => controller.translateLineNow(index)}>
           Show translation (the first time downloads a language pack)
+        </button>
+      );
+    case 'needs-download':
+      return (
+        <button class="glossa-translation glossa-translation-action" onMouseDown={keepFocus} onClick={() => controller.openSettings(downloadPage(line.lang))}>
+          Download the {languageName(line.lang)} translation in Glossa’s settings
         </button>
       );
     case 'error':

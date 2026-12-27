@@ -5,6 +5,7 @@ import { render } from 'preact';
 import { Overlay } from '@/components/overlay/Overlay';
 import { initialState } from '@/components/overlay/state';
 import { loadOverlayFont } from '@/lib/overlay-font';
+import { provideTranslator } from '@/lib/local-translator';
 import { getSettings } from '@/lib/settings';
 import { createStore } from '@/lib/store';
 import { VideoController } from './controller';
@@ -36,6 +37,7 @@ export default defineContentScript({
     if (/(^|\.)youtube\.com$/.test(location.hostname)) return { videos: 0 };
 
     loadOverlayFont();
+    provideTranslator();
     const store = createStore(initialState(await getSettings()));
     const controller = new VideoController(ctx, store);
 

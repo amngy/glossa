@@ -440,6 +440,10 @@ rt {
   color: #c22f19;
 }
 
+.glossa-card [role='alert'] {
+  margin: 0 0 10px;
+}
+
 .glossa-card-sentence {
   margin: 0 0 8px;
   font-size: 15px;

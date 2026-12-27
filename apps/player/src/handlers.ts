@@ -142,6 +142,7 @@ export function startHandlers(): void {
         .catch((error: unknown) => Promise.reject(describeNetworkError(error)));
     },
 
+    aiModels: unavailable,
     async testTranslator() {
       const settings = await getSettings();
       return (await createTranslator())
@@ -162,8 +163,10 @@ export function startHandlers(): void {
     readings: async ({ text, lang }) => (baseLanguage(lang) === 'zh' ? chineseReadings(text) : []),
 
     // Only the system's voices (tried before this); the extension's offline voice pack isn't here.
-    speak: async () => false,
+    speak: async () => ({ spoken: false, pack: false }),
 
+    translatorStatus: unavailable,
+    translatorTranslate: unavailable,
     onDeviceStatus: unavailable,
     onDeviceDownload: unavailable,
     onDeviceDelete: unavailable,

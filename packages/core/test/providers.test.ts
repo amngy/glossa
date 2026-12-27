@@ -7,6 +7,7 @@ import {
   packVoiceInput, pickVoice,
   LruCache,
   normalizeOpenAIBaseUrl,
+  listOpenAIModels,
   OpenAICompatibleChatModel,
   parseWiktionaryResponse,
   WiktionaryDictionary,
@@ -242,6 +243,25 @@ describe('OpenAICompatibleChatModel', () => {
     const [url, init] = fetch.mock.calls[0]!;
     expect(url).toBe('http://localhost:11434/api/chat');
     expect(JSON.parse(init.body)).toMatchObject({ think: false, options: { num_ctx: 4096, temperature: 0.2 } });
+  });
+
+  it('asks hosted reasoning models for a quick reply, and remembers what a model refuses', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(reply({ error: { message: "Unsupported parameter: 'reasoning_effort'" } }, 400))
+      .mockImplementation(async () => reply({ choices: [{ message: { content: 'Hi' } }] }));
+    vi.stubGlobal('fetch', fetch);
+    const config = { baseUrl: 'https://api.openai.com/v1', model: 'old-model' };
+    expect(await new OpenAICompatibleChatModel(config).complete('', 'prompt')).toBe('Hi');
+    expect(await new OpenAICompatibleChatModel(config).complete('', 'prompt')).toBe('Hi');
+    expect(fetch.mock.calls.map(([, init]) => JSON.parse(init.body).reasoning_effort)).toEqual(['none', undefined, undefined]);
+  });
+
+  it('lists the models of a server', async () => {
+    const fetch = vi.fn().mockResolvedValue(reply({ data: [{ id: 'models/gemini-b' }, { id: 'a' }] }));
+    vi.stubGlobal('fetch', fetch);
+    expect(await listOpenAIModels({ baseUrl: 'http://localhost:11434', apiKey: 'k' })).toEqual(['a', 'gemini-b']);
+    expect(fetch).toHaveBeenCalledWith('http://localhost:11434/v1/models', { headers: { Authorization: 'Bearer k' } });
   });
 
   it('retries without temperature when a server rejects it', async () => {

@@ -1,0 +1,95 @@
+import { browser } from '#imports';
+import { AsrSession } from './asr-capture';
+import { isAheadAudio, isAheadPlayhead, isPageAudio, type AsrEnvelope, type AsrEvent, type AsrRequest } from './asr';
+import { CHROME_SPEECH, ChromeSpeechSession } from './chrome-speech';
+import { japaneseReadings } from './japanese-readings';
+import type { OffscreenMessage, OffscreenReply, OffscreenRequest, WorkerReply, WorkerRequest } from './on-device';
+import { speakWithPack } from './tts-player';
+
+/**
+ * Runs what needs a page and workers: the on-device model, speech recognition, Japanese readings and the offline
+ * voice. In Chrome the page is the offscreen document, since the background is a service worker, which can't start
+ * workers and would drop the model whenever the browser stops it. Firefox's background is a page itself.
+ */
+
+// ------------------------------------------------------------ on-device model (entrypoints/llm-worker.ts)
+
+let llm: Worker | undefined;
+const pending = new Map<number, (reply: OffscreenReply) => void>();
+let nextId = 0;
+
+function startLlm(): Worker {
+  const worker = new Worker(browser.runtime.getURL('/llm-worker.js'));
+  worker.onmessage = (event: MessageEvent<WorkerReply>) => {
+    pending.get(event.data.id)?.(event.data.reply);
+    pending.delete(event.data.id);
+  };
+  worker.onerror = (event) => {
+    // The worker failed to start or crashed: fail everything waiting on it.
+    for (const resolve of pending.values()) resolve({ ok: false, error: `The on-device model stopped: ${event.message}` });
+    pending.clear();
+  };
+  return worker;
+}
+
+async function askLlm(request: OffscreenRequest): Promise<unknown> {
+  if (import.meta.env.FIREFOX) throw new Error('Glossa’s on-device model needs Chrome or Edge.');
+  llm ??= startLlm();
+  const reply = await new Promise<OffscreenReply>((resolve) => {
+    const id = nextId++;
+    pending.set(id, resolve);
+    llm!.postMessage({ id, request } satisfies WorkerRequest);
+  });
+  if (!reply.ok) throw new Error(reply.error);
+  return reply.data;
+}
+
+// ------------------------------------------------------------ speech recognition
+
+let asr: AsrSession | ChromeSpeechSession | null = null;
+
+function startAsr({ tabId, streamId, src, fromTab, language, pack, notice, phrases }: Extract<AsrRequest, { type: 'asr-start' }>, tell: (message: AsrEnvelope) => void): void {
+  asr?.stop();
+  const emit = (event: AsrEvent) => tell({ glossaAsr: true, tabId, event });
+  const onEnd = () => {
+    if (asr === session) asr = null;
+  };
+  // Look-ahead (no stream id) feeds decoded audio, which only the Whisper session takes.
+  const session = pack === CHROME_SPEECH && streamId ? new ChromeSpeechSession(tabId, emit, onEnd) : new AsrSession(tabId, emit, onEnd);
+  asr = session;
+  (session instanceof ChromeSpeechSession ? session.start(streamId!, language, phrases) : session.start({ streamId, src, fromTab, language, pack, notice })).catch(
+    (error: unknown) => {
+      emit({ kind: 'error', message: error instanceof Error ? error.message : String(error) });
+      session.stop();
+    },
+  );
+}
+
+/** Audio and times that come straight from the tab's content script, in order; only the tab being transcribed is heard. */
+export function hearTab(message: unknown, tabId: number | undefined): void {
+  if (!(asr instanceof AsrSession) || asr.tabId !== tabId) return;
+  if (isAheadAudio(message)) asr.feed(message);
+  else if (isAheadPlayhead(message)) asr.setPlayhead(message.time);
+  else if (isPageAudio(message)) asr.hear(message);
+}
+
+/** Answers one request. `tell` gets what speech recognition has to say to the tab, at any later time. */
+export async function runOnDevice(request: OffscreenMessage, tell: (message: AsrEnvelope) => void): Promise<unknown> {
+  switch (request.type) {
+    case 'readings':
+      return japaneseReadings(request.text);
+    case 'speak':
+      return speakWithPack(request.pieces);
+    case 'asr-start':
+      startAsr(request, tell);
+      return null;
+    case 'asr-hold':
+      if (asr instanceof AsrSession) asr.hold = request.hold;
+      return null;
+    case 'asr-stop':
+      asr?.stop();
+      return null;
+    default:
+      return askLlm(request);
+  }
+}
