@@ -3,6 +3,7 @@
 //! controls and its credential store.
 
 mod extension;
+mod keyboard;
 mod media;
 mod screen;
 mod secrets;
@@ -46,6 +47,8 @@ pub fn run() {
     }
     tauri::Builder::default()
         .plugin(tauri_plugin_http::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .manage(keyboard::Keyboard::default())
         .manage(speech::Speech::default())
         .manage(translate::Translate::default())
         .invoke_handler(tauri::generate_handler![
@@ -59,6 +62,9 @@ pub fn run() {
             extension::extension_unpack,
             extension::extension_open_browser,
             extension::extension_open_firefox,
+            keyboard::keyboard_available,
+            keyboard::keyboard_give_back,
+            keyboard::keyboard_reserve,
             media::media_pause,
             media::media_resume,
             media::media_resumed,

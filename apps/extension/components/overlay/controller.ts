@@ -1206,7 +1206,10 @@ export abstract class SubtitleController {
     const { live, displayIndex, card } = this.store.get();
     const cueIndex = live ? LIVE_INDEX : displayIndex;
     if (card?.kind === 'word') this.pickWord({ cueIndex: card.cueIndex, start: card.wordStart ?? 0 });
-    else if (this.cueAt(cueIndex)?.text) this.pickWord({ cueIndex, start: 0 });
+    // Nothing of the line being spoken is settled yet: the last word of the line before.
+    else if (live && !live.cue.text.slice(0, live.settledLength).trim()) {
+      if (live.previousIndex !== undefined) this.pickWord({ cueIndex: live.previousIndex, start: Infinity });
+    } else if (this.cueAt(cueIndex)?.text) this.pickWord({ cueIndex, start: 0 });
   }
 
   /** Moves the picking to this word, or starts it there (the viewer tabbed to the word). */
@@ -1228,11 +1231,12 @@ export abstract class SubtitleController {
     const before = this.focusBefore;
     this.focusBefore = null;
     const focused = document.activeElement;
-    const inOverlay = focused?.shadowRoot?.activeElement?.closest('.glossa-root');
-    if (!inOverlay) return; // the viewer moved it elsewhere
+    // The desktop app's overlay has no shadow root around it.
+    const inOverlay = focused?.shadowRoot?.activeElement ?? focused;
+    if (!(inOverlay instanceof HTMLElement) || !inOverlay.closest('.glossa-root')) return; // the viewer moved it elsewhere
     // The site's player had it, usually: its shortcuts work on.
     if (before instanceof HTMLElement && before !== focused && before !== document.body) before.focus({ preventScroll: true });
-    if (document.activeElement === focused) (inOverlay.getRootNode() as ShadowRoot & { activeElement: HTMLElement | null }).activeElement?.blur();
+    if (document.activeElement === focused) inOverlay.blur();
   }
 
   /** Closes the card and stops picking without playing: something else decides about playback. */

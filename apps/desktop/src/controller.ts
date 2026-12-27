@@ -79,7 +79,7 @@ export class DesktopController extends SubtitleController {
     if (stopped !== null && !this.stopRecorded) this.clock.record(Date.now(), stopped, 0);
     this.stopRecorded = stopped !== null;
     // Pausing after a line has no use when the app plays on: only a reader holds the line then.
-    if (player.onlyHeld && !state.hovering && !state.card && !this.reviewing) void player.play();
+    if (player.onlyHeld && !state.hovering && !state.card && !state.picking && !this.reviewing) void player.play();
     if (!player.paused) {
       this.reviewing = false;
       for (const event of this.held.release()) this.show(event);
@@ -138,6 +138,27 @@ export class DesktopController extends SubtitleController {
       const { hovering, card } = this.store.get();
       if (this.reviewing && !hovering && !card) void this.player.play();
     }, LEAVE_MS);
+  }
+
+  // --------------------------------------------------- lookup by keyboard
+
+  /** The shortcut was pressed: starts picking a word, in the last line if none is on screen, or stops. */
+  async toggleLookup(): Promise<void> {
+    const { picking, live, displayIndex } = this.store.get();
+    if (picking) return this.stopPicking();
+    if (!live && displayIndex === -1) {
+      this.replayLine();
+      // The line shows with the next frame.
+      await new Promise((resolve) => this.ctx.requestAnimationFrame(() => this.ctx.requestAnimationFrame(resolve)));
+    }
+    this.startPicking();
+  }
+
+  /** After an earlier line, back to now. */
+  override stopPicking(resume = true): void {
+    const { picking, hovering } = this.store.get();
+    super.stopPicking(resume);
+    if (picking && resume && this.reviewing && !hovering) void this.player.play();
   }
 
   /** The settings window opens beside the overlay, which would hide it behind an open card. */
