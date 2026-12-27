@@ -39,6 +39,12 @@ export interface CardAnchor {
   spaceBelow: number;
 }
 
+/** A word on screen: its line, and where it starts in it. */
+export interface WordPosition {
+  cueIndex: number;
+  start: number;
+}
+
 export interface CardState {
   id: number;
   kind: 'word' | 'sentence';
@@ -117,6 +123,8 @@ export interface OverlayState {
   adShowing: boolean;
   playerHeight: number;
   card?: CardState;
+  /** The word picked with the keyboard, which has the focus (or its card has). The video is paused meanwhile. */
+  picking?: WordPosition;
   /** `vocabKey`s of saved words, for highlighting. */
   savedKeys: ReadonlySet<string>;
   /** `vocabKey`s of words marked as known: never highlighted. */

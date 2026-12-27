@@ -284,7 +284,8 @@ function Popup() {
 
       <p class="popup-hint muted">
         Open a YouTube video, or any video with subtitles, and click any word in the subtitles. <kbd>A</kbd>{' '}
-        <kbd>S</kbd> <kbd>D</kbd>: previous, replay, next line. <kbd>Q</kbd>: show, blur or hide the translation.
+        <kbd>S</kbd> <kbd>D</kbd>: previous, replay, next line. <kbd>Q</kbd>: show, blur or hide the translation.{' '}
+        <kbd>E</kbd>: pick a word with the arrow keys.
       </p>
 
       <footer class="popup-actions">

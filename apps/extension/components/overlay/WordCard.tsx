@@ -135,7 +135,7 @@ export function WordCard({ card, state, controller }: { card: CardState; state: 
   const { translation } = card;
 
   return (
-    <div class="glossa-card" style={style} role="dialog" aria-label={isWord ? `Word: ${card.word}` : 'Line explanation'}>
+    <div class="glossa-card" style={style} role="dialog" tabIndex={-1} aria-label={isWord ? `Word: ${card.word}` : 'Line explanation'}>
       <header class="glossa-card-header">
         {isWord ? (
           <span class="glossa-card-word" lang={card.lang}>
