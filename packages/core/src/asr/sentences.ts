@@ -21,13 +21,18 @@ export function joinText(first: string, second: string): string {
 /** How a row begins when it isn't the rest of the row above: someone else speaks ("- Hi.", ">> Hi.", "（母）はい"). */
 const NEW_SPEAKER = /^[-‐‑‒–—―−<>＜＞(（]/;
 
+/** Whether a line begins with someone starting to speak. */
+export function startsSpeaker(text: string): boolean {
+  return NEW_SPEAKER.test(text.trimStart());
+}
+
 /**
  * A subtitle's rows as running text. The row breaks are there to fit the screen, often in the middle of a sentence,
  * but translators such as DeepL and Firefox's models take each row for a sentence of its own. Rows of different
  * speakers stay apart.
  */
 export function joinRows(text: string): string {
-  return text.split('\n').reduce((joined, row) => (NEW_SPEAKER.test(row.trimStart()) ? `${joined}\n${row}` : joinText(joined, row)));
+  return text.split('\n').reduce((joined, row) => (startsSpeaker(row) ? `${joined}\n${row}` : joinText(joined, row)));
 }
 
 /** How much room a line takes: characters of scripts without spaces are about twice as wide as letters. */

@@ -1,5 +1,5 @@
-import { GLOSS_SYSTEM_PROMPT, buildGlossPrompt, tutorSystemPrompt, buildExplainPrompt, translationPrompt } from './prompts';
-import type { ChatModel, ExplainRequest, Explainer, GlossRequest, TranslationRequest, Translator } from './types';
+import { GLOSS_SYSTEM_PROMPT, buildGlossPrompt, tutorSystemPrompt, buildExplainPrompt, linesPrompt, takesLines, translationPrompt } from './prompts';
+import type { ChatModel, ExplainRequest, Explainer, GlossRequest, LinesRequest, TranslationRequest, Translator } from './types';
 
 /**
  * Removes a reasoning block (`<think>…</think>`) from a reply. Some models and servers include one
@@ -59,6 +59,36 @@ export class LlmTranslator implements Translator {
     });
     return cleanTranslation(reply);
   }
+
+  /**
+   * Translates lines that follow each other in one request, in their order. Null if the model doesn't number exactly the
+   * lines it got, or is known not to: one too many or too few, and translations would show under the wrong lines.
+   */
+  async translateLines(request: LinesRequest, signal?: AbortSignal): Promise<string[] | null> {
+    const missed = misnumbered.get(this.name) ?? 0;
+    if (!takesLines(this.name) || missed >= MOST_MISNUMBERED) return null;
+    const { system, prompt } = linesPrompt(request);
+    const reply = await this.model.complete(system, prompt, {
+      signal,
+      languages: { input: [request.from], output: request.to },
+      temperature: TRANSLATION_TEMPERATURE,
+    });
+    const translations = parseLinesReply(reply, request.lines.length);
+    misnumbered.set(this.name, translations ? 0 : missed + 1);
+    return translations;
+  }
+}
+
+/** How often in a row each model got the numbers wrong. After a few times it isn't asked for several lines any more. */
+const misnumbered = new Map<string, number>();
+const MOST_MISNUMBERED = 3;
+
+/** The translations in a numbered reply, or null unless it has each of 1 to `count` once, in order. */
+export function parseLinesReply(reply: string, count: number): string[] | null {
+  const lines = stripThinking(reply).split('\n').map((line) => NUMBERED.exec(line)).filter((match) => match !== null);
+  if (lines.length !== count || !lines.every((match, i) => Number(match[1]) === i + 1)) return null;
+  const translations = lines.map((match) => cleanTranslation(match[2]!));
+  return translations.every(Boolean) ? translations : null;
 }
 
 const NUMBERED = /^\s*(\d+)\s*[.):：、]\s*(.*)$/;

@@ -1,5 +1,5 @@
 import { baseLanguage, languageName } from '../text/language';
-import type { ExplainRequest, GlossRequest, SubtitleContext, TranslationRequest } from './types';
+import type { ExplainRequest, GlossRequest, LinesRequest, SubtitleContext, TranslationRequest } from './types';
 
 export const TUTOR_SYSTEM_PROMPT = `You are a language tutor built into a subtitle reader. A learner watching a video tapped a word or a subtitle line and wants a quick explanation.
 
@@ -172,6 +172,28 @@ export function buildTranslatePrompt({ text, from, to, sentence, context }: Tran
       : `Translate this ${source} subtitle line into ${target}:`,
     text,
   ].join('\n');
+}
+
+const LINES_RULE = `- You get numbered lines that follow each other. A sentence can go on over several lines: translate it as a whole, then divide it over the same lines.
+Reply with one numbered line for each line you get, with its translation only: no quotes, notes, explanations or alternatives.`;
+
+/** Several lines in one request: they are each other's context, and the instructions are sent once instead of with every line. */
+export function linesPrompt({ lines, from, to, context }: LinesRequest): { system: string; prompt: string } {
+  return {
+    system: TRANSLATOR_SYSTEM_PROMPT.replace(/- A line can be just part[^\n]*\n/, '').replace(/Reply with the translation only.*$/s, LINES_RULE),
+    prompt: [
+      ...quoted('Earlier lines, for context only:', context?.before),
+      ...quoted('Later lines, for context only:', context?.after),
+      ...(hasContext(context) ? [''] : []),
+      `Translate these ${lines.length} ${languageName(from)} subtitle lines into ${languageName(to)}:`,
+      ...lines.map((line, i) => `${i + 1}. ${line.replace(/\s+/g, ' ')}`),
+    ].join('\n'),
+  };
+}
+
+/** Whether a model can translate several lines at once. Translation-only models know just their own format. */
+export function takesLines(model: string): boolean {
+  return !/hy-?mt|translategemma/i.test(model);
 }
 
 /**

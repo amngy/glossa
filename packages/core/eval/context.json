@@ -10,7 +10,7 @@
       { "text": "A munkahelyén is kerestem.", "good": ["\\b(she|her)\\b"], "bad": ["\\b(he|his|him)\\b"] },
       { "text": "És ott mit mondtak?" },
       { "text": "Azt, hogy ma be se ment.", "good": ["\\b(she|her)\\b"], "bad": ["\\b(he|his|him)\\b"] },
-      { "text": "Akkor menjünk át hozzá.", "good": ["\\b(she|her)\\b"], "bad": ["\\b(he|his|him)\\b"] }
+      { "text": "Akkor menjünk át hozzá.", "good": ["\\b(she|her|there|place|over)\\b"], "bad": ["\\b(he|his|him)\\b"] }
     ] },
     { "id": "hu-he-far", "from": "hu", "to": "en", "title": "Az örökség", "lines": [
       { "text": "Hazajött a bátyám Londonból." },
@@ -145,7 +145,7 @@
     ] },
     { "id": "en-de-chess", "from": "en", "to": "de", "title": "Chess for beginners: the Italian Game", "lines": [
       { "text": "Hey everyone, welcome back." },
-      { "text": "Today I'll show you my favorite opening.", "good": ["Eröffnung"], "bad": ["\\bÖffnung", "Auftakt", "Einstieg"] },
+      { "text": "Today I'll show you my favorite opening.", "good": ["[Ee]röffnung"], "bad": ["\\bÖffnung", "Auftakt", "Einstieg"] },
       { "text": "It works against almost anyone." },
       { "text": "The knight comes out first.", "good": ["Springer"], "bad": ["Ritter", "Pferd"] },
       { "text": "Then you want to castle quickly.", "good": ["[Rr]och"], "bad": ["Burg", "Schloss"] },

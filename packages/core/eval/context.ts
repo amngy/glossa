@@ -11,10 +11,10 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import {
-  AnthropicChatModel, cleanTranslation, OpenAICompatibleChatModel, subtitleContext,
+  AnthropicChatModel, cleanTranslation, OpenAICompatibleChatModel, parseLinesReply, subtitleContext,
   type ChatModel, type SubtitleContextOptions,
 } from '../src';
-import { translationPrompt } from '../src/providers/prompts';
+import { linesPrompt, translationPrompt } from '../src/providers/prompts';
 
 interface Line {
   text: string;
@@ -36,15 +36,20 @@ interface Way {
   title?: boolean;
   /** Each earlier line comes with the translation the viewer saw. */
   said?: boolean;
+  /** This many lines in one request, as Glossa does ahead of the playhead. */
+  together?: number;
 }
 
 const WAYS: Record<string, Way> = {
   none: { options: { before: 0, after: 0 } },
+  few: { options: { before: 3, after: 2, maxChars: 400 } },
   now: {},
-  more: { options: { before: 8, after: 3, maxChars: 1000 } },
+  more: { options: { before: 14, after: 3, maxChars: 1600 } },
   title: { title: true },
   said: { said: true },
-  'said-more': { options: { before: 8, after: 2, maxChars: 1000 }, said: true },
+  together: { together: 8 },
+  'together-said': { together: 8, said: true },
+  'live-few': { options: { before: 3, after: 0, maxChars: 400 } },
   live: { options: { after: 0 } },
   'live-said': { options: { after: 0 }, said: true },
 };
@@ -97,18 +102,23 @@ globalThis.fetch = async (url, init) => {
   return response;
 };
 
+const SAID = 'Earlier lines with their translations, for context only. Keep names, "you" (formal or informal) and he/she consistent with them:';
+
 function prompt(model: string, scene: Scene, index: number, way: Way, translations: string[]): { system: string; prompt: string } {
   // A line every 2.5 seconds, as in a conversation.
   const cues = scene.lines.map(({ text }, i) => ({ start: i * 2.5, end: i * 2.5 + 2, text }));
-  const context = subtitleContext(cues, index, way.options);
-  const built = translationPrompt(model, { text: cues[index]!.text, from: scene.from, to: scene.to, context });
+  const lines = cues.slice(index, index + (way.together ?? 1)).map((cue) => cue.text);
+  const context = subtitleContext(cues, index, way.together ? { after: 0 } : way.options);
+  if (way.together) context.after = cues.slice(index + lines.length, index + lines.length + 2).map((cue) => cue.text);
+  const languages = { from: scene.from, to: scene.to };
+  const built = way.together ? linesPrompt({ lines, ...languages, context }) : translationPrompt(model, { text: lines[0]!, ...languages, context });
   let text = built.prompt;
   if (way.said) {
     for (const line of context.before) {
       const at = scene.lines.findIndex((other) => other.text === line);
       if (translations[at]) text = text.replace(`"${line}"`, `"${line}" → "${translations[at]}"`);
     }
-    text = text.replace('Earlier lines, for context only:', 'Earlier lines with their translations, for context only. Keep names, "you" (formal or informal) and he/she consistent with them:');
+    text = text.replace('Earlier lines, for context only:', SAID);
   }
   if (way.title) text = `Video title: "${scene.title}"\n${text}`;
   return { system: built.system, prompt: text };
@@ -128,6 +138,8 @@ for (const name of models) {
     const byScene: Record<string, number> = {};
     let checks = 0;
     let characters = 0;
+    let misnumbered = 0;
+    let lineCount = 0;
     for (let run = 0; run < runs; run++) {
       let passed = 0;
       checks = 0;
@@ -136,17 +148,25 @@ for (const name of models) {
         const translations: string[] = [];
         const spelled: Record<string, string> = {};
         for (const [i, line] of scene.lines.entries()) {
-          const { system, prompt: text } = prompt(name, scene, i, way, translations);
-          characters += system.length + text.length;
-          const started = performance.now();
-          let output: string;
-          try {
-            output = cleanTranslation(await model.complete(system, text, { temperature: 0.2, languages: { input: [scene.from], output: scene.to }, signal: AbortSignal.timeout(120_000) }));
-          } catch (error) {
-            output = `ERROR: ${error instanceof Error ? error.message : String(error)}`;
+          if (translations[i] === undefined) {
+            const { system, prompt: text } = prompt(name, scene, i, way, translations);
+            characters += system.length + text.length;
+            const started = performance.now();
+            const count = Math.min(way.together ?? 1, scene.lines.length - i);
+            let replies: string[];
+            try {
+              const reply = await model.complete(system, text, { temperature: 0.2, languages: { input: [scene.from], output: scene.to }, signal: AbortSignal.timeout(120_000) });
+              const lines = way.together ? parseLinesReply(reply, count) : [cleanTranslation(reply)];
+              if (!lines) misnumbered++;
+              replies = lines ?? Array.from({ length: count }, () => `ERROR: ${reply}`);
+            } catch (error) {
+              replies = Array.from({ length: count }, () => `ERROR: ${error instanceof Error ? error.message : String(error)}`);
+            }
+            times.push(performance.now() - started);
+            translations.push(...replies);
           }
-          times.push(performance.now() - started);
-          translations.push(output);
+          const output = translations[i]!;
+          lineCount++;
           let pass: boolean | undefined;
           if (line.same) {
             const spelling = new RegExp(line.same, 'i').exec(output)?.[0].toLowerCase();
@@ -169,7 +189,7 @@ for (const name of models) {
     times.sort((a, b) => a - b);
     const calls = times.length;
     console.log(
-      `${name} ${wayName.padEnd(10)} right ${passes.join(' / ')} of ${checks}, median ${Math.round(times[Math.floor(calls / 2)]!)} ms, slowest tenth ${Math.round(times[Math.floor(calls * 0.9)]!)} ms, ${Math.round(characters / calls)} characters sent` +
+      `${name} ${wayName.padEnd(10)} right ${passes.join(' / ')} of ${checks}, median ${Math.round(times[Math.floor(calls / 2)]!)} ms, slowest tenth ${Math.round(times[Math.floor(calls * 0.9)]!)} ms, ${Math.round(characters / lineCount)} characters sent per line${misnumbered ? `, ${misnumbered} replies unusable` : ''}` +
         (spent ? `, $${spent.toFixed(3)} so far` : ''),
     );
     console.log(`    ${Object.entries(byScene).map(([scene, count]) => `${scene} ${count}`).join(', ')}`);

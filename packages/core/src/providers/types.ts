@@ -21,6 +21,16 @@ export interface TranslationRequest {
   context?: SubtitleContext;
 }
 
+/** Subtitle lines that follow each other, translated in one go. */
+export interface LinesRequest {
+  lines: string[];
+  /** BCP 47 tag of the source text. */
+  from: string;
+  /** BCP 47 tag to translate into. */
+  to: string;
+  context?: SubtitleContext;
+}
+
 /** Pieces of a sentence being spoken, to gloss one by one in the speaker's order (see glossChunks). */
 export interface GlossRequest {
   chunks: string[];
