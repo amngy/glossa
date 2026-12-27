@@ -27,11 +27,11 @@ worker.onerror = (event) => {
 };
 
 let asr: AsrSession | ChromeSpeechSession | null = null;
-/** The voice detector's weights, which ship inside the extension. */
+/** The voice detector's weights, which ship inside the extension (scripts/fetch-model-libs.mjs downloads them for the build). */
 let voice: Promise<ArrayBuffer> | undefined;
 
 function voiceWeights(): Promise<ArrayBuffer> {
-  return (voice ??= fetch(browser.runtime.getURL('/vad/silero_vad_16k.safetensors')).then((response) => response.arrayBuffer()));
+  return (voice ??= fetch(new URL('/vad/silero_vad_16k.safetensors', location.href)).then((response) => response.arrayBuffer()));
 }
 
 function tellTab(tabId: number, event: AsrEvent): void {
