@@ -2,6 +2,7 @@ import { DEFAULT_ANTHROPIC_MODEL, normalizeOpenAIBaseUrl, toAnkiTsv, toCsv, type
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { OPENAI_PRESETS } from '@/lib/ai-presets';
+import { StylePicker } from '@/components/StylePicker';
 import { languageOptions } from '@/lib/languages';
 import { sendMessage } from '@/lib/messages';
 import {
@@ -303,13 +304,14 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
             <option value="hide">Hide</option>
           </select>
         </Field>
+        <StylePicker settings={settings} onChange={set} />
         <Field label={`Text size: ${Math.round(settings.fontScale * 100)}%`}>
           <input type="range" min="0.6" max="1.8" step="0.1" value={settings.fontScale} onInput={(event) => set({ fontScale: Number(event.currentTarget.value) })} />
         </Field>
         <Field label={`Background: ${Math.round(settings.panelOpacity * 100)}%`}>
-          <input type="range" min="0" max="1" step="0.04" value={settings.panelOpacity} onInput={(event) => set({ panelOpacity: Number(event.currentTarget.value) })} />
+          <input type="range" min="0" max="1" step="0.02" value={settings.panelOpacity} onInput={(event) => set({ panelOpacity: Number(event.currentTarget.value) })} />
         </Field>
-        <Check label="High contrast (also on when your system asks for it)" checked={settings.highContrast} onChange={(highContrast) => set({ highContrast })} />
+        <Check label="High contrast, instead of the style (also on when your system asks for it)" checked={settings.highContrast} onChange={(highContrast) => set({ highContrast })} />
         <Field label="Screen reader">
           <select value={settings.announceLines} onChange={(event) => set({ announceLines: event.currentTarget.value as SettingsValue['announceLines'] })}>
             <option value="off">Don’t read new lines</option>

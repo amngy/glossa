@@ -6,6 +6,7 @@ import '@/assets/page.css';
 import '@/entrypoints/options/style.css';
 import { apiLanguage, languageName } from '@glossa/core';
 import { PageHeader } from '@/components/Logo';
+import { StylePicker } from '@/components/StylePicker';
 import { OPENAI_PRESETS } from '@/lib/ai-presets';
 import { languageOptions } from '@/lib/languages';
 import { sendMessage } from '@/lib/messages';
@@ -503,15 +504,16 @@ function App({ initial, initialSecrets, secretsError }: { initial: Settings; ini
       </Section>
 
       <Section title="Look">
+        <StylePicker settings={settings} onChange={save} />
         <Field label={`Text size: ${Math.round(settings.fontScale * 100)}%`} hint="Above 100%, the word card and the toolbar grow too.">
           <input type="range" min="0.6" max="1.8" step="0.1" value={settings.fontScale} onInput={(event) => save({ fontScale: Number(event.currentTarget.value) })} />
         </Field>
         <Field label={`Background: ${Math.round(settings.panelOpacity * 100)}%`} hint="How solid the panel behind the subtitles is.">
-          <input type="range" min="0" max="1" step="0.04" value={settings.panelOpacity} onInput={(event) => save({ panelOpacity: Number(event.currentTarget.value) })} />
+          <input type="range" min="0" max="1" step="0.02" value={settings.panelOpacity} onInput={(event) => save({ panelOpacity: Number(event.currentTarget.value) })} />
         </Field>
         <label class="switch">
           <input type="checkbox" checked={settings.highContrast} onChange={(event) => save({ highContrast: event.currentTarget.checked })} />
-          High contrast (also on when Windows asks for it)
+          High contrast, instead of the style (also on when Windows asks for it)
         </label>
       </Section>
 

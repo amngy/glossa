@@ -5,3 +5,11 @@
   font-weight: 400 700;
   font-display: swap;
 }
+
+/* Only the Papyrus subtitle style uses it, so browsers load it only then. */
+@font-face {
+  font-family: 'Glossa Literata';
+  src: url('./fonts/literata.woff2') format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+}
