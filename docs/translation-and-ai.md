@@ -20,6 +20,7 @@ translation often misses the point (Japanese especially); YouTube's version show
 **AI explanations** are optional. They explain a word or line in context. The model also sees the few
 subtitle lines before and after (within the same scene), so it can tell who "he" is or which meaning of a
 word fits. AI translation uses them the same way, and DeepL gets them as context.
+A subtitle in two rows is translated as one piece, unless the rows belong to two speakers.
 
 | Option | Cost | Notes |
 | --- | --- | --- |
