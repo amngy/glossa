@@ -20,8 +20,10 @@ export default defineContentScript({
     const ui = await createShadowRootUi(ctx, {
       name: 'glossa-overlay',
       position: 'inline',
-      // Inside the player, so the overlay follows it into fullscreen and theater mode.
-      anchor: '#movie_player',
+      // Inside the player, so the overlay follows it into fullscreen and theater mode. On the mobile site a
+      // layer that catches taps for YouTube's controls covers #movie_player, so the overlay goes into the
+      // player's container there, above that layer (#7).
+      anchor: () => (location.hostname === 'm.youtube.com' ? '#player-container-id' : '#movie_player'),
       append: 'last',
       // The host is positioned over the player by the `:host` rule in host.css.
       onMount(container) {
