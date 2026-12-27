@@ -1,0 +1,25 @@
+name: TEMPORARY NVDA check
+on:
+  push:
+    branches: [claude/project-thread-97d038]
+permissions:
+  contents: read
+jobs:
+  nvda:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @glossa/player build
+      - working-directory: tmp-nvda
+        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }
+        run: |
+          npm init -y
+          npm install --no-workspaces playwright @guidepup/guidepup@0.40.0 @guidepup/setup@0.29.3
+          npx guidepup setup --ci
+          npx guidepup install
+          node test.mjs
