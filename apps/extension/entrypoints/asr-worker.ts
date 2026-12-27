@@ -6,7 +6,7 @@ import { usePacksForModels } from '@/lib/pack-env';
 
 /**
  * Runs Whisper (transformers.js with ONNX Runtime on the CPU, as WebAssembly) on this device. Started
- * as a worker by the offscreen document. The model files come from the installed speech pack in the
+ * as a worker by lib/asr-capture.ts. The model files come from the installed speech pack in the
  * extension's own storage; nothing is requested from the network.
  */
 
@@ -40,7 +40,6 @@ class LoopGuard extends LogitsProcessor {
 }
 
 export default defineUnlistedScript({
-  exclude: ['firefox'],
   main() {
     usePacksForModels();
 

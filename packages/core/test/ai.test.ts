@@ -4,6 +4,7 @@ import {
   buildExplainPrompt,
   buildTranslatePrompt,
   LlmTranslator,
+  parseLinesReply,
   stripThinking,
   subtitleContext,
   type ChatModel,
@@ -78,6 +79,13 @@ describe('prompts with nearby lines', () => {
     expect(complete.mock.calls[2]?.[0]).toContain('professional subtitle translator');
   });
 
+  it('uses the newer format of Hy-MT 2 and 3 for them', async () => {
+    const complete = vi.fn<ChatModel['complete']>().mockResolvedValue('Goal!');
+    const translator = new LlmTranslator({ name: 'hf.co/tencent/Hy-MT3-1.8B-GGUF:Q4_K_M', complete });
+    await translator.translate({ text: '¡Gol!', from: 'es', to: 'en', context: { before: ['Tira…'], after: [] } });
+    expect(complete.mock.calls[0]?.slice(0, 2)).toEqual(['', expect.stringMatching(/^\[Background Information\]\nTira…\n[^]*\[Source Text\]\n¡Gol!$/)]);
+  });
+
   it('removes a reasoning block from the reply', async () => {
     const complete = vi.fn<ChatModel['complete']>().mockResolvedValue('<think>\n\n</think>\n\nBank');
     expect(await new LlmTranslator({ name: 'fake', complete }).translate({ text: 'banco', from: 'es', to: 'en' })).toBe('Bank');
@@ -150,9 +158,9 @@ describe('subtitleContext', () => {
   const cue = (start: number, text: string) => ({ start, end: start + 2, text });
   const cues = [cue(0, 'uno'), cue(3, 'dos'), cue(6, 'tres'), cue(9, 'cuatro'), cue(12, 'cinco'), cue(15, 'seis'), cue(18, 'siete')];
 
-  it('takes up to three lines before and two after', () => {
-    expect(subtitleContext(cues, 4)).toEqual({ before: ['dos', 'tres', 'cuatro'], after: ['seis', 'siete'] });
-    expect(subtitleContext(cues, 0)).toEqual({ before: [], after: ['dos', 'tres'] });
+  it('takes the lines around, as many as asked for', () => {
+    expect(subtitleContext(cues, 4, { before: 3, after: 2 })).toEqual({ before: ['dos', 'tres', 'cuatro'], after: ['seis', 'siete'] });
+    expect(subtitleContext(cues, 0, { after: 2 })).toEqual({ before: [], after: ['dos', 'tres'] });
   });
 
   it('stops at a long pause', () => {
@@ -171,5 +179,37 @@ describe('subtitleContext', () => {
 
   it('returns nothing for a missing line', () => {
     expect(subtitleContext(cues, 99)).toEqual({ before: [], after: [] });
+  });
+});
+
+describe('translating several lines at once', () => {
+  const request = { lines: ['¿Dónde estabas?', 'En el\nbanco.'], from: 'es', to: 'en', context: { before: ['Hola.'], after: [] } };
+
+  it('numbers the lines and reads the numbered reply', async () => {
+    const complete = vi.fn<ChatModel['complete']>().mockResolvedValue('1. Where were you?\n2. "At the bank."');
+    expect(await new LlmTranslator({ name: 'fake', complete }).translateLines(request)).toEqual(['Where were you?', 'At the bank.']);
+    const [system, prompt] = complete.mock.calls[0]!;
+    expect(system).toContain('one numbered line for each line');
+    expect(system).not.toContain('translate only that part');
+    expect(system).not.toContain('Reply with the translation only');
+    expect(prompt.endsWith('Translate these 2 Spanish subtitle lines into English:\n1. ¿Dónde estabas?\n2. En el banco.')).toBe(true);
+    expect(prompt).toContain('Earlier lines, for context only:\n"Hola."');
+  });
+
+  it('takes no reply with a line missing, doubled or empty, so none shows under the wrong line', () => {
+    for (const reply of ['1. Where were you? At the bank.', '1. a\n1. b', '1. a\n2. b\n3. c', '1. a\n2.', 'Where were you? At the bank.', 'Here you go:\na\nb', '1. a\nb']) {
+      expect(parseLinesReply(reply, 2)).toBeNull();
+    }
+    expect(parseLinesReply('<think>1. x</think>1. a\n\n2) b', 2)).toEqual(['a', 'b']);
+    // Without any numbers, one row per line is clear enough.
+    expect(parseLinesReply('Where were you?\n\nAt the bank.', 2)).toEqual(['Where were you?', 'At the bank.']);
+  });
+
+  it('stops asking a model that keeps getting the numbers wrong, or only knows single lines', async () => {
+    const complete = vi.fn<ChatModel['complete']>().mockResolvedValue('Where were you? At the bank.');
+    for (let i = 0; i < 5; i++) expect(await new LlmTranslator({ name: 'sloppy', complete }).translateLines(request)).toBeNull();
+    expect(complete).toHaveBeenCalledTimes(3);
+    expect(await new LlmTranslator({ name: 'demonbyron/HY-MT1.5-7B', complete }).translateLines(request)).toBeNull();
+    expect(complete).toHaveBeenCalledTimes(3);
   });
 });

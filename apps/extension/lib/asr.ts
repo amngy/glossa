@@ -10,10 +10,11 @@ export type AsrRequest =
   /**
    * Without `streamId`, the audio comes from the page as `AheadAudio` (look-ahead on YouTube, #44), or,
    * with `src`, is read ahead from that video file (a plain `<video src>`).
+   * With `fromTab`, the page captures its video's sound and sends it as `PageAudio` (Firefox).
    * `pack` is a Whisper pack id, CHROME_SPEECH, or COMPANION_HOST for the desktop companion.
    * `notice` replaces the usual loading message. `phrases` bias Chrome's recognizer (the video title, saved words).
    */
-  | { type: 'asr-start'; tabId: number; streamId?: string; src?: string; language: string; pack: string; notice?: string; phrases?: string[] }
+  | { type: 'asr-start'; tabId: number; streamId?: string; src?: string; fromTab?: boolean; language: string; pack: string; notice?: string; phrases?: string[] }
   | { type: 'asr-stop' }
   /** While the viewer replays audio that was already transcribed, the recogniser gets silence instead. */
   | { type: 'asr-hold'; hold: boolean };
@@ -25,6 +26,8 @@ export interface AsrStatus {
 
 export type AsrEvent =
   | { kind: 'loading'; message: string }
+  /** The page should capture its video's sound now and send it as `PageAudio`. */
+  | { kind: 'capture' }
   /** `ahead`: the audio comes from the page's player (look-ahead), not from tab capture. */
   | { kind: 'listening'; language: string; ahead?: boolean }
   | { kind: 'lines'; lines: SpokenLine[] }
@@ -67,6 +70,13 @@ export interface AheadAudio {
   channels: number;
   description?: string;
   frames: { time: number; data: string }[];
+}
+
+/** Firefox: a block of the video's sound, 16 kHz mono, captured in the page (lib/page-audio.ts), or why there is none. */
+export type PageAudio = { glossaPageAudio: true } & ({ samples: Float32Array; startWall: number } | { error: string });
+
+export function isPageAudio(message: unknown): message is PageAudio {
+  return typeof message === 'object' && message !== null && (message as PageAudio).glossaPageAudio === true;
 }
 
 /** The video's time, sent by the tab while look-ahead listens, so audio is read and recognised ahead of it. */

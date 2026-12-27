@@ -112,13 +112,13 @@ export function startHandlers(): void {
       return cached(key, async () => (await createTranslator()).translate(request));
     },
 
-    lookup: ({ word, lang }) => cached(`d|${lang}|${word}`, () => dictionary.lookup(word, lang), describeDictionaryError),
+    lookup: ({ word, lang, to }) => cached(`d|${lang}>${to}|${word}`, () => dictionary.lookup(word, lang, to), describeDictionaryError),
 
     async lookupAi({ word, lang }) {
       const [model, settings] = await Promise.all([createChatModel(), getSettings()]);
       if (!model) throw new Error('Choose an AI model in settings.');
       const key = `da|${model.name}|${settings.nativeLanguage}|${lang}|${word}`;
-      return cached(key, () => new LlmDictionary(model, settings.nativeLanguage).lookup(word, lang));
+      return cached(key, () => new LlmDictionary(model).lookup(word, lang, settings.nativeLanguage));
     },
 
     async explain(request) {
@@ -142,6 +142,7 @@ export function startHandlers(): void {
         .catch((error: unknown) => Promise.reject(describeNetworkError(error)));
     },
 
+    aiModels: unavailable,
     async testTranslator() {
       const settings = await getSettings();
       return (await createTranslator())
@@ -162,8 +163,10 @@ export function startHandlers(): void {
     readings: async ({ text, lang }) => (baseLanguage(lang) === 'zh' ? chineseReadings(text) : []),
 
     // Only the system's voices (tried before this); the extension's offline voice pack isn't here.
-    speak: async () => false,
+    speak: async () => ({ spoken: false, pack: false }),
 
+    translatorStatus: unavailable,
+    translatorTranslate: unavailable,
     onDeviceStatus: unavailable,
     onDeviceDownload: unavailable,
     onDeviceDelete: unavailable,

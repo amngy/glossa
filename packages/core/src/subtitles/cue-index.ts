@@ -24,6 +24,14 @@ export function findActiveCueIndex(cues: readonly Cue[], time: number): number {
   return time < cues[index]!.end ? index : -1;
 }
 
+/** When the line on screen next changes after `time`: a cue starts, ends, or is `lead` seconds from its end. Infinity after the last. */
+export function nextCueChange(cues: readonly Cue[], time: number, lead = 0): number {
+  const index = findCueIndexAtOrBefore(cues, time);
+  const end = cues[index]?.end ?? -Infinity;
+  const later = [end - lead, end, cues[index + 1]?.start ?? Infinity].filter((at) => at > time);
+  return Math.min(Infinity, ...later);
+}
+
 /**
  * Finds the cue in `cues` that overlaps [start, end) the most. Used to pair a
  * line with its translation when the two tracks are timed independently.

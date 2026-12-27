@@ -1,13 +1,13 @@
 name: Translation models
 
 # Copies the built-in translator's models from Mozilla's storage to this repository's "translation-models"
-# release, where the app gets them. Runs when the list changes; files that are already there are skipped.
+# release, where the app and the extension get them. Runs when the list changes; files that are already there are skipped.
 on:
   push:
     branches: [main]
     paths:
-      - apps/desktop/src-tauri/src/translate/models.json
-      - apps/desktop/scripts/copy-translation-models.py
+      - packages/translator/models.json
+      - packages/translator/scripts/copy-translation-models.py
       - .github/workflows/translation-models.yml
   workflow_dispatch:
 
@@ -24,6 +24,6 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
-      - run: python3 apps/desktop/scripts/copy-translation-models.py
+      - run: python3 packages/translator/scripts/copy-translation-models.py
         env:
           GH_TOKEN: ${{ github.token }}

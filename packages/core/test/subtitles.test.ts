@@ -4,6 +4,7 @@ import {
   findActiveCueIndex,
   findBestOverlap,
   findCueIndexAtOrBefore,
+  nextCueChange,
   parseTextSubtitles,
   parseTimestamp,
   parseYouTubeJson3,
@@ -173,6 +174,18 @@ describe('cue lookup', () => {
     expect(findActiveCueIndex(cues, 4)).toBe(2);
     expect(findActiveCueIndex(cues, 7)).toBe(-1);
     expect(findCueIndexAtOrBefore(cues, 2.5)).toBe(0);
+  });
+
+  it('says when the line on screen changes next', () => {
+    expect(nextCueChange(cues, 0)).toBe(1);
+    expect(nextCueChange(cues, 1)).toBe(2);
+    expect(nextCueChange(cues, 1.5, 0.15)).toBeCloseTo(1.85);
+    expect(nextCueChange(cues, 1.9, 0.15)).toBe(2);
+    expect(nextCueChange(cues, 2.5)).toBe(3);
+    expect(nextCueChange(cues, 6)).toBe(Infinity);
+    expect(nextCueChange([], 1)).toBe(Infinity);
+    // One that starts before the last one ends.
+    expect(nextCueChange([{ start: 1, end: 5, text: 'a' }, { start: 3, end: 4, text: 'b' }], 2)).toBe(3);
   });
 
   it('pairs a line with the most-overlapping translation', () => {

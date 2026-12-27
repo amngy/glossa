@@ -31,3 +31,7 @@ apps/companion/nemotron/
 # Tauri build output and generated schemas (apps/desktop)
 apps/desktop/src-tauri/target/
 apps/desktop/src-tauri/gen/
+
+# The built-in translator for Firefox: Rust build output, and the copy apps/extension/scripts/build-translator.mjs makes
+packages/translator/target/
+apps/extension/public/translator/

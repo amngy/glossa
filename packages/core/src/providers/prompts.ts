@@ -1,5 +1,5 @@
 import { baseLanguage, languageName } from '../text/language';
-import type { ExplainRequest, GlossRequest, SubtitleContext, TranslationRequest } from './types';
+import type { ExplainRequest, GlossRequest, LinesRequest, SubtitleContext, TranslationRequest } from './types';
 
 export const TUTOR_SYSTEM_PROMPT = `You are a language tutor built into a subtitle reader. A learner watching a video tapped a word or a subtitle line and wants a quick explanation.
 
@@ -174,6 +174,28 @@ export function buildTranslatePrompt({ text, from, to, sentence, context }: Tran
   ].join('\n');
 }
 
+const LINES_RULE = `- You get numbered lines that follow each other. A sentence can go on over several lines: translate it as a whole, then divide it over the same lines.
+Reply with one numbered line for each line you get, with its translation only: no quotes, notes, explanations or alternatives.`;
+
+/** Several lines in one request: they are each other's context, and the instructions are sent once instead of with every line. */
+export function linesPrompt({ lines, from, to, context }: LinesRequest): { system: string; prompt: string } {
+  return {
+    system: TRANSLATOR_SYSTEM_PROMPT.replace(/- A line can be just part[^\n]*\n/, '').replace(/Reply with the translation only.*$/s, LINES_RULE),
+    prompt: [
+      ...quoted('Earlier lines, for context only:', context?.before),
+      ...quoted('Later lines, for context only:', context?.after),
+      ...(hasContext(context) ? [''] : []),
+      `Translate these ${lines.length} ${languageName(from)} subtitle lines into ${languageName(to)}:`,
+      ...lines.map((line, i) => `${i + 1}. ${line.replace(/\s+/g, ' ')}`),
+    ].join('\n'),
+  };
+}
+
+/** Whether a model can translate several lines at once. Translation-only models know just their own format. */
+export function takesLines(model: string): boolean {
+  return !/hy-?mt|translategemma/i.test(model);
+}
+
 /**
  * Tencent's HY-MT formats, from its model card. Its context format exists only in Chinese ("translate
  * the text below into <language>; don't translate the text above"); the English wording made HY-MT
@@ -186,11 +208,21 @@ function buildHyMtPrompt({ text, to, sentence, context }: TranslationRequest): s
     : `Translate the following segment into ${languageName(to)}, without additional explanation.\n\n${text}`;
 }
 
+/** Hy-MT 2 and 3 have an English format with context, also from the model card. */
+function buildHyMt2Prompt({ text, to, sentence, context }: TranslationRequest): string {
+  const target = languageName(to);
+  const nearby = sentence ? [sentence] : [...(context?.before ?? []), ...(context?.after ?? [])];
+  return nearby.length
+    ? `[Background Information]\n${nearby.join('\n')}\n\nPlease translate the following text into ${target}, taking the provided background information into consideration.\n\n[Source Text]\n${text}`
+    : `Translate the following text into ${target}. Note that you should **only output the translated result without any additional explanation**:\n\n${text}`;
+}
+
 /**
  * The system and user prompt for a translation by `model`. Dedicated translation models follow only
  * the format they were trained on, without a system prompt.
  */
 export function translationPrompt(model: string, request: TranslationRequest): { system: string; prompt: string } {
+  if (/hy-?mt-?[23]/i.test(model)) return { system: '', prompt: buildHyMt2Prompt(request) };
   if (/hy-?mt/i.test(model)) return { system: '', prompt: buildHyMtPrompt(request) };
   return { system: TRANSLATOR_SYSTEM_PROMPT, prompt: buildTranslatePrompt(request) };
 }

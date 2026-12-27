@@ -1,13 +1,15 @@
-import { baseLanguage, rubyIn, tokenize, type Cue, type RubySpan } from '@glossa/core';
+import { baseLanguage, languageName, rubyIn, tokenize, type Cue, type RubySpan } from '@glossa/core';
 import type { RefObject } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Logo } from '@/components/Logo';
-import { languageOptions } from '@/lib/languages';
+import { languageOptions, likelyLanguages, type LanguageOption } from '@/lib/languages';
+import { downloadPage } from '@/lib/local-translator';
 import { MAX_SUBTITLE_POSITION } from '@/lib/settings';
 import { useStore, type Store } from '@/lib/store';
 import { vocabKey } from '@/lib/vocab-store';
 import { LIVE_INDEX, PREVIOUS_LINE_SECONDS, TRANSCRIPT_KEY, type SubtitleController } from './controller';
-import { DownloadIcon, FileIcon, HistoryIcon, MouseIcon, NextIcon, PauseLineIcon, PreviousIcon, ReplayIcon, SettingsIcon, SparkleIcon, TranslateIcon } from './icons';
+import { DownloadIcon, FileIcon, HistoryIcon, ListIcon, MouseIcon, NextIcon, PauseLineIcon, PreviousIcon, ReplayIcon, SettingsIcon, SparkleIcon, TranslateIcon } from './icons';
+import { LineList } from './LineList';
 import { useLook } from './look';
 import type { CardAnchor, CardState, LineTranslation, OverlayState } from './state';
 import { WordCard } from './WordCard';
@@ -46,7 +48,10 @@ export function useAnchor(subsRef: RefObject<HTMLDivElement>, rootRef: RefObject
     const root = rootRef.current!.getBoundingClientRect();
     const target = element.getBoundingClientRect();
     // Readings stick out above the word.
-    const top = Math.min(target.top, ...[...element.querySelectorAll('rt')].map((reading) => reading.getBoundingClientRect().top));
+    const wordTop = Math.min(target.top, ...[...element.querySelectorAll('rt')].map((reading) => reading.getBoundingClientRect().top));
+    // Over the first row, the card stands clear of the panel, however thick a style makes it.
+    const panelTop = element.closest('.glossa-current, .glossa-previous')?.getBoundingClientRect().top ?? wordTop;
+    const top = wordTop - panelTop < target.height / 2 ? Math.min(wordTop, panelTop) : wordTop;
     const margin = 8;
     return {
       x: target.left - box.left + target.width / 2,
@@ -302,6 +307,12 @@ export function Translation({ index, state, controller }: { index: number; state
           Show translation (the first time downloads a language pack)
         </button>
       );
+    case 'needs-download':
+      return (
+        <button class="glossa-translation glossa-translation-action" onMouseDown={keepFocus} onClick={() => controller.openSettings(downloadPage(line.lang))}>
+          Download the {languageName(line.lang)} translation in Glossa’s settings
+        </button>
+      );
     case 'error':
       // Lines that show up word by word share one message below them.
       return wordByWord(state) ? null : <Retry message={line.message} onClick={() => controller.translateLineNow(index)} />;
@@ -321,6 +332,24 @@ function TranslationFailed({ indexes, state, controller }: { indexes: number[]; 
     if (line && line.state !== 'loading') return null;
   }
   return null;
+}
+
+/** The likely languages, then the others. */
+function LanguageOptions({ current }: { current: string }) {
+  const options = languageOptions(current);
+  const likely = likelyLanguages(current, []);
+  const list = (some: LanguageOption[]) =>
+    some.map((option) => (
+      <option key={option.code} value={option.code}>
+        {option.label}
+      </option>
+    ));
+  return (
+    <>
+      <optgroup label="Suggested">{list(likely.flatMap((code) => options.find((option) => option.code === code) ?? []))}</optgroup>
+      <optgroup label="All languages">{list(options.filter((option) => !likely.includes(option.code)))}</optgroup>
+    </>
+  );
 }
 
 /**
@@ -464,12 +493,20 @@ function Toolbar({
           value={track.lang}
           onChange={(event) => controller.setTrackLanguage(event.currentTarget.value)}
         >
-          {languageOptions(track.lang).map((option) => (
-            <option key={option.code} value={option.code}>
-              {option.label}
-            </option>
-          ))}
+          <LanguageOptions current={track.lang} />
         </select>
+      )}
+      {controller.hasLineList && track && (
+        <button
+          class={`glossa-tool${state.listOpen ? ' glossa-tool-on' : ''}`}
+          title="List of all lines (H)"
+          aria-label="List of all lines"
+          aria-pressed={state.listOpen}
+          onMouseDown={keepFocus}
+          onClick={() => controller.toggleList()}
+        >
+          <ListIcon />
+        </button>
       )}
       {controller.openHistory && track && (
         <button class="glossa-tool" title="History of lines (H)" aria-label="History of lines" onMouseDown={keepFocus} onClick={() => controller.openHistory?.()}>
@@ -518,13 +555,21 @@ function Toolbar({
   );
 }
 
+/** Room for what players put in their top corner: on YouTube only in fullscreen, elsewhere anywhere. */
+const roomAtTop = ({ box, playerHeight }: OverlayState): number => (box || document.fullscreenElement ? Math.round(Math.min(72, Math.max(56, playerHeight * 0.1))) : 8);
+
 export function Overlay({ store, controller }: { store: Store<OverlayState>; controller: SubtitleController }) {
-  const state = useStore(store);
+  const whole = useStore(store);
+  const listRow = whole.card?.anchor.listRow;
+  // A word's card is where the word is: in the list, the subtitles don't show it.
+  const state = listRow ? { ...whole, card: undefined } : whole;
   const rootRef = useRef<HTMLDivElement>(null);
   const subsRef = useRef<HTMLDivElement>(null);
   const anchorFor = useAnchor(subsRef, rootRef);
+  const listRowRef = useRef<HTMLDivElement>(null);
+  const listAnchorFor = useAnchor(listRowRef, rootRef);
 
-  usePickingFocus(rootRef, state, controller);
+  usePickingFocus(rootRef, whole, controller);
   const look = useLook(state.settings);
 
   const { settings, track, displayIndex } = state;
@@ -560,20 +605,24 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
   const roomAbove = ((state.playerHeight - subsHeight - baseline) / state.playerHeight) * 100;
   const maxRaise = Math.max(0, Math.min(MAX_SUBTITLE_POSITION, roomAbove));
   const raise = Math.min(maxRaise, Math.max(0, settings.subtitlePosition));
+  const listOpen = state.listOpen && controller.hasLineList && !!track;
+  const above = state.controlsHeight > 0 ? `${state.controlsHeight}px` : '3.5%';
   const box = state.box;
   const placement = box
     ? { inset: 'auto', left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` }
     : {};
 
   return (
-    <div ref={rootRef} class={`glossa-root${look.classes}`} style={{ '--glossa-font-size': `${fontSize}px`, ...look.style, ...placement }} onFocusOut={(event) => pickingFocusOut(event, controller)}>
+    <div ref={rootRef} class={`glossa-root${listOpen ? ' glossa-with-list' : ''}${look.classes}`} style={{ '--glossa-font-size': `${fontSize}px`, ...look.style, ...placement }} onFocusOut={(event) => pickingFocusOut(event, controller)}>
       <Announcer state={state} controller={controller} />
       <div
         ref={subsRef}
         class={`glossa-subs${state.hovering || state.controlsVisible || state.picking ? ' glossa-show-toolbar' : ''}${state.card ? ' glossa-has-card' : ''}${showsMeaning(state) ? (state.card!.cueIndex === cueIndex ? ' glossa-has-meaning' : ' glossa-has-meaning-above') : ''}${growing ? ' glossa-growing' : ''}`}
-        style={{ bottom: `calc(${state.controlsHeight > 0 ? `${state.controlsHeight}px` : '3.5%'} + ${raise}%)` }}
-        onMouseEnter={() => controller.hoverStart()}
-        onMouseLeave={() => controller.hoverEnd()}
+        style={{ bottom: `calc(${above} + ${raise}%)` }}
+        // Not for touch: a tap would count as hovering until the next tap somewhere else, and keep the video
+        // paused after a word card closes (pause while hovering). Phones show the toolbar while paused instead.
+        onPointerEnter={(event) => event.pointerType !== 'touch' && controller.hoverStart()}
+        onPointerLeave={(event) => event.pointerType !== 'touch' && controller.hoverEnd()}
       >
         <Toolbar
           state={state}
@@ -603,6 +652,22 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
         )}
         {state.card && <WordCard card={state.card} state={state} controller={controller} />}
       </div>
+      {listOpen && (
+        // Each track has its own lines, so another one starts the list over.
+        <LineList
+          key={state.trackKey}
+          state={whole}
+          controller={controller}
+          anchorFor={listAnchorFor}
+          rowRef={listRowRef}
+          style={{ top: `${roomAtTop(state)}px`, bottom: above }}
+        />
+      )}
+      {listRow && (
+        <div class="glossa-list-card" style={{ left: `${listRow.left}px`, top: `${listRow.top}px`, width: `${listRow.width}px`, height: `${listRow.height}px` }}>
+          <WordCard card={whole.card!} state={whole} controller={controller} />
+        </div>
+      )}
     </div>
   );
 }

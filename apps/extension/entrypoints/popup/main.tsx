@@ -3,9 +3,10 @@ import './style.css';
 import { browser, type Browser } from '#imports';
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
+import { OPENAI_PRESETS } from '@/lib/ai-presets';
 import { applyUpdate, updateWaiting } from '@/lib/app-update';
 import { Logo } from '@/components/Logo';
-import { languageOptions } from '@/lib/languages';
+import { LanguagePicker } from '@/components/LanguagePicker';
 import { sendMessage } from '@/lib/messages';
 import { CHROME_SPEECH } from '@/lib/chrome-speech';
 import { installedSpeechPack, type Pack } from '@/lib/packs';
@@ -24,7 +25,7 @@ import {
 import { getVocab, watchVocab } from '@/lib/vocab-store';
 
 const TRANSLATOR_NAMES: Record<Settings['translator'], string> = {
-  browser: 'Built-in browser translator',
+  browser: 'Built-in translator',
   ai: 'AI model',
   libretranslate: 'LibreTranslate',
   deepl: 'DeepL',
@@ -38,6 +39,9 @@ const AI_NAMES: Record<Settings['ai']['provider'], string> = {
   'openai-compatible': 'Your own server',
 };
 
+const aiName = ({ provider, baseUrl }: Settings['ai']): string =>
+  (provider === 'openai-compatible' && OPENAI_PRESETS.find((preset) => preset.baseUrl === baseUrl)?.label) || AI_NAMES[provider];
+
 interface SpokenLanguage {
   language: string;
   onPick: (language: string) => void;
@@ -47,13 +51,7 @@ function SpokenLanguageField({ language, onPick }: SpokenLanguage) {
   return (
     <label class="popup-field">
       <span>Spoken language</span>
-      <select value={language} onChange={(event) => onPick(event.currentTarget.value)}>
-        {languageOptions(language).map((option) => (
-          <option key={option.code} value={option.code}>
-            {option.label}
-          </option>
-        ))}
-      </select>
+      <LanguagePicker label="Spoken language" value={language} onPick={onPick} />
     </label>
   );
 }
@@ -164,7 +162,7 @@ function Transcribe({ tab, settings, spoken }: { tab: Browser.tabs.Tab; settings
         setMessage(`Glossa needs access to ${new URL(directSrc!).hostname} to read the video file ahead.`);
         return;
       }
-      if (!aheadReady && !(await browser.permissions.contains(TAB_CAPTURE)) && !(await browser.permissions.request(TAB_CAPTURE))) {
+      if (!import.meta.env.FIREFOX && !aheadReady && !(await browser.permissions.contains(TAB_CAPTURE)) && !(await browser.permissions.request(TAB_CAPTURE))) {
         setMessage('Glossa needs permission to listen to this tab’s audio.');
         return;
       }
@@ -196,8 +194,13 @@ function Transcribe({ tab, settings, spoken }: { tab: Browser.tabs.Tab; settings
               ? `On this device, from the video file, read ahead of playback so lines can be ready before they’re spoken. Glossa downloads the file’s audio from ${new URL(directSrc).hostname} a second time.`
               : ahead
                 ? 'On this device, from the audio YouTube has already loaded, so lines can be ready before they’re spoken.'
-                : 'On this device. Starts Glossa on the page too.'}{' '}
-            Shortcut: <kbd>Alt</kbd> <kbd>T</kbd>.
+                : 'On this device. Starts Glossa on the page too.'}
+            {!import.meta.env.FIREFOX && (
+              <>
+                {' '}
+                Shortcut: <kbd>Alt</kbd> <kbd>T</kbd>.
+              </>
+            )}
           </p>
         </>
       )}
@@ -281,27 +284,18 @@ function Popup() {
 
       <label class="popup-field">
         <span>Translate into</span>
-        <select
-          value={settings.nativeLanguage}
-          onChange={(event) => void updateSettings({ nativeLanguage: event.currentTarget.value })}
-        >
-          {languageOptions(settings.nativeLanguage).map((option) => (
-            <option key={option.code} value={option.code}>
-              {option.label}
-            </option>
-          ))}
-        </select>
+        <LanguagePicker label="Translate into" value={settings.nativeLanguage} onPick={(nativeLanguage) => void updateSettings({ nativeLanguage })} />
       </label>
 
       <dl class="popup-summary">
         <dt>Translator</dt>
         <dd>{TRANSLATOR_NAMES[settings.translator]}</dd>
         <dt>AI explanations</dt>
-        <dd>{AI_NAMES[settings.ai.provider]}</dd>
+        <dd>{aiName(settings.ai)}</dd>
       </dl>
 
       {settings.enabled && spoken && !isYouTube(tab.url) && <PageVideo tab={tab} spoken={spoken} />}
-      {settings.enabled && spoken && browser.offscreen && <Transcribe tab={tab} settings={settings} spoken={spoken} />}
+      {settings.enabled && spoken && (browser.offscreen || import.meta.env.FIREFOX) && <Transcribe tab={tab} settings={settings} spoken={spoken} />}
 
       <p class="popup-hint muted">
         Open a YouTube video, or any video with subtitles, and click any word in the subtitles. <kbd>A</kbd>{' '}

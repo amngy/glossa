@@ -1,6 +1,6 @@
 import { browser, type Browser } from '#imports';
 import { COMPANION_HOST, encodePcm, Endpointer, mixToMono, segmentsToCues, VoiceDetector, type CompanionReply, type SpokenLine } from '@glossa/core';
-import { fromBase64, type AheadAudio, type AsrEvent, type AsrWorkerReply, type AsrWorkerRequest } from './asr';
+import { fromBase64, type AheadAudio, type AsrEvent, type PageAudio, type AsrWorkerReply, type AsrWorkerRequest } from './asr';
 import { COMPANION_STREAM, type CompanionStreamMessage } from './companion';
 import { DirectAudioReader, type DirectFrames } from './direct-audio';
 import { sendMessage } from './messages';
@@ -17,6 +17,9 @@ const MAX_GAP = 0.1;
 const COVERAGE_INTERVAL_MS = 250;
 /** Look-ahead frames further apart than this (seconds) are from different places in the video, e.g. after a seek. */
 const MAX_INPUT_GAP = 1;
+
+/** Captured audio from the page whose time is further off (ms) starts afresh. */
+const MAX_DRIFT_MS = 500;
 
 interface Waiting {
   /** Where the utterance starts: wall-clock ms for captured audio, media seconds for look-ahead audio. */
@@ -60,7 +63,9 @@ export class AsrSession {
    */
   hold = false;
 
-  private readonly endpointer: Endpointer;
+  /** Samples from the page since `clockBase`. */
+  private heard = 0;
+  private endpointer: Endpointer;
   /** Wall-clock time (ms) of the audio clock's zero, and the audio time of the first block. */
   private clockBase = 0;
   private firstBlockTime: number | null = null;
@@ -95,14 +100,18 @@ export class AsrSession {
     return new Endpointer(new VoiceDetector(this.voice), { sampleRate: SAMPLE_RATE });
   }
 
-  /** Without `streamId`, the audio comes from the page (`feed`), or from the video file at `src`. */
-  async start(streamId: string | undefined, language: string, pack: string, notice?: string, src?: string): Promise<void> {
+  /**
+   * Without `streamId`, the audio comes from the page: as it plays with `fromTab` (`hear`), else read ahead (`feed`),
+   * or from the video file at `src`.
+   */
+  async start({ streamId, src, fromTab, language, pack, notice }: { streamId?: string; src?: string; fromTab?: boolean; language: string; pack: string; notice?: string }): Promise<void> {
     this.language = language;
-    this.fromPage = !streamId;
-    if (!streamId && src) this.readDirect(src);
+    this.fromPage = !streamId && !fromTab;
+    if (this.fromPage && src) this.readDirect(src);
     this.emit({ kind: 'loading', message: notice ?? 'Loading the speech model…' });
     if (pack === COMPANION_HOST && streamId) this.openLive();
     if (streamId) await this.capture(streamId);
+    if (fromTab) this.emit({ kind: 'capture' });
     if (pack === COMPANION_HOST) {
       // The background worker already reached the companion, so its model is loaded.
       this.companion = true;
@@ -165,6 +174,24 @@ export class AsrSession {
         this.enqueue({ samples: utterance.samples, startWall: this.wallOf(utterance.start) });
       }
     };
+  }
+
+  /** Sound of the video captured in the page (Firefox), cut at pauses. */
+  hear(audio: PageAudio): void {
+    if (this.stopped || this.fromPage) return;
+    if ('error' in audio) return this.fail(audio.error);
+    const cut = (utterances: { samples: Float32Array; start: number }[]) => {
+      for (const { samples, start } of utterances) this.enqueue({ samples, startWall: this.wallOf(start) });
+    };
+    // Blocks follow each other on the page's audio clock, which stands still while the computer sleeps.
+    if (Math.abs(audio.startWall - this.wallOf(this.heard)) > MAX_DRIFT_MS) {
+      cut(this.endpointer.flush());
+      this.endpointer = this.newEndpointer();
+      this.heard = 0;
+      this.clockBase = audio.startWall;
+    }
+    this.heard += audio.samples.length;
+    cut(this.endpointer.push(this.hold ? new Float32Array(audio.samples.length) : audio.samples));
   }
 
   /** Look-ahead audio from the page. Each SourceBuffer gets its own decoder and endpointer. */

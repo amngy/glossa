@@ -62,6 +62,7 @@ export function chooseDefaultTrack(tracks: CaptionTrackInfo[]): CaptionTrackInfo
 
 /** Connects YouTube's player to the overlay: loads its captions through the page hook and sizes the overlay. */
 export class YouTubeController extends SubtitleController {
+  override readonly hasLineList = true;
   private videoId: string | null = null;
   private trackUrl: URL | null = null;
   private loadedTrackKey: string | null = null;
@@ -480,11 +481,15 @@ export class YouTubeController extends SubtitleController {
     const player = document.getElementById('movie_player');
     const bar = player?.querySelector('.ytp-chrome-bottom') ?? null;
     if (player && (player !== this.observedPlayer || bar !== this.observedBar)) this.observePlayer(player, bar);
+    const video = player?.querySelector('video') ?? null;
+    // The mobile site's player keeps ytp-autohide on, and there's no mouse to hover the subtitles with,
+    // so the toolbar shows while the video is paused there.
+    const mobile = !!player?.classList.contains('ytp-mweb-player');
     this.store.set({
-      controlsVisible: !!player && !player.classList.contains('ytp-autohide'),
+      controlsVisible: !!player && (mobile ? !!video?.paused : !player.classList.contains('ytp-autohide')),
       adShowing: !!player?.classList.contains('ad-showing'),
     });
-    return player?.querySelector('video') ?? null;
+    return video;
   }
 
   protected source(time: number): { url: string; title: string } {
