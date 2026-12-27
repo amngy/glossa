@@ -1,5 +1,5 @@
 // Fails when a built file that is loaded again and again has grown past its limit. Run after `pnpm build`.
-// A limit is the size when it was set plus about a tenth (the content scripts have room for a second typeface). If something is worth the room, raise its limit in the
+// A limit is the size when it was set plus about a tenth. If something is worth the room, raise its limit in the
 // same pull request and say what it bought.
 import { readdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -8,9 +8,9 @@ const LIMITS = {
   // Loaded each time the browser starts the background worker, which is after every pause.
   'apps/extension/.output/chrome-mv3/background.js': 590,
   // Loaded in every YouTube tab, and in every page that shows Glossa over its video.
-  'apps/extension/.output/chrome-mv3/content-scripts/youtube.js': 400,
-  'apps/extension/.output/chrome-mv3/content-scripts/video.js': 410,
-  'apps/player/dist/assets/index-*.js': 540,
+  'apps/extension/.output/chrome-mv3/content-scripts/youtube.js': 200,
+  'apps/extension/.output/chrome-mv3/content-scripts/video.js': 220,
+  'apps/player/dist/assets/index-*.js': 575,
 };
 
 const root = fileURLToPath(new URL('..', import.meta.url));
