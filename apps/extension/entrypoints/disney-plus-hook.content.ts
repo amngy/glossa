@@ -1,5 +1,6 @@
 import { disneyPlaylistUrl } from '@glossa/core';
 import { defineContentScript } from '#imports';
+import { markLateHook } from '@/lib/late-hook';
 import { DISNEY_FROM_PAGE, DISNEY_TO_PAGE, type DisneyFromPageMessage, type DisneyToPageMessage } from '@/lib/disney-plus-bridge';
 
 interface DisneyPlayer {
@@ -62,6 +63,7 @@ export default defineContentScript({
     const page = window as unknown as Record<symbol, boolean>;
     if (page[installed]) return;
     page[installed] = true;
+    markLateHook();
 
     const send = (message: DisneyFromPageMessage) => window.postMessage(message, location.origin);
     let playlist: string | null = null;

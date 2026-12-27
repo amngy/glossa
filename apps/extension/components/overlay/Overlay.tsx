@@ -343,9 +343,7 @@ function Toolbar({
     (status === 'loading'
       ? 'Loading subtitles…'
       : status === 'no-subtitles'
-        ? state.canLoadFile
-          ? 'No subtitles found. Load a subtitle file:'
-          : 'No subtitles for this video'
+        ? (state.noSubtitlesHint ?? (state.canLoadFile ? 'No subtitles found. Load a subtitle file:' : 'No subtitles for this video'))
         : status === 'error'
           ? state.error
           : null);

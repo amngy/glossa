@@ -1,6 +1,7 @@
 import { baseLanguage, languageName, parseTtmlSubtitles, type PrimeVideoSubtitle } from '@glossa/core';
 import type { ContentScriptContext } from '#imports';
-import { spokenLanguageFor, watchSpokenLanguage } from '@/lib/spoken-language';
+import { lateHookHint } from '@/lib/late-hook';
+import { missingLanguagesHint, spokenLanguageFor, watchSpokenLanguage } from '@/lib/spoken-language';
 import type { Store } from '@/lib/store';
 import type { OverlayState } from '@/components/overlay/state';
 import { PRIME_FROM_PAGE, PRIME_TO_PAGE, type PrimeReplayMessage, type PrimeSubtitlesMessage } from '@/lib/prime-video-bridge';
@@ -17,6 +18,7 @@ export function startPrimeVideo(ctx: ContentScriptContext, controller: VideoCont
   let listing: PrimeSubtitlesMessage | null = null;
   /** Counts loads, so an older one still running for the same title doesn't add its tracks. */
   let run = 0;
+  store.set({ noSubtitlesHint: lateHookHint() });
   // The trailer that plays on a title's page, behind the player (the class is from asbplayer, MIT).
   controller.ignoreVideo = (video) => video.classList.contains('tst-video-overlay-player-html5');
   const find = (subtitles: PrimeVideoSubtitle[], lang: string) => subtitles.find((file) => baseLanguage(file.lang) === lang);
@@ -25,6 +27,7 @@ export function startPrimeVideo(ctx: ContentScriptContext, controller: VideoCont
     if (title === loaded) return;
     loaded = title;
     const mine = ++run;
+    store.set({ noSubtitlesHint: undefined });
     controller.clearSiteFiles();
     const { settings } = store.get();
     const native = baseLanguage(settings.nativeLanguage);
@@ -40,6 +43,7 @@ export function startPrimeVideo(ctx: ContentScriptContext, controller: VideoCont
       const cues = parseTtmlSubtitles(await response.text());
       if (mine === run && cues.length > 0) controller.addSiteFile(file.url, { lang: file.lang, label: languageName(file.lang), cues }, false);
     }
+    if (mine === run && !find(subtitles, native) && !find(subtitles, spoken)) store.set({ noSubtitlesHint: missingLanguagesHint(spoken, native) });
     // Not marked as loaded, so the next listing of this title tries again.
     if (failed && mine === run) loaded = '';
   }

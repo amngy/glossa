@@ -40,7 +40,7 @@ Video's player loads and downloads the files in your own language and in the spo
 picked in the popup (the list doesn't say which audio plays). Prime Video's own subtitles are hidden while
 Glossa shows its own. Tick **Always on** for the site in the popup.
 
-**Disney+** (`www.disneyplus.com`, experimental and **untested**, see
+**Disney+** (`www.disneyplus.com`, experimental: tried on one episode, in LibreWolf, see
 [#9](https://github.com/amngy/glossa/issues/9)). Glossa reads the address of the title's playlist from
 Disney+'s player and downloads the subtitles in your own language and in the spoken language you last
 picked in the popup, piece by piece as Disney+ stores them. It follows the player's own clock and seeks

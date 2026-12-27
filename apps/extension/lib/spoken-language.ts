@@ -1,5 +1,5 @@
 import { storage } from '#imports';
-import { baseLanguage } from '@glossa/core';
+import { baseLanguage, languageName } from '@glossa/core';
 import type { Settings } from './settings';
 
 /** The spoken language last picked on each site, by host. Apart from Settings, like the video sites. */
@@ -40,4 +40,10 @@ export function watchSpokenLanguage(url: string, callback: () => void): () => vo
   return spokenLanguages.watch((now, before) => {
     if (now?.[site] !== before?.[site]) callback();
   });
+}
+
+/** For a title with subtitles in neither the spoken language nor the viewer's own. */
+export function missingLanguagesHint(spoken: string, native: string): string {
+  const languages = spoken === native ? languageName(native) : `${languageName(spoken)} or ${languageName(native)}`;
+  return `This title has no ${languages} subtitles. Pick another spoken language in Glossa’s popup, or load a file:`;
 }

@@ -1,6 +1,7 @@
 import { baseLanguage, disneyMainSegments, hlsSegments, hlsSubtitles, languageName, mergeOverlappingCues, parseTextSubtitles, type Cue } from '@glossa/core';
 import type { ContentScriptContext } from '#imports';
-import { spokenLanguageFor, watchSpokenLanguage } from '@/lib/spoken-language';
+import { lateHookHint } from '@/lib/late-hook';
+import { missingLanguagesHint, spokenLanguageFor, watchSpokenLanguage } from '@/lib/spoken-language';
 import type { Store } from '@/lib/store';
 import type { OverlayState } from '@/components/overlay/state';
 import { DISNEY_FROM_PAGE, DISNEY_TO_PAGE, type DisneyFromPageMessage, type DisneyToPageMessage } from '@/lib/disney-plus-bridge';
@@ -14,13 +15,14 @@ const PARALLEL = 6;
  * WebVTT segments. entrypoints/disney-plus-hook.content.ts passes on the master playlist's address and
  * the player's position. Glossa downloads the track in the viewer's own language (the line translation)
  * and the one in the spoken language last picked in the popup (the study line): the playlist doesn't say
- * which audio plays. Experimental: not yet checked on a live account (#9).
+ * which audio plays. Experimental: tried on one episode of a live account (#9).
  */
 export function startDisneyPlus(ctx: ContentScriptContext, controller: VideoController, store: Store<OverlayState>): void {
   let loaded = '';
   let playlist = '';
   /** Counts loads, so an older one still running for the same title doesn't add its tracks. */
   let run = 0;
+  store.set({ noSubtitlesHint: lateHookHint() });
   const toPage = (message: DisneyToPageMessage) => window.postMessage(message, location.origin);
 
   // `video.currentTime` counts from where the player last attached its media, not from the title's start,
@@ -59,6 +61,7 @@ export function startDisneyPlus(ctx: ContentScriptContext, controller: VideoCont
     if (url === loaded) return;
     loaded = url;
     const mine = ++run;
+    store.set({ noSubtitlesHint: undefined });
     controller.clearSiteFiles();
     try {
       const tracks = hlsSubtitles(await text(url), url).filter((track) => !track.forced);
@@ -74,6 +77,7 @@ export function startDisneyPlus(ctx: ContentScriptContext, controller: VideoCont
         if (mine !== run) return;
         if (cues.length > 0) controller.addSiteFile(track.url, { lang: track.lang, label: languageName(track.lang), cues }, false);
       }
+      if (mine === run && !pick(native) && !pick(spoken)) store.set({ noSubtitlesHint: missingLanguagesHint(spoken, native) });
     } catch (error) {
       // Not marked as loaded, so the next listing of this title tries again.
       if (mine === run) loaded = '';
