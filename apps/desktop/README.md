@@ -35,6 +35,12 @@ the next screen**, **Settings** and **Quit**.
   and catches up afterwards.
 - **Previous line** shows what was said before; the sound can't be rewound. It returns to now when the mouse
   leaves or you press Next.
+- **Without the mouse,** press **Windows + Alt + E**, in any app. Glossa pauses what plays and frames a word, in the
+  last line if none is on screen. The arrow keys move, Enter opens the word's card, and A and D go to earlier and later
+  lines, all [as in the browser](../../docs/features.md#keyboard-shortcuts-while-watching). Esc or the shortcut ends it,
+  and your app has the keyboard back. Until you press it, Glossa takes no key but this one, and that only while it
+  has lines to show. Choose another shortcut, or none, in Settings. A game in exclusive full screen may minimise when
+  Glossa takes the keyboard; borderless full screen doesn't.
 - **The toolbar** shows when the mouse is near the subtitles, and only within half a minute of the last line.
   Drag "Glossa" to move the subtitles up or down.
 - **An app stays silent for Glossa?** Set **Listen to** in Settings to the output device. Microsoft Teams is
@@ -123,7 +129,8 @@ On a real PC with Windows 11 and an NVIDIA RTX 3070:
 On GitHub's Windows machines, with every change to the app:
 
 - The app runs over another window with scripted lines: they show, hovering holds a line, a click opens the
-  word's card with its Wiktionary entry, the window below keeps the keyboard, and the taskbar stays.
+  word's card with its Wiktionary entry, the window below keeps the keyboard, and the taskbar stays. Windows + Alt + E brings
+  the keyboard to Glossa, a word is looked up, and the window below gets the keyboard back.
 - The engine and the model download, and a recording made with Windows' own (English) voice is recognised with
   every word right, 1.2 to 2.2 times faster than real time on 4 processor cores. A much slower PC can't keep
   up; Glossa then says that it skipped some speech.
@@ -140,7 +147,7 @@ second model without an NVIDIA graphics card, video players other than a browser
 
 ## Not here yet
 
-- Stop and start from the keyboard.
+- Starting and stopping listening from the keyboard.
 - Japanese readings, the offline voice, and the browser's built-in AI models. The settings page
   offers only what works here.
 - A page that lists and exports saved words. The extension's does it for both once they share their words.
@@ -204,6 +211,7 @@ On Linux that needs `libwebkit2gtk-4.1-dev`, `build-essential`, `libssl-dev`, `l
 ```
 src/overlay.tsx       The overlay window: the extension's Overlay, a DesktopController, the lines heard
 src/controller.ts     DesktopController: shows the lines, goes back to earlier ones, holds them while you read
+src/keyboard.ts       Looking up words with the keyboard: when its shortcut is reserved, and giving the keyboard back
 src/player.ts         PcPlayer: what the controller expects of a <video>, on the clock and the media controls
 src/held.ts           What's said while a line is held
 src/click-through.ts  Lets the mouse through except over Glossa's own parts
@@ -218,6 +226,7 @@ src-tauri/src/speech/ Rust: capturing the sound, the speech engine, its download
 src-tauri/src/translate/ Rust: the built-in translator, its models and their download; scripts/translation-models.py updates the list
 src-tauri/translate-kernel/ What its engine, fxtranslate, needs to build its fast part on Windows
 src-tauri/src/extension.rs Rust: the browser extension's files; apps/extension/lib/app-update.ts notices new ones
+src-tauri/src/keyboard.rs Rust: the shortcut, and which window has the keyboard
 src-tauri/src/words.rs Rust: the shared words' file, and the browser's way to it
 src-tauri/src/        Rust: the media controls, the overlay's place on the screen, the credential store
 ```

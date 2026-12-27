@@ -64,8 +64,8 @@ the line. Then:
   uses that key to leave fullscreen.
 
 The video player's own shortcuts on these keys, such as jumping with the arrows, are back as soon as you're done.
-<kbd>Tab</kbd> reaches the words too. The desktop app has no keyboard lookup yet, because its window never takes
-the keyboard from the app underneath.
+<kbd>Tab</kbd> reaches the words too. In the [desktop app](../apps/desktop/README.md#use),
+<kbd>Windows</kbd> + <kbd>Alt</kbd> + <kbd>E</kbd> starts it from any app.
 
 ## Saved words and Anki
 

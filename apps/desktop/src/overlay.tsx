@@ -9,6 +9,7 @@ import { browser, ContentScriptContext } from '#imports';
 import { startBackground } from './background';
 import { startClickThrough } from './click-through';
 import { DesktopController } from './controller';
+import { startKeyboardLookup } from './keyboard';
 import {
   getPrefs,
   mediaControls,
@@ -49,6 +50,8 @@ async function main(): Promise<void> {
       if (store.get().hovering) controller.hoverEnd();
     },
   });
+
+  await startKeyboardLookup(store, controller);
 
   await onAsr((event) => controller.receive(event));
   /** Starts listening, or opens Settings if something is still missing for it. */
