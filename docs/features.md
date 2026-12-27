@@ -69,6 +69,23 @@ The video player's own shortcuts on these keys, such as jumping with the arrows,
 <kbd>Tab</kbd> reaches the words too. In the [desktop app](../apps/desktop/README.md#use),
 <kbd>Windows</kbd> + <kbd>Alt</kbd> + <kbd>E</kbd> starts it from any app.
 
+## Easier to see and hear
+
+All of these are in the settings, under **Subtitles** (in the desktop app, under **Look**):
+
+- **Size**, from 60 % to 180 %. Above 100 %, the word card and the toolbar grow too.
+- **Background**: how solid the panel behind the subtitles is. With little or none, the text gets a dark edge.
+- **High contrast**: black and white, with a yellow frame around the picked word. It's on by itself if your system
+  asks for more contrast. Windows' contrast themes work too.
+- **Screen reader**: reads each new line, or its translation, by itself. It's off at first, because it talks over
+  the video; **Pause after every line** helps. The desktop app doesn't have it, because screen readers only follow
+  the window in front.
+
+Looking up a word [with the keyboard](#keyboard-shortcuts-while-watching) works with a screen reader: it says the line,
+each word you move to, and what the card finds. While it reads the page itself, single letters belong to the
+screen reader, so get to the words with <kbd>Tab</kbd> instead of <kbd>E</kbd>. Glossa has no moving effects if
+your system asks for less motion.
+
 ## Saved words and Anki
 
 Saved words are on the settings page under **Saved words**:

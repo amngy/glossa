@@ -18,6 +18,9 @@ export type TranslationDisplay = 'show' | 'blur' | 'hide';
  */
 export type SourceGloss = 'off' | 'pending' | 'always';
 
+/** What a screen reader says by itself when a line shows: nothing, the line, or its translation. */
+export type AnnounceLines = 'off' | 'original' | 'translation';
+
 /** Highest the subtitles can be moved, in percent of the video's height, so they stay on screen. */
 export const MAX_SUBTITLE_POSITION = 80;
 
@@ -62,7 +65,13 @@ export interface Settings {
   showReadings: boolean;
   /** How Japanese readings are written: kana over the kanji, or romaji over each word. */
   japaneseReadings: 'kana' | 'romaji';
+  /** Size of the subtitles; above 1, the word card and the toolbar grow with them. */
   fontScale: number;
+  /** How solid the panel behind the subtitles is, from 0 (none) to 1. */
+  panelOpacity: number;
+  /** Black and white instead of the Marble colours. Also on when the system asks for more contrast. */
+  highContrast: boolean;
+  announceLines: AnnounceLines;
   /** How far the subtitles are raised from their usual spot at the bottom, in percent of the video's height. */
   subtitlePosition: number;
 }
@@ -105,6 +114,9 @@ export const DEFAULT_SETTINGS: Settings = {
   showReadings: false,
   japaneseReadings: 'kana',
   fontScale: 1,
+  panelOpacity: 0.92,
+  highContrast: false,
+  announceLines: 'off',
   subtitlePosition: 0,
 };
 
