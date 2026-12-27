@@ -10,19 +10,20 @@ const browser = await chromium.launch({ headless: false, channel: 'chrome', args
 const page = await browser.newPage({ viewport: null });
 await page.goto('http://localhost:4199/');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const focus = () => page.evaluate(() => { let a = document.activeElement; while (a.shadowRoot?.activeElement) a = a.shadowRoot.activeElement; return `${a.className || a.tagName}|${(a.getAttribute('aria-label') ?? a.textContent).slice(0, 30)}|paused=${document.querySelector('video,audio')?.paused}`; });
+const focus = () => page.evaluate(() => { let a = document.activeElement; while (a.shadowRoot?.activeElement) a = a.shadowRoot.activeElement; return `${a.className || a.tagName}|${(a.getAttribute('aria-label') ?? a.textContent).trim().slice(0, 30)}|paused=${document.querySelector('video,audio')?.paused}`; });
 await page.locator('input[type=file]').first().setInputFiles(['a.wav', 'a.de.srt']); await wait(1500);
 await nvda.start(); await page.bringToFront(); await wait(1500);
 await page.locator('header button').first().focus();
-const step = async (name, act, ms = 1500) => { await nvda.clearSpokenPhraseLog(); await act(); await wait(ms); console.log(`## ${name}\n   focus: ${await focus()}\n   said: ${JSON.stringify(await nvda.spokenPhraseLog())}`); };
+const state = () => page.evaluate(() => { const f = (r, o = []) => { for (const e of r.querySelectorAll('*')) { if (e.matches('.glossa-announcer,.glossa-card')) o.push(e.className + ': ' + e.innerText.replace(/\s+/g, ' ')); if (e.shadowRoot) f(e.shadowRoot, o); } return o; }; const v = document.querySelector('video,audio'); return JSON.stringify([v?.currentTime, v?.paused, f(document)]); });
+const step = async (name, act, ms = 1500) => { globalThis.said = []; await act(); await wait(ms); console.log(`## ${name}\n   focus: ${await focus()}\n   state: ${await state()}\n   said: ${JSON.stringify(globalThis.said)}`); };
 try {
-  for (let i = 0; i < 14; i++) { await step(`Tab ${i}`, () => nvda.press('Tab'), 500); if ((await focus()).startsWith('glossa-word')) break; }
+  for (let i = 0; i < 14; i++) { await step(`Tab ${i}`, () => nvda.press('Tab'), 1500); if ((await focus()).startsWith('glossa-word')) break; }
   await step('Right', () => nvda.press('ArrowRight'));
   await step('Right', () => nvda.press('ArrowRight'));
   await step('Enter', () => nvda.press('Enter'), 5000);
   await step('Tab in card', () => nvda.press('Tab'));
   await step('Tab in card', () => nvda.press('Tab'));
-  await step('Escape', () => nvda.press('Escape'));
+  await step('Escape', () => nvda.press('Escape'), 4000);
   await step('Escape', () => nvda.press('Escape'));
   await step('E from here', () => nvda.press('e'));
   await step('Escape', () => nvda.press('Escape'));

@@ -22,4 +22,5 @@ jobs:
           npm install --no-workspaces playwright @guidepup/guidepup@0.40.0 @guidepup/setup@0.29.3
           npx guidepup setup --ci
           npx guidepup install
+          node patch.mjs
           node test.mjs
