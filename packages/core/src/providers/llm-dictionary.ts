@@ -11,7 +11,7 @@ const DICTIONARY_TEMPERATURE = 0.2;
  * Parses reply lines of the form "noun | a four-legged pet" into entries grouped by part of speech.
  * Lines without a "|" (a refusal, a lead-in) are ignored, except ones that start with "form of".
  */
-export function parseDictionaryReply(reply: string, lang: string, sourceName: string): DictionaryEntry[] {
+export function parseDictionaryReply(reply: string, lang: string, definitionLanguage: string, sourceName: string): DictionaryEntry[] {
   const byPartOfSpeech = new Map<string, DictionarySense[]>();
   let count = 0;
   for (const line of stripThinking(reply).split('\n')) {
@@ -29,6 +29,7 @@ export function parseDictionaryReply(reply: string, lang: string, sourceName: st
     language: languageName(lang),
     partOfSpeech,
     senses,
+    definitionLanguage,
     source: { name: sourceName },
   }));
 }
@@ -38,22 +39,18 @@ export function parseDictionaryReply(reply: string, lang: string, sourceName: st
  * free dictionaries lack, and defines in the learner's language. Use it as a last resort.
  */
 export class LlmDictionary implements Dictionary {
-  constructor(
-    private readonly model: ChatModel,
-    /** Language to write definitions in. */
-    private readonly definitionLanguage: string,
-  ) {}
+  constructor(private readonly model: ChatModel) {}
 
   get name(): string {
     return `AI · ${this.model.name}`;
   }
 
-  async lookup(word: string, lang: string, signal?: AbortSignal): Promise<DictionaryEntry[]> {
+  async lookup(word: string, lang: string, definitionLanguage: string, signal?: AbortSignal): Promise<DictionaryEntry[]> {
     const reply = await this.model.complete(
       DICTIONARY_SYSTEM_PROMPT,
-      buildDictionaryPrompt(word, lang, this.definitionLanguage),
-      { signal, languages: { input: [lang], output: this.definitionLanguage }, temperature: DICTIONARY_TEMPERATURE },
+      buildDictionaryPrompt(word, lang, definitionLanguage),
+      { signal, languages: { input: [lang], output: definitionLanguage }, temperature: DICTIONARY_TEMPERATURE },
     );
-    return parseDictionaryReply(reply, lang, this.name);
+    return parseDictionaryReply(reply, lang, definitionLanguage, this.name);
   }
 }

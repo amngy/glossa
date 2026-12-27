@@ -7,7 +7,7 @@ import type { SharingStatus } from './word-sync';
 /** Requests that pages and content scripts send to the background worker. */
 export interface MessageMap {
   translate: { request: TranslationRequest; response: string };
-  lookup: { request: { word: string; lang: string }; response: DictionaryEntry[] };
+  lookup: { request: { word: string; lang: string; /** Language for the definitions. */ to: string }; response: DictionaryEntry[] };
   /** The same lookup, answered by the configured AI model. */
   lookupAi: { request: { word: string; lang: string }; response: DictionaryEntry[] };
   explain: { request: ExplainRequest; response: string };

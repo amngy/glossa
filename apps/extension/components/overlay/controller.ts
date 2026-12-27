@@ -1115,7 +1115,7 @@ export abstract class SubtitleController {
       }
     }
 
-    sendMessage('lookup', { word, lang }).then(
+    sendMessage('lookup', { word, lang, to: settings.nativeLanguage }).then(
       (value) => this.updateCard(id, { entries: { state: 'done', value } }),
       (error: unknown) => this.updateCard(id, { entries: { state: 'error', message: errorMessage(error) } }),
     );

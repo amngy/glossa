@@ -475,6 +475,11 @@ rt {
   text-decoration: none;
 }
 
+.glossa-note {
+  font-size: 13px;
+  color: var(--glossa-quiet);
+}
+
 .glossa-source:hover {
   text-decoration: underline;
 }
