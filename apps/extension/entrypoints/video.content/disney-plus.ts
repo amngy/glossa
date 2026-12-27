@@ -1,5 +1,6 @@
 import { baseLanguage, disneyMainSegments, hlsSegments, hlsSubtitles, languageName, mergeOverlappingCues, parseTextSubtitles, type Cue } from '@glossa/core';
 import type { ContentScriptContext } from '#imports';
+import { spokenLanguageFor, watchSpokenLanguage } from '@/lib/spoken-language';
 import type { Store } from '@/lib/store';
 import type { OverlayState } from '@/components/overlay/state';
 import { DISNEY_FROM_PAGE, DISNEY_TO_PAGE, type DisneyFromPageMessage, type DisneyToPageMessage } from '@/lib/disney-plus-bridge';
@@ -13,10 +14,13 @@ const PARALLEL = 6;
  * WebVTT segments. entrypoints/disney-plus-hook.content.ts passes on the master playlist's address and
  * the player's position. Glossa downloads the track in the viewer's own language (the line translation)
  * and the one in the spoken language last picked in the popup (the study line): the playlist doesn't say
- * which audio plays. Experimental: not yet checked on a live account (#83).
+ * which audio plays. Experimental: not yet checked on a live account (#9).
  */
 export function startDisneyPlus(ctx: ContentScriptContext, controller: VideoController, store: Store<OverlayState>): void {
   let loaded = '';
+  let playlist = '';
+  /** Counts loads, so an older one still running for the same title doesn't add its tracks. */
+  let run = 0;
   const toPage = (message: DisneyToPageMessage) => window.postMessage(message, location.origin);
 
   // `video.currentTime` counts from where the player last attached its media, not from the title's start,
@@ -54,6 +58,7 @@ export function startDisneyPlus(ctx: ContentScriptContext, controller: VideoCont
   async function load(url: string): Promise<void> {
     if (url === loaded) return;
     loaded = url;
+    const mine = ++run;
     controller.clearSiteFiles();
     try {
       const tracks = hlsSubtitles(await text(url), url).filter((track) => !track.forced);
@@ -62,27 +67,37 @@ export function startDisneyPlus(ctx: ContentScriptContext, controller: VideoCont
         tracks.find((t) => baseLanguage(t.lang) === lang && !t.sdh) ?? tracks.find((t) => baseLanguage(t.lang) === lang);
       const { settings } = store.get();
       const native = baseLanguage(settings.nativeLanguage);
-      const spoken = baseLanguage(settings.spokenLanguage);
-      for (const track of [pick(native), spoken && spoken !== native ? pick(spoken) : undefined]) {
+      const spoken = baseLanguage(await spokenLanguageFor(location.href, settings));
+      for (const track of [pick(native), spoken !== native ? pick(spoken) : undefined]) {
         if (!track) continue;
         const cues = await cuesOf(track.url);
-        if (loaded !== url) return;
+        if (mine !== run) return;
         if (cues.length > 0) controller.addSiteFile(track.url, { lang: track.lang, label: languageName(track.lang), cues }, false);
       }
     } catch (error) {
       // Not marked as loaded, so the next listing of this title tries again.
-      if (loaded === url) loaded = '';
+      if (mine === run) loaded = '';
       throw error;
     }
+  }
+
+  function show(url: string): void {
+    playlist = url;
+    load(url).catch((error: unknown) => console.warn('Glossa: couldn’t load Disney+’s subtitles', error));
   }
 
   ctx.addEventListener(window, 'message', (event: MessageEvent<DisneyFromPageMessage>) => {
     if (event.source !== window || event.data?.source !== DISNEY_FROM_PAGE) return;
     if (event.data.type === 'time') reported = event.data.seconds;
-    if (event.data.type === 'playlist') {
-      load(event.data.url).catch((error: unknown) => console.warn('Glossa: couldn’t load Disney+’s subtitles', error));
-    }
+    if (event.data.type === 'playlist') show(event.data.url);
   });
+  // Another language picked in the popup: load this title again.
+  ctx.onInvalidated(
+    watchSpokenLanguage(location.href, () => {
+      loaded = '';
+      if (playlist) show(playlist);
+    }),
+  );
   toPage({ source: DISNEY_TO_PAGE, type: 'replay' });
 
   // Disney+ draws its own subtitles over the video; hide them while Glossa shows a line.

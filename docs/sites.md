@@ -35,13 +35,13 @@ Tick **Always on www.netflix.com** in the popup. Titles whose subtitles are imag
 no text to read; transcribe the audio instead.
 
 **Prime Video** (`www.primevideo.com`, and `www.amazon.com`, `.co.uk`, `.de`, `.co.jp`; experimental and
-**untested**, see [#80](https://github.com/amngy/glossa/issues/80)). Glossa reads the subtitle list Prime
+**untested**, see [#9](https://github.com/amngy/glossa/issues/9)). Glossa reads the subtitle list Prime
 Video's player loads and downloads the files in your own language and in the spoken language you last
 picked in the popup (the list doesn't say which audio plays). Prime Video's own subtitles are hidden while
 Glossa shows its own. Tick **Always on** for the site in the popup.
 
 **Disney+** (`www.disneyplus.com`, experimental and **untested**, see
-[#83](https://github.com/amngy/glossa/issues/83)). Glossa reads the address of the title's playlist from
+[#9](https://github.com/amngy/glossa/issues/9)). Glossa reads the address of the title's playlist from
 Disney+'s player and downloads the subtitles in your own language and in the spoken language you last
 picked in the popup, piece by piece as Disney+ stores them. It follows the player's own clock and seeks
 through the player. Tick **Always on www.disneyplus.com** in the popup, and reload the page if a title

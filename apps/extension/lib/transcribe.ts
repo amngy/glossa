@@ -1,14 +1,12 @@
-import { browser, storage, type Browser } from '#imports';
-import { baseLanguage, speechPhrases } from '@glossa/core';
+import { browser, type Browser } from '#imports';
+import { speechPhrases } from '@glossa/core';
 import { CHROME_SPEECH } from './chrome-speech';
 import { sendMessage, type MessageMap } from './messages';
 import { installedSpeechPack } from './packs';
 import { updateSettings, type Settings } from './settings';
+import { rememberSpokenLanguage } from './spoken-language';
 import { startOnTab } from './video-sites';
 import { getVocab } from './vocab-store';
-
-/** The spoken language last transcribed on each site, by host. Apart from Settings, like the video sites. */
-const spokenLanguages = storage.defineItem<Record<string, string>>('local:spokenLanguages', { fallback: {} });
 
 export const TAB_CAPTURE = { permissions: ['tabCapture'] as Browser.runtime.ManifestPermission[] };
 
@@ -18,28 +16,6 @@ export function isYouTube(url: string | undefined): boolean {
   } catch {
     return false;
   }
-}
-
-function host(url: string | undefined): string {
-  try {
-    return url ? new URL(url).hostname : '';
-  } catch {
-    return '';
-  }
-}
-
-/** The language to listen for on this page: the one last used on its site, else the last one used anywhere. */
-export async function spokenLanguageFor(url: string | undefined, settings: Settings): Promise<string> {
-  return (
-    (await spokenLanguages.getValue())[host(url)] ||
-    settings.spokenLanguage ||
-    (baseLanguage(settings.nativeLanguage) === 'ja' ? 'en' : 'ja')
-  );
-}
-
-export async function rememberSpokenLanguage(url: string | undefined, language: string): Promise<void> {
-  const site = host(url);
-  if (site) await spokenLanguages.setValue({ ...(await spokenLanguages.getValue()), [site]: language });
 }
 
 /**
