@@ -30,6 +30,10 @@ const LONGEST: usize = 28;
 /// On more threads it would take the first model's time.
 const THREADS: i32 = 4;
 
+/// See `Passes::context`. After a pause, it often leaves out the start of a sentence if it hears much from before the
+/// pause: with 10 s, 8.8 % of the characters were wrong in read speech, with 2 s 3.6 %. With none, some came twice.
+pub const CONTEXT: f32 = 2.0;
+
 pub fn knows(language: &str) -> bool {
     language.split(['-', '_']).next() == Some("ja")
 }

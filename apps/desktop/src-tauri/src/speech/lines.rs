@@ -2,8 +2,9 @@
 //! guesses each one before it hears what follows, writes few full stops and ends its lines at pauses, wherever
 //! they fall in the sentence. If the viewer added the second model (parakeet.rs), that one hears the same sound
 //! again every second or so, with what comes before and after. Its words replace the engine's while the line is
-//! still being spoken, and its full stops end the lines. For Japanese, that's another model (haas.rs). Once it heard enough of what follows, a word stays as it
-//! is, so that only the end of the line still changes. A finished line never does.
+//! still being spoken, and its full stops end the lines. Once it heard enough of what follows, a word stays as it
+//! is, so that only the end of the line still changes. A finished line never does. Japanese has a second model of
+//! its own (haas.rs).
 
 use super::engine::{Heard, Recognizer, Stream};
 use super::parakeet::{Passes, Word};
@@ -24,9 +25,6 @@ const FOLLOWING: usize = 3;
 const PAUSE: f32 = 0.6;
 const LONG_PAUSE: f32 = 1.5;
 
-/// The second model hears this many seconds from before the line too. On six minutes of a talk show, that took
-/// it from 9.5 % wrong words to 5.8 %.
-const CONTEXT: f32 = 10.0;
 /// Seconds of new sound after which it listens again, unless it's slow.
 const STEP: f32 = 1.2;
 /// It may be busy for a fifth of the time.
@@ -76,8 +74,22 @@ fn unspaced(char: char) -> bool {
     matches!(char as u32, 0x3000..=0x30ff | 0x3400..=0x9fff | 0xf900..=0xfaff | 0xff00..=0xffef | 0x20000..=0x3ffff | 0x0e00..=0x0eff | 0x1000..=0x109f | 0x1780..=0x17ff)
 }
 
+/// Kana and Chinese characters, which never have spaces between them.
+fn japanese(char: char) -> bool {
+    unspaced(char) && !matches!(char as u32, 0x0e00..=0x17ff)
+}
+
+/// Whether a line in Japanese can begin with `next`. Its words mostly start with a Chinese character or katakana and
+/// end in hiragana. Other scripts have their spaces, or nothing to go by.
+fn between_words(before: &Unit, next: &Unit) -> bool {
+    let hiragana = |char: char| matches!(char, 'ぁ'..='ゟ');
+    let (Some(before), Some(first)) = (before.text.chars().last(), next.text.chars().next()) else { return true };
+    next.spaced || !japanese(before) || !before.is_alphanumeric() || (hiragana(before) && !hiragana(first) && first != 'ー')
+}
+
 fn units(text: &str, start: f32, end: f32) -> Vec<Unit> {
-    split(text.trim().chars().map(|char| (char, start, end)), true)
+    let text = text.trim();
+    split(text.chars().map(|char| (char, start, end)), !text.starts_with(japanese))
 }
 
 /// Characters with their times. `spaced`: a space comes before the first.
@@ -175,8 +187,13 @@ fn cut(units: &[Unit], quiet: f32, more: usize) -> Option<usize> {
         (0..last).filter(fits).filter(|at| units[at + 1].spaced || lengths[*at] >= LONG * 3 / 5).collect()
     };
     let comma = fits(LONG).into_iter().rev().find(|at| units[*at].text.ends_with(COMMAS));
-    let breath = || fits(LONG * 4 / 5).into_iter().filter(|at| pause(*at) > 0.15).max_by(|a, b| pause(*a).total_cmp(&pause(*b)));
-    comma.or_else(breath).or_else(|| fits(LONG * 4 / 5).last().copied()).or(over)
+    let shorter = fits(LONG * 4 / 5);
+    let best = |places: &[usize]| {
+        let breaths = places.iter().filter(|at| pause(**at) > 0.15);
+        breaths.max_by(|a, b| pause(**a).total_cmp(&pause(**b))).or(places.last()).copied()
+    };
+    let whole: Vec<usize> = shorter.iter().copied().filter(|at| between_words(&units[*at], &units[at + 1])).collect();
+    comma.or_else(|| best(&whole)).or_else(|| best(&shorter)).or(over)
 }
 
 /// How different two words are, from 0 to 1. Accents hardly matter ("franciak", "franciák").
@@ -222,7 +239,10 @@ fn aligned(words: &[Unit], units: &[Unit]) -> usize {
         early + units[at..].iter().filter(|unit| unit.end < last.end - 1.0).count()
     };
     let cost = |at: usize| row[at] + 0.3 * misplaced(at) as f32;
-    (0..row.len()).rev().min_by(|a, b| cost(*a).total_cmp(&cost(*b))).unwrap_or(0)
+    // What the engine said well before the last of them can't come after it. Without spaces, the two can be so many
+    // characters apart that skipping them all would cost more than leaving them.
+    let before = units.iter().take_while(|unit| unit.end < last.end - 1.0).count();
+    (before..row.len()).rev().min_by(|a, b| cost(*a).total_cmp(&cost(*b))).unwrap_or(before)
 }
 
 /// An engine whose lines are cut by `Lines`.
@@ -431,7 +451,7 @@ impl Lines {
     fn listen_again(&mut self, still: bool) {
         let Some(second) = &self.second else { return };
         let now = self.now();
-        let from = (self.done - CONTEXT).max(now - WINDOW).max(0.0);
+        let from = (self.done - second.context()).max(now - WINDOW).max(0.0);
         let unneeded = ((from * RATE as f32) as usize).saturating_sub(self.dropped).min(self.sound.len());
         self.sound.drain(..unneeded);
         self.dropped += unneeded;
@@ -591,8 +611,8 @@ pub mod tests {
         }
     }
 
-    /// Answers at once. The tests' samples hold their own time, so it knows which part it hears.
-    pub struct Now<F>(pub F, pub Mutex<Option<Answer>>);
+    /// Answers at once. The tests' samples hold their own time, so it knows which part it hears. Also has its context.
+    pub struct Now<F>(pub F, pub Mutex<Option<Answer>>, pub f32);
 
     impl<F: Fn(&[f32]) -> Result<Vec<Word>, String> + Send + Sync> Passes for Now<F> {
         fn start(&self, sound: Vec<f32>) {
@@ -603,6 +623,9 @@ pub mod tests {
         }
         fn wait(&self) -> Option<Answer> {
             self.poll()
+        }
+        fn context(&self) -> f32 {
+            self.2
         }
     }
 
@@ -617,7 +640,7 @@ pub mod tests {
             }
             Ok(heard)
         };
-        Some(Arc::new(Now(listen, Mutex::new(None))))
+        Some(Arc::new(Now(listen, Mutex::new(None), 10.0)))
     }
 
     fn partial(at: f32, text: &str) -> (f32, Heard) {
@@ -698,7 +721,7 @@ pub mod tests {
             let word = |text: &str, start, end| Word { text: text.into(), joined: false, start, end };
             Ok(if sound.len() < 3 * RATE { vec![word("Of", 0.3, 0.5), word("course.", 0.5, 0.9)] } else { vec![word("Ich", 2.0, 2.3), word("auch.", 2.4, 2.8)] })
         };
-        let (_, out) = run(vec![partial(3.4, "Ich auch")], Some(Arc::new(Now(listen, Mutex::new(None)))), 6.0);
+        let (_, out) = run(vec![partial(3.4, "Ich auch")], Some(Arc::new(Now(listen, Mutex::new(None), 10.0))), 6.0);
         assert_eq!(finals(&out), ["Ich auch."]);
         assert!(!out.iter().any(|item| matches!(item, Heard::Partial(text) if text.contains("Of"))), "{out:?}");
     }
@@ -733,7 +756,7 @@ pub mod tests {
 
     #[test]
     fn a_failing_second_model_leaves_the_engines_words() {
-        let broken: Option<Arc<dyn Passes>> = Some(Arc::new(Now(|_: &[f32]| Err("no memory".into()), Mutex::new(None))));
+        let broken: Option<Arc<dyn Passes>> = Some(Arc::new(Now(|_: &[f32]| Err("no memory".into()), Mutex::new(None), 10.0)));
         let (_, out) = run(vec![partial(1.0, "one two"), line(2.5, 0.2, 1.0, "one two"), partial(3.0, "three")], broken, 4.0);
         assert_eq!(finals(&out), ["one two"]);
         assert_eq!(out.last(), Some(&Heard::Partial("three".into())));
@@ -759,7 +782,7 @@ pub mod tests {
             }
             Ok(heard)
         };
-        Some(Arc::new(Now(listen, Mutex::new(None))))
+        Some(Arc::new(Now(listen, Mutex::new(None), 10.0)))
     }
 
     #[test]
@@ -793,13 +816,32 @@ pub mod tests {
     }
 
     #[test]
+    fn many_characters_from_before_are_skipped() {
+        let old: String = ('一'..).take(40).collect();
+        assert_eq!(aligned(&units("今日は", 10.0, 10.3), &units(&old, 5.0, 5.3)), 40);
+    }
+
+    #[test]
+    fn long_japanese_is_cut_between_words() {
+        let of = |text: &str| {
+            let units = units(text, 0.0, 0.0);
+            let at = cut(&units, 0.0, 0).unwrap();
+            super::text(&units[..=at])
+        };
+        let before = "ちょっと前に買ったばかりの新しい自転車で隣の町まで行ってみたら";
+        assert_eq!(of(&format!("{before}サスペンションがこわれてしまったので店の人に見てもらうことにしたんです")), before);
+        // Nothing to go by.
+        assert!(of(&"あ".repeat(60)).chars().count() <= LONG / 2);
+    }
+
+    #[test]
     fn words_stay_once_enough_was_heard_after_them() {
         // It changes its mind about the first word with every second of sound.
         let listen = |sound: &[f32]| {
             let word = |text: &str, start, end| Word { text: text.into(), joined: false, start, end };
             Ok(vec![word(&format!("word{}", sound.len() / RATE), 1.0, 1.4), word("next", 1.5, 1.8)])
         };
-        let (_, out) = run(vec![partial(1.9, "work next"), partial(5.0, "work next and")], Some(Arc::new(Now(listen, Mutex::new(None)))), 9.0);
+        let (_, out) = run(vec![partial(1.9, "work next"), partial(5.0, "work next and")], Some(Arc::new(Now(listen, Mutex::new(None), 10.0))), 9.0);
         let shown: Vec<&str> = out.iter().map(|item| match item { Heard::Partial(text) | Heard::Final { text, .. } => text.as_str() }).collect();
         let last = shown.iter().filter_map(|text| text.split(' ').next()).collect::<std::collections::BTreeSet<_>>();
         assert!(last.len() <= 4, "{shown:?}");
