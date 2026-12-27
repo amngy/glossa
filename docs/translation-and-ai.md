@@ -77,6 +77,20 @@ How much context helps (67 lines nobody can translate right alone: he or she, du
 | `qwen3.5:9b` | 35 | 39–43 | 48–50 |
 | `qwen3.5:4b` | 34 | 38–41 | 49–51 |
 | `gemma4:e2b-it-qat` | 31–32 | 35–37 | 47–49 |
+| `Hy-MT3-1.8B` (Q4_K_M) | 32–33 | 40–43 | Takes single lines only |
+
+Tencent's [Hy-MT3 1.8B](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF) is the fastest of them (0.08 s a line, 1.7 GB of
+graphics memory), but its Hungarian is poor. Pulled into Ollama 0.40.3 it gets a broken template and answers
+nonsense. A copy made with `ollama create hy-mt3-fixed -f Modelfile` works:
+
+```
+FROM hf.co/tencent/Hy-MT3-1.8B-GGUF:Q4_K_M
+TEMPLATE """<｜hy_begin▁of▁sentence｜>{{ if .System }}{{ .System }}<｜hy_place▁holder▁no▁3｜>{{ end }}<｜hy_User｜>{{ .Prompt }}<｜hy_Assistant｜>"""
+PARAMETER stop "<｜hy_place▁holder▁no▁2｜>"
+PARAMETER top_p 0.6
+PARAMETER top_k 20
+PARAMETER repeat_penalty 1.05
+```
 
 How Claude models compare on explanations (77 words and lines in 27 languages from `explain.json`, December 2026).
 Two Claude models judged the answers without seeing which model wrote them, so the counts are a guide:
