@@ -1,0 +1,165 @@
+{
+  "scenes": [
+    { "id": "hu-she-far", "from": "hu", "to": "en", "title": "Barátok 2. rész", "lines": [
+      { "text": "Beszéltél már Annával?" },
+      { "text": "Nem, miért?" },
+      { "text": "Tegnap óta nem veszi fel a telefont.", "good": ["\\b(she|her)\\b"], "bad": ["\\b(he|his|him)\\b"] },
+      { "text": "Lehet, hogy csak alszik.", "good": ["\\b(she|her)\\b"], "bad": ["\\b(he|his|him)\\b"] },
+      { "text": "Ilyenkor? Délután három van." },
+      { "text": "Egész éjjel dolgozott.", "good": ["\\b(she|her)\\b"], "bad": ["\\b(he|his|him)\\b"] },
+      { "text": "A munkahelyén is kerestem.", "good": ["\\b(she|her)\\b"], "bad": ["\\b(he|his|him)\\b"] },
+      { "text": "És ott mit mondtak?" },
+      { "text": "Azt, hogy ma be se ment.", "good": ["\\b(she|her)\\b"], "bad": ["\\b(he|his|him)\\b"] },
+      { "text": "Akkor menjünk át hozzá.", "good": ["\\b(she|her)\\b"], "bad": ["\\b(he|his|him)\\b"] }
+    ] },
+    { "id": "hu-he-far", "from": "hu", "to": "en", "title": "Az örökség", "lines": [
+      { "text": "Hazajött a bátyám Londonból." },
+      { "text": "Tényleg? Mikor?" },
+      { "text": "Vasárnap. Rögtön anyámhoz ment.", "good": ["\\b(he|his)\\b"], "bad": ["\\bshe\\b"] },
+      { "text": "És mit szólt hozzá?" },
+      { "text": "Anyám? Sírt örömében.", "good": ["\\bshe\\b|\\b(my )?mom|\\bmother"], "bad": ["\\bhe\\b"] },
+      { "text": "Mennyi ideig marad?", "good": ["\\bhe\\b"], "bad": ["\\bshe\\b"] },
+      { "text": "Nem tudom, nem mondta.", "good": ["\\bhe\\b"], "bad": ["\\bshe\\b"] },
+      { "text": "Biztos történt valami." },
+      { "text": "Szerintem elvesztette az állását.", "good": ["\\b(he|his)\\b"], "bad": ["\\b(she|her)\\b"] }
+    ] },
+    { "id": "ja-sister", "from": "ja", "to": "en", "title": "家族の話", "lines": [
+      { "text": "姉から電話があったんだ。" },
+      { "text": "へえ、何だって？" },
+      { "text": "来月、結婚するんだって。", "good": ["\\bshe\\b"], "bad": ["\\b(he|they)\\b", "\\bI'm\\b"] },
+      { "text": "えっ、急だね。" },
+      { "text": "うん、うちの親もびっくりしてた。" },
+      { "text": "もう相手には会ったの？" },
+      { "text": "いや、まだ。" },
+      { "text": "どうして今まで黙ってたんだろう。", "good": ["\\bshe\\b"], "bad": ["\\b(he|they|I|you)\\b"] },
+      { "text": "恥ずかしかったみたい。", "good": ["\\bshe\\b"], "bad": ["\\b(he|they|I|you)\\b"] }
+    ] },
+    { "id": "ja-teacher", "from": "ja", "to": "en", "title": "放課後", "lines": [
+      { "text": "新しい担任、もう見た？" },
+      { "text": "うん、女の先生だよ。", "good": ["\\b(she|woman|female|lady)\\b"], "bad": ["\\bhe\\b"] },
+      { "text": "どんな感じ？" },
+      { "text": "ちょっと怖そうだった。", "good": ["\\bshe\\b"], "bad": ["\\b(he|they|it)\\b"] },
+      { "text": "本当？やだなあ。" },
+      { "text": "でも、部活の先輩は好きだって。" },
+      { "text": "なんで？" },
+      { "text": "前の学校でも人気だったらしいよ。", "good": ["\\bshe\\b"], "bad": ["\\b(he|they|it|I)\\b"] },
+      { "text": "声もきれいだしね。", "good": ["\\b(she|her)\\b"], "bad": ["\\b(he|his|you|your)\\b"] }
+    ] },
+    { "id": "ko-sister-names", "from": "ko", "to": "en", "title": "수현이네 이야기", "lines": [
+      { "text": "수현 언니 알지?", "same": "s(?:oo|u|ou)[- ]?h(?:yu|yeo|yo|yoo|eo|u)n" },
+      { "text": "응, 왜?" },
+      { "text": "지난주에 회사 그만뒀어.", "good": ["\\bshe\\b"], "bad": ["\\b(he|I|they)\\b"] },
+      { "text": "진짜? 이유가 뭐래?" },
+      { "text": "그냥 쉬고 싶대.", "good": ["\\b(she|her)\\b"], "bad": ["\\b(he|I|they)\\b"] },
+      { "text": "지은이도 알아?" },
+      { "text": "응, 어제 말해 줬어." },
+      { "text": "수현 언니 많이 힘들었나 보다.", "same": "s(?:oo|u|ou)[- ]?h(?:yu|yeo|yo|yoo|eo|u)n" },
+      { "text": "부모님한테는 아직 말 안 했대.", "good": ["\\bshe\\b"], "bad": ["\\b(he|I|they)\\b"] },
+      { "text": "수현 언니답다.", "same": "s(?:oo|u|ou)[- ]?h(?:yu|yeo|yo|yoo|eo|u)n" }
+    ] },
+    { "id": "ko-boss", "from": "ko", "to": "de", "title": "사무실", "lines": [
+      { "text": "부장님, 잠깐 시간 있으세요?", "good": ["\\bSie\\b"], "bad": ["\\b([Dd]u|[Dd]ir|[Dd]ich|[Dd]ein\\w*)\\b"] },
+      { "text": "무슨 일인가?" },
+      { "text": "이 서류 좀 봐 주시겠어요?", "good": ["\\bSie\\b"], "bad": ["\\b([Dd]u|[Dd]ir|[Dd]ich|[Dd]ein\\w*)\\b"] },
+      { "text": "거기 두고 가." },
+      { "text": "오늘까지 꼭 필요해요." },
+      { "text": "알았어, 점심 먹고 볼게." },
+      { "text": "제가 뭐 좀 사다 드릴까요?", "good": ["\\bIhnen\\b"], "bad": ["\\b([Dd]u|[Dd]ir|[Dd]ich|[Dd]ein\\w*|euch)\\b"] },
+      { "text": "아니, 괜찮아." }
+    ] },
+    { "id": "en-de-siblings", "from": "en", "to": "de", "title": "Tom and Lily", "lines": [
+      { "text": "Hey, Tom! Wait up!" },
+      { "text": "What do you want, little sister?", "good": ["\\b([Dd]u|[Dd]ir)\\b"], "bad": ["\\b(Sie|Ihnen|Ihr\\w*)\\b"] },
+      { "text": "You forgot your lunch again.", "good": ["\\b([Dd]u|[Dd]ein\\w*)\\b"], "bad": ["\\b(Sie|Ihnen|Ihr\\w*)\\b"] },
+      { "text": "Oh. Thanks." },
+      { "text": "That's the third time this week." },
+      { "text": "I was in a hurry." },
+      { "text": "Are you coming to the show tonight?", "good": ["\\b([Dd]u|[Kk]ommst)\\b"], "bad": ["\\b(Sie|Ihnen|Ihr\\w*)\\b", "\\b[Kk]ommt\\b"] },
+      { "text": "What time does it start?" },
+      { "text": "Seven. Please don't be late." , "bad": ["\\b(Sie|Ihnen)\\b", "\\b[Kk]ommt\\b"], "good": ["\\b([Kk]omm|[Ss]ei)\\b", "\\b[Dd]u\\b"] },
+      { "text": "I'll save you a seat.", "good": ["\\b([Dd]ir|[Dd]ich)\\b"], "bad": ["\\b(Sie|Ihnen|euch)\\b"] }
+    ] },
+    { "id": "en-de-doctor", "from": "en", "to": "de", "title": "City Hospital", "lines": [
+      { "text": "Good morning, Mrs. Keller. Please sit down.", "good": ["\\bSie\\b"], "bad": ["\\b([Dd]u|[Dd]ir|[Dd]ich)\\b"] },
+      { "text": "Thank you, Doctor." },
+      { "text": "Did you sleep any better?", "good": ["\\b(Sie|Ihnen)\\b"], "bad": ["\\b([Dd]u|[Dd]ir|[Dd]ich)\\b"] },
+      { "text": "Not really." },
+      { "text": "And the pain?" },
+      { "text": "It comes and goes." },
+      { "text": "Are you taking the pills every day?", "good": ["\\bSie\\b"], "bad": ["\\b([Dd]u|[Dd]ir|[Dd]ich)\\b"] },
+      { "text": "Most days." },
+      { "text": "Why didn't you say something?", "good": ["\\bSie\\b"], "bad": ["\\b([Dd]u|[Dd]ir|[Dd]ich)\\b"] },
+      { "text": "I didn't want to bother you.", "good": ["\\b(Sie|Ihnen)\\b"], "bad": ["\\b([Dd]u|[Dd]ir|[Dd]ich)\\b"] },
+      { "text": "Can you come back on Monday?", "good": ["\\bSie\\b"], "bad": ["\\b([Dd]u|[Dd]ir|[Dd]ich)\\b"] }
+    ] },
+    { "id": "en-hu-friends", "from": "en", "to": "hu", "title": "Roommates", "lines": [
+      { "text": "Dude, you're home early." },
+      { "text": "They sent us all home." },
+      { "text": "Do you want a beer?", "good": ["\\b(kérsz|akarsz|szeretnél|iszol)\\b"], "bad": ["\\b(kér|akar|szeretne|ön|önnek|maga)\\b"] },
+      { "text": "Sure." },
+      { "text": "So what happened?" },
+      { "text": "The power went out." },
+      { "text": "Did you tell Mark?", "good": ["\\b(mondtad|szóltál|elmondtad|megmondtad)\\b"], "bad": ["\\b(mondta|szólt|elmondta|ön|maga)\\b"] },
+      { "text": "No, not yet." },
+      { "text": "You should call him.", "good": ["(hívnod|hívd|hívhatnád|hívnád|kéne|kellene)"], "bad": ["(hívnia|hívja|hívná\\b)", "\\b(ön|önnek|maga|magának)\\b"] }
+    ] },
+    { "id": "en-hu-lawyer", "from": "en", "to": "hu", "title": "The Trial", "lines": [
+      { "text": "Mr. Kovacs, I'm your lawyer." },
+      { "text": "Finally." },
+      { "text": "Have you talked to anyone?", "good": ["\\b(beszélt)\\b"], "bad": ["\\b(beszéltél|te)\\b"] },
+      { "text": "Just the police." },
+      { "text": "What did you tell them?", "good": ["\\b(mondott|mondta|mesélt)\\b"], "bad": ["\\b(mondtál|mondtad|meséltél)\\b"] },
+      { "text": "The truth." },
+      { "text": "From now on, you say nothing.", "good": ["\\b(mond|mondjon|szól|szóljon|beszél|beszéljen)\\b"], "bad": ["\\b(mondasz|mondj|szólsz|szólj|beszélsz|beszélj)\\b"] },
+      { "text": "Am I going to prison?" },
+      { "text": "Do you want an honest answer?", "good": ["\\b(akar|szeretne|kér|kíván)\\b"], "bad": ["\\b(akarsz|szeretnél|kérsz)\\b"] }
+    ] },
+    { "id": "tr-sister", "from": "tr", "to": "en", "title": "Ev hali", "lines": [
+      { "text": "Ablam dün geldi." },
+      { "text": "Öyle mi? Ne zaman gidiyor?", "good": ["\\bshe\\b"], "bad": ["\\b(he|you|they)\\b"] },
+      { "text": "Haftaya." },
+      { "text": "Bizimle yemeğe gelir mi?", "good": ["\\b(she|her)\\b"], "bad": ["\\b(he|you|they)\\b"] },
+      { "text": "Sorarım ama çok yorgun.", "good": ["\\b(she|her)\\b"], "bad": ["\\b(he|him|I'm|they)\\b"] },
+      { "text": "Çocuklar da geldi mi?" },
+      { "text": "Hayır, babalarıyla kaldılar." },
+      { "text": "Uçakta hiç uyuyamamış.", "good": ["\\bshe\\b"], "bad": ["\\b(he|I|they)\\b"] },
+      { "text": "Dinlensin, yarın ararım.", "good": ["\\b(she|her)\\b"], "bad": ["\\b(he|him|you|them)\\b"] }
+    ] },
+    { "id": "de-split", "from": "de", "to": "en", "title": "Tatort", "lines": [
+      { "text": "Haben Sie den Mann erkannt?" },
+      { "text": "Nein. Ich habe den Mann, der gestern", "good": ["\\bman\\b"], "bad": ["\\bhave the man\\b"] },
+      { "text": "vor unserem Haus stand,", "good": ["in front of|outside"], "bad": ["\\b(I|you) (stood|was|were)\\b", "\\bit\\b"] },
+      { "text": "noch nie vorher gesehen.", "good": ["never|before"], "bad": ["\\bhe('s| has| had)\\b"] },
+      { "text": "Und Ihre Frau?" },
+      { "text": "Die hat, als es passiert ist,", "good": ["\\bshe\\b|when it happened"], "bad": ["\\bthey\\b"] },
+      { "text": "schon geschlafen.", "good": ["asleep|sleeping"], "bad": ["\\b(I|he|they|you)\\b", "slept"] }
+    ] },
+    { "id": "ja-split", "from": "ja", "to": "en", "title": "約束", "lines": [
+      { "text": "昨日、母さんが" },
+      { "text": "ずっと隠していた手紙を" , "good": ["letter"], "bad": ["\\bI('d| had| was| have)\\b"] },
+      { "text": "見つけてしまったんだ。", "good": ["\\bI\\b.*found|found"], "bad": ["\\b(she|he|they) found\\b"] },
+      { "text": "何が書いてあったの？" },
+      { "text": "父さんが生きてるって。", "good": ["alive|living"], "bad": [] },
+      { "text": "それで、これからどうするの？", "good": ["\\byou\\b"], "bad": ["\\b(he|she|they)\\b"] },
+      { "text": "会いに行くつもりだ。", "good": ["\\bI('m|'ll| am| will| plan| intend)|going to (see|meet|visit)"], "bad": ["\\b(he|she|they)('s| is| are|'re|'ll)\\b"] }
+    ] },
+    { "id": "en-de-chess", "from": "en", "to": "de", "title": "Chess for beginners: the Italian Game", "lines": [
+      { "text": "Hey everyone, welcome back." },
+      { "text": "Today I'll show you my favorite opening.", "good": ["Eröffnung"], "bad": ["\\bÖffnung", "Auftakt", "Einstieg"] },
+      { "text": "It works against almost anyone." },
+      { "text": "The knight comes out first.", "good": ["Springer"], "bad": ["Ritter", "Pferd"] },
+      { "text": "Then you want to castle quickly.", "good": ["[Rr]och"], "bad": ["Burg", "Schloss"] },
+      { "text": "If you're lucky, you get the queen.", "good": ["Dame"], "bad": ["Königin"] },
+      { "text": "Okay, let's look at an example." }
+    ] },
+    { "id": "en-de-guitar", "from": "en", "to": "de", "title": "Guitar lesson 3: your first barre chord", "lines": [
+      { "text": "Alright, are you ready?" },
+      { "text": "Relax your hand first." },
+      { "text": "Now go to the second fret.", "good": ["Bund"], "bad": ["Fret", "Sorge"] },
+      { "text": "Keep your thumb behind the neck.", "good": ["Hals"], "bad": ["Nacken", "Genick"] },
+      { "text": "If it buzzes, move closer to the bar.", "good": ["Bund", "Stäbchen", "Steg"], "bad": ["\\b(die|zur|der) Bar\\b", "Theke"] },
+      { "text": "Don't touch the bridge.", "good": ["Steg"], "bad": ["Brücke"] },
+      { "text": "Great. Let's do it again." }
+    ] }
+  ]
+}
