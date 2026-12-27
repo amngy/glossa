@@ -10,9 +10,8 @@ function setup(canPause = true) {
     {
       pause: async () => (calls.push('pause'), canPause),
       resume: async () => void calls.push('resume'),
-      resumed: async () => state.resumed,
-      state: async () => state.media,
-      inFront: async () => state.inFront,
+      watch: (on) => void calls.push(on ? 'watch' : 'unwatch'),
+      news: () => ({ resumed: state.resumed, state: state.media, inFront: state.inFront }),
     },
     () => state.now,
   );
@@ -61,15 +60,12 @@ describe('PcPlayer', () => {
     const { calls, state, player } = setup();
     player.pause();
     await settle();
-    player.poll();
-    await settle();
+    player.follow(true);
     expect(player.paused).toBe(true);
     state.resumed = true;
-    state.now += 600;
-    player.poll();
-    await settle();
+    player.follow(true);
     expect(player.paused).toBe(false);
-    expect(calls).toEqual(['pause']);
+    expect(calls).toEqual(['pause', 'watch']);
   });
 
   it('shows an earlier line and stays there', async () => {
@@ -86,8 +82,7 @@ describe('PcPlayer', () => {
     const { calls, state, player } = setup();
     const poll = async () => {
       state.now += 1000;
-      player.poll();
-      await settle();
+      player.follow(true);
     };
     // Something that was paused all along isn't what is heard.
     state.media = 'paused';
@@ -114,6 +109,20 @@ describe('PcPlayer', () => {
     expect(player.paused).toBe(false);
     expect(player.currentTime).toBe(time);
     expect(player.away).toBe(false);
+    expect(calls).toEqual(['watch']);
+  });
+
+  it('looks what plays only while it listens or holds a line', async () => {
+    const { calls, player } = setup();
+    player.follow(false);
     expect(calls).toEqual([]);
+    player.follow(true);
+    player.follow(true);
+    player.follow(false);
+    player.pause();
+    player.follow(false);
+    await player.play();
+    player.follow(false);
+    expect(calls).toEqual(['watch', 'unwatch', 'pause', 'watch', 'resume', 'unwatch']);
   });
 });

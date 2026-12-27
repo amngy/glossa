@@ -12,8 +12,8 @@ import { DesktopController } from './controller';
 import { LineHistory } from './history';
 import { startKeyboardLookup } from './keyboard';
 import {
+  followMedia,
   getPrefs,
-  mediaControls,
   onAsr,
   onHistoryAsked,
   onHistoryClear,
@@ -44,7 +44,8 @@ async function main(): Promise<void> {
   const store = createStore(initialState(await getSettings()));
   // The same message the extension's background worker sends a tab.
   const show = (event: AsrEvent) => void browser.runtime.sendMessage({ glossaAsr: true, tabId: 0, event } satisfies AsrEnvelope);
-  const controller = new DesktopController(ctx, store, { media: mediaControls, show });
+  const media = await followMedia(() => controller.mediaChanged());
+  const controller: DesktopController = new DesktopController(ctx, store, { media, show });
   render(<Overlay store={store} controller={controller} />, document.getElementById('root')!);
   controller.start();
 

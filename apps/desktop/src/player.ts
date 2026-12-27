@@ -5,16 +5,18 @@ export interface MediaControls {
   /** Pauses whatever plays on the PC. False if nothing could be paused. */
   pause(): Promise<boolean>;
   resume(): Promise<void>;
-  /** Whether something Glossa paused plays again, because the viewer pressed play in the app itself. */
-  resumed(): Promise<boolean>;
-  /** Whether any app plays, or none does and one is paused. */
-  state(): Promise<MediaState>;
-  /** Which window or browser tab is in front; empty if it's Glossa. */
-  inFront(): Promise<string>;
+  /** Whether `news` is needed. */
+  watch(on: boolean): void;
+  /** What was seen last, or null if nothing was yet. */
+  news(): {
+    /** Whether something Glossa paused plays again, because the viewer pressed play in the app itself. */
+    resumed: boolean;
+    /** Whether any app plays, or none does and one is paused. */
+    state: MediaState;
+    /** Which window or browser tab is in front; empty if it's Glossa. */
+    inFront: string;
+  } | null;
 }
-
-/** How often to look whether the viewer pressed pause or play in the app. */
-const POLL_MS = 250;
 
 /** Without the count of new messages that some pages put before their title, which changes by itself. */
 const sameWindow = (a: string, b: string) => a.replace(/\(\d+\+?\) /, '') === b.replace(/\(\d+\+?\) /, '');
@@ -42,7 +44,7 @@ export class PcPlayer {
   away = false;
   /** An app was seen playing since the last pause. */
   private sawPlaying = false;
-  private lastPoll = 0;
+  private watching = false;
   /** Changes with every pause and play, so a late answer about an earlier one is dropped. */
   private turn = 0;
 
@@ -111,39 +113,28 @@ export class PcPlayer {
     this.sawPlaying = false;
   }
 
-  /** Call regularly: follows the app when the viewer presses pause or play there. */
-  poll(): void {
-    if ((this.paused && !this.mediaPaused) || this.now() - this.lastPoll < POLL_MS) return;
-    this.lastPoll = this.now();
-    const turn = this.turn;
+  /** Call regularly, with whether anything is listened to: follows the app when the viewer presses pause or play there. */
+  follow(listening: boolean): void {
+    const watching = listening || this.paused;
+    if (watching !== this.watching) this.media.watch((this.watching = watching));
+    const news = watching && (!this.paused || this.mediaPaused) ? this.media.news() : null;
+    if (!news) return;
+    const { resumed, state, inFront } = news;
     if (this.paused && !this.pausedInApp) {
-      void this.media.resumed().then(
-        (resumed) => {
-          if (resumed && turn === this.turn) this.goOn();
-        },
-        () => {},
-      );
-      return;
+      if (resumed) this.goOn();
+    } else if (this.paused) {
+      if (state !== 'paused') this.goOn();
+      else if (inFront) {
+        this.pausedIn ||= inFront;
+        this.away = !sameWindow(this.pausedIn, inFront);
+      }
+    } else if (state === 'playing') this.sawPlaying = true;
+    else if (state === 'paused' && this.sawPlaying) {
+      this.turn++;
+      this.stoppedAt = this.pausedTime = this.currentTime;
+      this.mediaPaused = true;
+      this.pausedInApp = true;
+      this.pausedIn = inFront;
     }
-    void Promise.all([this.media.state(), this.media.inFront()]).then(
-      ([state, inFront]) => {
-        if (turn !== this.turn) return;
-        if (this.paused) {
-          if (state !== 'paused') this.goOn();
-          else if (inFront) {
-            this.pausedIn ||= inFront;
-            this.away = !sameWindow(this.pausedIn, inFront);
-          }
-        } else if (state === 'playing') this.sawPlaying = true;
-        else if (state === 'paused' && this.sawPlaying) {
-          this.turn++;
-          this.stoppedAt = this.pausedTime = this.currentTime;
-          this.mediaPaused = true;
-          this.pausedInApp = true;
-          this.pausedIn = inFront;
-        }
-      },
-      () => {},
-    );
   }
 }
