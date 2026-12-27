@@ -29,6 +29,11 @@
 - **Made for studying.** The video pauses while your mouse is over the subtitles. It can also pause
   automatically after every line. Both are toggles in the overlay's toolbar (the mouse and the
   "line" pause buttons). Jump to the previous or next line, or replay the current one.
+- **List of all lines.** The list button in the overlay's toolbar (or <kbd>H</kbd>) opens every line of the video at its
+  side. Search it, in the original or in the translations it has, and click a line to go there, or a word in it to look it up.
+  The list follows the video until you scroll. Lines still to come are blurred, so they don't give the story away;
+  hover over one to read it, or turn that off with the eye button. For a video Glossa is
+  [listening to](sound-and-packs.md#subtitles-from-sound), the list fills up as lines are recognised.
 - **History (desktop app).** Scroll back through every line since you started the app, and look up and save words
   from it. See [its README](../apps/desktop/README.md#history).
 - **Explain a line.** Ask the AI to break down a whole sentence.
@@ -59,6 +64,7 @@
 | <kbd>D</kbd> | Next line |
 | <kbd>Q</kbd> | Translation: show → blur → hide |
 | <kbd>E</kbd> | Pick a word with the keyboard; again to go back to the video |
+| <kbd>H</kbd> | Open or close the list of all lines (in the desktop app: the history) |
 | <kbd>Esc</kbd> | Close the word card, or stop picking words |
 
 **Looking up a word without the mouse.** <kbd>E</kbd> pauses the video and puts a frame around the first word of
@@ -74,6 +80,11 @@ the line. Then:
 The video player's own shortcuts on these keys, such as jumping with the arrows, are back as soon as you're done.
 <kbd>Tab</kbd> reaches the words too. In the [desktop app](../apps/desktop/README.md#use),
 <kbd>Windows</kbd> + <kbd>Alt</kbd> + <kbd>E</kbd> starts it from any app.
+
+**The list of all lines.** Opened with <kbd>H</kbd>, it starts at the current line. <kbd>↑</kbd> <kbd>↓</kbd>,
+<kbd>Page Up</kbd> <kbd>Page Down</kbd>, <kbd>Home</kbd> and <kbd>End</kbd> move through it, <kbd>Enter</kbd> goes to
+that place in the video and <kbd>Space</kbd> plays or pauses. <kbd>↑</kbd> on the first line gets
+to the search. To look up a word, go to its line and press <kbd>E</kbd>.
 
 ## Easier to see and hear
 
