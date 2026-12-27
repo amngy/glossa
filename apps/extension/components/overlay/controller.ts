@@ -319,6 +319,15 @@ export abstract class SubtitleController {
     this.store.set({ wordByWord: false });
   }
 
+  /** Forgets the recognised lines and goes on listening. */
+  protected forgetLines(): void {
+    this.endLiveLine();
+    this.spoken = [];
+    if (!this.transcript) return;
+    this.transcript = { ...this.transcript, cues: [] };
+    if (this.store.get().trackKey === TRANSCRIPT_KEY) this.showTranscript();
+  }
+
   /** Drops the line being recognised, e.g. because its final text arrived. */
   private endLiveLine(): void {
     clearTimeout(this.liveEndTimer);
@@ -1339,6 +1348,9 @@ export abstract class SubtitleController {
     void sendMessage('openOptions', null);
   }
 
+  /** Shows all lines so far. Only where there's a place for them (the desktop app). */
+  openHistory?(): void;
+
   // ------------------------------------------------------------ keyboard
 
   /** Keys whose keydown the site didn't see, so it doesn't get their keyup either (YouTube plays and pauses on Space's). */
@@ -1431,6 +1443,10 @@ export abstract class SubtitleController {
         if (event.repeat) break;
         if (picking) this.stopPicking();
         else this.startPicking();
+        break;
+      case 'h':
+        if (!this.openHistory) return;
+        this.openHistory();
         break;
       case 'escape':
         if (card) this.closeCard();

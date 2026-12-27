@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "What Glossa's own pages may do. They only ever load the app's own files.",
-  "windows": ["overlay", "settings"],
+  "windows": ["overlay", "settings", "history"],
   "permissions": [
     "core:default",
     "core:window:allow-set-ignore-cursor-events",

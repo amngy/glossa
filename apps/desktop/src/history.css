@@ -1,0 +1,164 @@
+/* The history window: the settings page's colours (page.css), with the overlay's lines and card (style.css) on them. */
+html,
+body,
+#root {
+  height: 100%;
+}
+
+#root {
+  display: flex;
+  flex-direction: column;
+}
+
+.history-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 24px;
+  padding: 16px 0 12px;
+  border-bottom: 2px solid var(--text);
+}
+
+.history-header h1,
+.history-header p {
+  margin: 0;
+}
+
+.history-header h1 {
+  font-size: 22px;
+}
+
+.history-header .button {
+  flex: none;
+}
+
+.history-empty {
+  margin: 24px;
+}
+
+.history-list {
+  position: relative;
+  inset: auto;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  /* history-window.tsx keeps the place itself. */
+  overflow-anchor: none;
+  padding: 12px 24px 24px;
+  pointer-events: auto;
+  color: var(--text);
+}
+
+.history-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 4.6em 1fr auto;
+  align-items: start;
+  padding: 7px 0;
+}
+
+.history-time {
+  padding-top: 5px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.history-list .history-text {
+  align-items: flex-start;
+  gap: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+}
+
+.history-list .glossa-line {
+  font-size: var(--glossa-font-size);
+  text-align: start;
+}
+
+.history-list .glossa-translation {
+  font-size: calc(var(--glossa-font-size) * 0.8);
+  text-align: start;
+  color: var(--muted);
+}
+
+.history-list .glossa-translation-action {
+  color: var(--accent);
+}
+
+.history-list .glossa-word {
+  scroll-margin: 40px;
+}
+
+.history-list .glossa-word:not(.glossa-word-selected):hover {
+  background: var(--surface);
+}
+
+.history-list .glossa-word:focus {
+  outline-color: var(--accent);
+}
+
+.history-list .glossa-word-saved {
+  text-decoration-color: var(--danger);
+}
+
+.history-list .glossa-word-new {
+  text-decoration-color: var(--muted);
+}
+
+.history-list .glossa-word-selected {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.history-list .glossa-word-selected:has(rt) {
+  background: linear-gradient(var(--accent) 0 0) bottom / 100% 70% no-repeat;
+}
+
+.history-list .glossa-word-selected rt {
+  color: var(--accent);
+}
+
+.history-list .glossa-meaning {
+  color: var(--danger);
+}
+
+/* The tools of a line show when the mouse or the keyboard is at it, so that the list stays quiet. */
+.history-tools {
+  display: flex;
+  min-width: 64px;
+  justify-content: flex-end;
+  color: var(--muted);
+  opacity: 0;
+}
+
+.history-row:hover .history-tools,
+.history-row:focus-within .history-tools {
+  opacity: 1;
+}
+
+.history-tools .glossa-tool:hover {
+  background: var(--surface);
+}
+
+.history-tools .glossa-tool:focus-visible {
+  outline-color: var(--accent);
+}
+
+/* The card is as light as the page here, so an edge sets it off. */
+.history-list .glossa-card {
+  z-index: 1;
+  border: 1px solid var(--glossa-rule);
+}
+
+.history-earlier {
+  display: flex;
+  margin: 0 auto 8px;
+}
+
+.history-newest {
+  position: fixed;
+  right: 28px;
+  bottom: 20px;
+}

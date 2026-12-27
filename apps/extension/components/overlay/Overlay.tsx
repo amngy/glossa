@@ -7,7 +7,7 @@ import { MAX_SUBTITLE_POSITION } from '@/lib/settings';
 import { useStore, type Store } from '@/lib/store';
 import { vocabKey } from '@/lib/vocab-store';
 import { LIVE_INDEX, PREVIOUS_LINE_SECONDS, TRANSCRIPT_KEY, type SubtitleController } from './controller';
-import { DownloadIcon, FileIcon, MouseIcon, NextIcon, PauseLineIcon, PreviousIcon, ReplayIcon, SettingsIcon, SparkleIcon, TranslateIcon } from './icons';
+import { DownloadIcon, FileIcon, HistoryIcon, MouseIcon, NextIcon, PauseLineIcon, PreviousIcon, ReplayIcon, SettingsIcon, SparkleIcon, TranslateIcon } from './icons';
 import type { CardAnchor, CardState, OverlayState } from './state';
 import { WordCard } from './WordCard';
 import { findWord, positionOf } from './word-focus';
@@ -39,7 +39,7 @@ function startMove(event: PointerEvent, controller: SubtitleController, rootRef:
   handle.addEventListener('pointercancel', end);
 }
 
-function useAnchor(subsRef: RefObject<HTMLDivElement>, rootRef: RefObject<HTMLDivElement>) {
+export function useAnchor(subsRef: RefObject<HTMLDivElement>, rootRef: RefObject<HTMLDivElement>) {
   return (element: Element): CardAnchor => {
     const box = subsRef.current!.getBoundingClientRect();
     const root = rootRef.current!.getBoundingClientRect();
@@ -104,7 +104,7 @@ const LINE_GAP_MS = 600;
  * Keeps the focus where the keyboard is picking words: on the word, or on its card while that's open.
  * Real focus, so that screen readers follow it and Tab goes on from there.
  */
-function usePickingFocus(rootRef: RefObject<HTMLDivElement>, { picking, card }: OverlayState, controller: SubtitleController) {
+export function usePickingFocus(rootRef: RefObject<HTMLDivElement>, { picking, card }: OverlayState, controller: SubtitleController) {
   const focusedFor = useRef<string>();
   useLayoutEffect(() => {
     const root = rootRef.current;
@@ -128,7 +128,19 @@ function usePickingFocus(rootRef: RefObject<HTMLDivElement>, { picking, card }: 
   });
 }
 
-function Line({
+/** Picking ends when the focus leaves the overlay (Tab, a click on the page), not when the window loses it. */
+export function pickingFocusOut(event: FocusEvent, controller: SubtitleController): void {
+  const root = event.currentTarget as HTMLElement;
+  if (event.relatedTarget && !root.contains(event.relatedTarget as Node)) return controller.stopPicking();
+  // The focused button or card may just have gone, and the focus moves on once that's drawn.
+  setTimeout(() => {
+    const inside = root.contains((root.getRootNode() as ShadowRoot | Document).activeElement);
+    const { picking } = controller.store.get();
+    if (picking && !inside && findWord(root, picking) && document.hasFocus()) controller.stopPicking();
+  });
+}
+
+export function Line({
   cue,
   index,
   state,
@@ -227,7 +239,7 @@ function Line({
   );
 }
 
-function translates({ settings, track }: OverlayState): boolean {
+export function translates({ settings, track }: OverlayState): boolean {
   return !!track && settings.translationDisplay !== 'hide' && baseLanguage(track.lang) !== baseLanguage(settings.nativeLanguage);
 }
 
@@ -239,7 +251,7 @@ function Retry({ message, onClick }: { message: string; onClick: () => void }) {
   );
 }
 
-function Translation({ index, state, controller }: { index: number; state: OverlayState; controller: SubtitleController }) {
+export function Translation({ index, state, controller }: { index: number; state: OverlayState; controller: SubtitleController }) {
   const { settings } = state;
   if (!translates(state)) return null;
 
@@ -438,6 +450,11 @@ function Toolbar({
           ))}
         </select>
       )}
+      {controller.openHistory && track && (
+        <button class="glossa-tool" title="History of lines (H)" aria-label="History of lines" onMouseDown={keepFocus} onClick={() => controller.openHistory?.()}>
+          <HistoryIcon />
+        </button>
+      )}
       {state.trackKey === TRANSCRIPT_KEY && !!track?.cues.length && (
         <button
           class="glossa-tool"
@@ -503,18 +520,6 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
 
   if (!visible) return null;
 
-  /** Picking ends when the focus leaves the overlay (Tab, a click on the page), not when the window loses it. */
-  const onFocusOut = (event: FocusEvent) => {
-    const root = event.currentTarget as HTMLElement;
-    if (event.relatedTarget && !root.contains(event.relatedTarget as Node)) return controller.stopPicking();
-    // The focused button or card may just have gone, and the focus moves on once that's drawn.
-    setTimeout(() => {
-      const inside = root.contains((root.getRootNode() as ShadowRoot | Document).activeElement);
-      const { picking } = controller.store.get();
-      if (picking && !inside && findWord(root, picking) && document.hasFocus()) controller.stopPicking();
-    });
-  };
-
   const live = state.live;
   const cue = live ? live.cue : track && displayIndex >= 0 ? track.cues[displayIndex] : undefined;
   const cueIndex = live ? LIVE_INDEX : displayIndex;
@@ -539,7 +544,7 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
     : {};
 
   return (
-    <div ref={rootRef} class="glossa-root" style={{ '--glossa-font-size': `${fontSize}px`, ...placement }} onFocusOut={onFocusOut}>
+    <div ref={rootRef} class="glossa-root" style={{ '--glossa-font-size': `${fontSize}px`, ...placement }} onFocusOut={(event) => pickingFocusOut(event, controller)}>
       <div
         ref={subsRef}
         class={`glossa-subs${state.hovering || state.controlsVisible || state.picking ? ' glossa-show-toolbar' : ''}${state.card ? ' glossa-has-card' : ''}${showsMeaning(state) ? (state.card!.cueIndex === cueIndex ? ' glossa-has-meaning' : ' glossa-has-meaning-above') : ''}${growing ? ' glossa-growing' : ''}`}

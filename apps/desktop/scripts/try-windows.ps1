@@ -60,6 +60,12 @@ Send-Keys 0x1B; $steps['Esc on the word'] = [Native.User]::GetForegroundWindow()
 Send-Keys $shortcut; $steps['the shortcut again'] = [Native.User]::GetForegroundWindow() -eq $overlay
 Send-Keys $shortcut; $steps['the shortcut to stop'] = [Native.User]::GetForegroundWindow() -eq $before
 Save-Picture '7-key-done'
+# The history's own window opens with the keyboard, and the lookup's end doesn't take it away again.
+Send-Keys $shortcut; Send-Keys 0x48; Start-Sleep 4
+$history = [Native.User]::FindWindow([NullString]::Value, 'Glossa history')
+$steps['H for the history'] = $history -ne [IntPtr]::Zero -and [Native.User]::GetForegroundWindow() -eq $history
+Send-Keys 0x45; Send-Keys 0x26; Send-Keys 0x0D; Start-Sleep 1; Save-Picture '8-history'
+Send-Keys 0x1B; $steps['a word in the history'] = [Native.User]::GetForegroundWindow() -eq $history
 $steps.GetEnumerator() | ForEach-Object { Write-Host "Keyboard after $($_.Key): $(if ($_.Value) { 'as expected' } else { 'WRONG' })" }
 Write-Host ('Overlay {0}, extended style 0x{1:X}' -f $overlay, [Native.User]::GetWindowLong($overlay, -20))
 Get-Content "$PSScriptRoot\app.log" -ErrorAction SilentlyContinue

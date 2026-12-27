@@ -24,7 +24,7 @@ export default defineConfig({
     target: 'es2022',
     // Pinyin's dictionary and the Anthropic SDK; it loads from disk, so size matters little.
     chunkSizeWarningLimit: 1500,
-    rollupOptions: { input: { overlay: here('./index.html'), settings: here('./settings.html') } },
+    rollupOptions: { input: { overlay: here('./index.html'), settings: here('./settings.html'), history: here('./history.html') } },
   },
   test: { environment: 'node' },
 });

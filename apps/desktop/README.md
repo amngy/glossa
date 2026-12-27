@@ -26,8 +26,8 @@ For a build of the newest change instead, open the newest green run of
    language, up to twice that between two others. Or choose LibreTranslate, DeepL or an AI model.
 3. Play something. Words show up grey while they're spoken and turn white once they're settled.
 
-Glossa has no window of its own. Its icon by the clock has a menu: **Start** or **Stop listening**, **Move to
-the next screen**, **Settings** and **Quit**.
+Glossa has no window of its own. Its icon by the clock has a menu: **Start** or **Stop listening**, **History**,
+**Move to the next screen**, **Settings** and **Quit**.
 
 - **Hovering over a line pauses what plays**, and it goes on when the mouse leaves or the card closes. This
   uses Windows' media controls, the same as the play key on a keyboard, so it works for apps that take part,
@@ -35,6 +35,8 @@ the next screen**, **Settings** and **Quit**.
   and catches up afterwards.
 - **Previous line** shows what was said before; the sound can't be rewound. It returns to now when the mouse
   leaves or you press Next.
+- **History:** the clock button in the toolbar opens a window with every finished line since you started Glossa
+  and its translation. [More below](#history).
 - **Without the mouse,** press **Windows + Alt + E**, in any app. Glossa pauses what plays and frames a word, in the
   last line if none is on screen. The arrow keys move, Enter opens the word's card, and A and D go to earlier and later
   lines, all [as in the browser](../../docs/features.md#keyboard-shortcuts-while-watching). Esc or the shortcut ends it,
@@ -47,6 +49,15 @@ the next screen**, **Settings** and **Quit**.
   [reported](https://github.com/microsoft/Windows-classic-samples/issues/414) to need this.
 - **When the sound pauses,** the last line stays on screen, and the sentence goes on where it stopped. The line
   hides when you switch to another window.
+
+### History
+
+Scroll back to something you missed. Words work as they do in the subtitles: click one for its card, and save it with
+the star, together with its line. Point at a line for buttons that translate it, if it isn't yet, or explain it with AI.
+By keyboard, press **Windows + Alt + E** and then <kbd>H</kbd> to open it. In it, <kbd>E</kbd> picks a word of the newest
+line, the arrow keys go to other words and lines, <kbd>Enter</kbd> opens the card and <kbd>Esc</kbd> closes it.
+
+Subtitles go on while the window is open. **Clear** forgets the lines, and so does quitting Glossa.
 
 ### The built-in translator
 
@@ -130,7 +141,8 @@ On GitHub's Windows machines, with every change to the app:
 
 - The app runs over another window with scripted lines: they show, hovering holds a line, a click opens the
   word's card with its Wiktionary entry, the window below keeps the keyboard, and the taskbar stays. Windows + Alt + E brings
-  the keyboard to Glossa, a word is looked up, and the window below gets the keyboard back.
+  the keyboard to Glossa, a word is looked up, and the window below gets the keyboard back. H opens the history, which
+  then has the keyboard.
 - The engine and the model download, and a recording made with Windows' own (English) voice is recognised with
   every word right, 1.2 to 2.2 times faster than real time on 4 processor cores. A much slower PC can't keep
   up; Glossa then says that it skipped some speech.
@@ -142,8 +154,9 @@ The extension was added to Chromium on Linux with the steps above, and picked up
 at a restart and from the popup. There it also shared words with the app
 both ways, with the app open and closed. Edge, Brave and Firefox on Windows haven't been tried.
 
-Not tried yet: AMD and Intel graphics cards, live sound in other languages than English and Hungarian, the
-second model without an NVIDIA graphics card, video players other than a browser, more than one screen, and calls.
+Not tried yet: the history window on a real PC, AMD and Intel graphics cards, live sound in other languages than
+English and Hungarian, the second model without an NVIDIA graphics card, video players other than a browser, more than
+one screen, and calls.
 
 ## Not here yet
 
@@ -157,8 +170,8 @@ second model without an NVIDIA graphics card, video players other than a browser
 ## Privacy
 
 The PC's sound goes from Windows to the speech engine inside the app. It's never saved and never leaves your
-computer. The recognised lines are kept only while Glossa is open, unless you save them with the download
-button or save a word, which keeps its sentence.
+computer. The recognised lines are kept only in memory, until you quit Glossa or press **Clear** in the history, unless you save
+them with the download button or save a word, which keeps its sentence.
 
 What goes out is the same as with the extension: requests to the translator, AI model and dictionary
 (Wiktionary) you use. Pressing **Download** fetches the speech engine
@@ -214,6 +227,8 @@ src/controller.ts     DesktopController: shows the lines, goes back to earlier o
 src/keyboard.ts       Looking up words with the keyboard: when its shortcut is reserved, and giving the keyboard back
 src/player.ts         PcPlayer: what the controller expects of a <video>, on the clock and the media controls
 src/held.ts           What's said while a line is held
+src/history.ts        LineHistory: every finished line, kept by the overlay window
+src/history-window.tsx The history window, which gets them from there; history-controller.ts looks up its words
 src/click-through.ts  Lets the mouse through except over Glossa's own parts
 src/background.ts     The extension's background worker, in the page: translators, AI models, Wiktionary
 src/shim/imports.ts   What the extension imports from WXT: storage, messaging, the page's lifetime
