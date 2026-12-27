@@ -3,6 +3,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { OPENAI_PRESETS } from '@/lib/ai-presets';
 import { LanguagePicker } from '@/components/LanguagePicker';
+import { StylePicker } from '@/components/StylePicker';
 import { sendMessage } from '@/lib/messages';
 import {
   getSecrets,
@@ -101,7 +102,7 @@ const TRANSLATORS: { value: TranslatorChoice; title: string; description: string
 const PROVIDERS: { value: AiProvider; title: string }[] = [
   { value: 'none', title: 'None' },
   { value: 'built-in', title: 'Built-in browser AI (on this device; Chrome on computers)' },
-  { value: 'openai-compatible', title: 'Ollama, LM Studio or another OpenAI-compatible server' },
+  { value: 'openai-compatible', title: 'ChatGPT, Gemini, DeepSeek, Ollama or another service or server' },
   { value: 'anthropic', title: 'Claude (Anthropic API)' },
 ];
 
@@ -126,7 +127,10 @@ function AiSettings({ settings, secrets, setSecrets }: { settings: SettingsValue
               value={preset?.id ?? ''}
               onChange={(event) => {
                 const next = OPENAI_PRESETS.find((p) => p.id === event.currentTarget.value);
-                if (next) setAi({ baseUrl: next.baseUrl, model: next.model || ai.model });
+                if (!next) return;
+                // The key belongs to the service before.
+                setSecrets({ openaiCompatibleApiKey: '' });
+                setAi({ baseUrl: next.baseUrl, model: next.model });
               }}
             >
               <option value="">Other</option>
@@ -143,7 +147,7 @@ function AiSettings({ settings, secrets, setSecrets }: { settings: SettingsValue
           <Field label="Model">
             <input type="text" value={ai.model} placeholder="gemma4:e4b" onChange={(event) => setAi({ model: event.currentTarget.value.trim() })} />
           </Field>
-          <Field label={preset?.needsKey ? 'API key' : 'API key (if the server needs one)'}>
+          <Field label={preset?.needsKey ? 'API key' : 'API key (if the server needs one)'} hint={preset?.keyUrl && `Get a key from ${preset.keyUrl.replace('https://', '')}`}>
             <input
               type="password"
               autocomplete="off"
@@ -297,13 +301,14 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
             <option value="hide">Hide</option>
           </select>
         </Field>
+        <StylePicker settings={settings} onChange={set} />
         <Field label={`Text size: ${Math.round(settings.fontScale * 100)}%`}>
           <input type="range" min="0.6" max="1.8" step="0.1" value={settings.fontScale} onInput={(event) => set({ fontScale: Number(event.currentTarget.value) })} />
         </Field>
         <Field label={`Background: ${Math.round(settings.panelOpacity * 100)}%`}>
-          <input type="range" min="0" max="1" step="0.04" value={settings.panelOpacity} onInput={(event) => set({ panelOpacity: Number(event.currentTarget.value) })} />
+          <input type="range" min="0" max="1" step="0.02" value={settings.panelOpacity} onInput={(event) => set({ panelOpacity: Number(event.currentTarget.value) })} />
         </Field>
-        <Check label="High contrast (also on when your system asks for it)" checked={settings.highContrast} onChange={(highContrast) => set({ highContrast })} />
+        <Check label="High contrast, instead of the style (also on when your system asks for it)" checked={settings.highContrast} onChange={(highContrast) => set({ highContrast })} />
         <Field label="Screen reader">
           <select value={settings.announceLines} onChange={(event) => set({ announceLines: event.currentTarget.value as SettingsValue['announceLines'] })}>
             <option value="off">Don’t read new lines</option>

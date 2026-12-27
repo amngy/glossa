@@ -4,7 +4,8 @@ import { createShadowRootUi, defineContentScript } from '#imports';
 import { render } from 'preact';
 import { Overlay } from '@/components/overlay/Overlay';
 import { initialState } from '@/components/overlay/state';
-import { loadOverlayFontFor } from '@/lib/overlay-font';
+import { provideTranslator } from '@/lib/local-translator';
+import { loadOverlayFontFor, loadStyleFont } from '@/lib/overlay-font';
 import { getSettings } from '@/lib/settings';
 import { createStore } from '@/lib/store';
 import { YouTubeController } from './controller';
@@ -13,8 +14,10 @@ export default defineContentScript({
   matches: ['*://www.youtube.com/*', '*://m.youtube.com/*'],
   cssInjectionMode: 'ui',
   async main(ctx) {
+    provideTranslator();
     const store = createStore(initialState(await getSettings()));
     loadOverlayFontFor(store);
+    loadStyleFont(store);
     const controller = new YouTubeController(ctx, store);
 
     const ui = await createShadowRootUi(ctx, {

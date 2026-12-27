@@ -28,6 +28,8 @@ pnpm sizes
 - **`apps/desktop`** is the desktop app (Tauri). It imports the extension's overlay and `lib/` as they are,
   through small stand-ins for WXT's imports in `src/shim`, so keep browser-extension APIs out of the overlay.
 
+- **`packages/translator`** is the built-in translator (Rust) of the desktop app and of the extension for Firefox.
+
 ## Guidelines
 
 - **Privacy first.** Don't add analytics, remote logging, or network requests the user didn't choose.

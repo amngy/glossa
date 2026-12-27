@@ -7,6 +7,7 @@ import {
   packVoiceInput, pickVoice,
   LruCache,
   normalizeOpenAIBaseUrl,
+  listOpenAIModels,
   OpenAICompatibleChatModel,
   parseWiktionaryResponse,
   WiktionaryDictionary,
@@ -113,6 +114,32 @@ describe('WiktionaryDictionary', () => {
     const entries = await new WiktionaryDictionary().lookup('映画を見た', 'ja');
     expect(entries[0]?.senses[0]?.definition).toBe('movie');
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  /** As Wiktionary writes it, with the grammar links left out. */
+  const formOf = (text: string, base: string, after = '') =>
+    `<span class="form-of-definition use-with-mention">${text} of <span class="form-of-definition-link"><i class="Latn mention"><a rel="mw:WikiLink" href="/wiki/${base}#X" title="${base}">${base}</a></i></span></span>${after}`;
+  const serve = (pages: Record<string, unknown>) =>
+    vi.fn(async (url: string) => {
+      const page = pages[decodeURIComponent(url.split('/').at(-1)!)];
+      return page ? new Response(JSON.stringify(page)) : new Response('', { status: 404 });
+    });
+
+  it('adds what the base word means to an inflected form', async () => {
+    vi.stubGlobal('fetch', serve({
+      fui: { es: [{ partOfSpeech: 'Verb', definitions: [{ definition: formOf('preterite', 'ir') }, { definition: formOf('preterite', 'ser') }] }] },
+      ir: { es: [{ partOfSpeech: 'Noun', definitions: [{ definition: 'x' }] }, { partOfSpeech: 'Verb', definitions: [{ definition: 'to go' }, { definition: 'to leave.' }, { definition: 'to be going to' }] }] },
+    }));
+    const [entry] = await new WiktionaryDictionary().lookup('Fui', 'es');
+    expect(entry?.senses.map((sense) => sense.definition)).toEqual(['preterite of ir: to go; to leave', 'preterite of ser']);
+  });
+
+  it('asks for no base word when the form comes with its meaning', async () => {
+    const fetch = serve({ 食べた: { ja: [{ partOfSpeech: 'Verb', definitions: [{ definition: formOf('past tense form', '食べる', '<link rel="mw:PageProp/Category">; ate') }] }] } });
+    vi.stubGlobal('fetch', fetch);
+    const [entry] = await new WiktionaryDictionary().lookup('食べた', 'ja');
+    expect(entry?.senses[0]?.definition).toBe('past tense form of 食べる; ate');
+    expect(fetch.mock.calls.some(([url]) => url.endsWith(encodeURIComponent('食べる')))).toBe(false);
   });
 
   it("doesn't show a compound's first kanji as the compound", async () => {
@@ -245,6 +272,25 @@ describe('OpenAICompatibleChatModel', () => {
     const [url, init] = fetch.mock.calls[0]!;
     expect(url).toBe('http://localhost:11434/api/chat');
     expect(JSON.parse(init.body)).toMatchObject({ think: false, options: { num_ctx: 4096, temperature: 0.2 } });
+  });
+
+  it('asks hosted reasoning models for a quick reply, and remembers what a model refuses', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(reply({ error: { message: "Unsupported parameter: 'reasoning_effort'" } }, 400))
+      .mockImplementation(async () => reply({ choices: [{ message: { content: 'Hi' } }] }));
+    vi.stubGlobal('fetch', fetch);
+    const config = { baseUrl: 'https://api.openai.com/v1', model: 'old-model' };
+    expect(await new OpenAICompatibleChatModel(config).complete('', 'prompt')).toBe('Hi');
+    expect(await new OpenAICompatibleChatModel(config).complete('', 'prompt')).toBe('Hi');
+    expect(fetch.mock.calls.map(([, init]) => JSON.parse(init.body).reasoning_effort)).toEqual(['none', undefined, undefined]);
+  });
+
+  it('lists the models of a server', async () => {
+    const fetch = vi.fn().mockResolvedValue(reply({ data: [{ id: 'models/gemini-b' }, { id: 'a' }] }));
+    vi.stubGlobal('fetch', fetch);
+    expect(await listOpenAIModels({ baseUrl: 'http://localhost:11434', apiKey: 'k' })).toEqual(['a', 'gemini-b']);
+    expect(fetch).toHaveBeenCalledWith('http://localhost:11434/v1/models', { headers: { Authorization: 'Bearer k' } });
   });
 
   it('retries without temperature when a server rejects it', async () => {

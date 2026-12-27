@@ -129,6 +129,7 @@ export function startBackground(): void {
         .explain({ kind: 'word', word: 'amigos', sentence: '¡Hola, amigos!', lang: 'es', explainIn: settings.nativeLanguage })
         .catch((error: unknown) => Promise.reject(describeError(error)));
     },
+    aiModels: notHere,
     async testTranslator() {
       const settings = await getSettings();
       return (await createTranslator())
@@ -151,7 +152,10 @@ export function startBackground(): void {
     // Pinyin is built in; Japanese readings need the extension's pack, which isn't here yet.
     readings: ({ text, lang }) => (baseLanguage(lang) === 'zh' ? Promise.resolve(chineseReadings(text)) : notHere()),
     // The offline voice pack isn't here: Listen uses the system's own voices.
-    speak: async () => false,
+    speak: async () => ({ spoken: false, pack: false }),
+    // The overlay asks the app itself (translator.ts).
+    translatorStatus: notHere,
+    translatorTranslate: notHere,
     onDeviceStatus: notHere,
     onDeviceDownload: notHere,
     onDeviceDelete: notHere,

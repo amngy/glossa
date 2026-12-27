@@ -6,6 +6,7 @@ import '@/assets/page.css';
 import '@/entrypoints/options/style.css';
 import { apiLanguage, languageName } from '@glossa/core';
 import { PageHeader } from '@/components/Logo';
+import { StylePicker } from '@/components/StylePicker';
 import { OPENAI_PRESETS } from '@/lib/ai-presets';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import { sendMessage } from '@/lib/messages';
@@ -440,7 +441,7 @@ function App({ initial, initialSecrets, secretsError }: { initial: Settings; ini
         <Field label="Model">
           <select value={settings.ai.provider} onChange={(event) => saveAi({ provider: event.currentTarget.value as Settings['ai']['provider'] })}>
             <option value="none">None</option>
-            <option value="openai-compatible">Ollama, LM Studio or another server</option>
+            <option value="openai-compatible">ChatGPT, Gemini, DeepSeek, Ollama or another service or server</option>
             <option value="anthropic">Claude (Anthropic API key)</option>
             {(settings.ai.provider === 'built-in' || settings.ai.provider === 'on-device') && (
               <option value={settings.ai.provider}>Browser model (not in the desktop app)</option>
@@ -454,7 +455,10 @@ function App({ initial, initialSecrets, secretsError }: { initial: Settings; ini
                 value={preset?.id ?? 'custom'}
                 onChange={(event) => {
                   const next = OPENAI_PRESETS.find((p) => p.id === event.currentTarget.value);
-                  if (next) saveAi({ baseUrl: next.baseUrl, model: settings.ai.model || next.model });
+                  if (!next) return;
+                  // The key belongs to the server before.
+                  saveSecret({ openaiCompatibleApiKey: '' });
+                  saveAi({ baseUrl: next.baseUrl, model: next.model });
                 }}
               >
                 {OPENAI_PRESETS.map((p) => (
@@ -471,7 +475,7 @@ function App({ initial, initialSecrets, secretsError }: { initial: Settings; ini
             <Field label="Model name">
               <input type="text" value={settings.ai.model} placeholder={preset?.model} onChange={(event) => saveAi({ model: event.currentTarget.value.trim() })} />
             </Field>
-            <Field label="API key (if the server needs one)">
+            <Field label={preset?.needsKey ? 'API key' : 'API key (if the server needs one)'} hint={preset?.keyUrl && `Get a key from ${preset.keyUrl.replace('https://', '')}`}>
               <input type="password" value={secrets.openaiCompatibleApiKey} onChange={(event) => saveSecret({ openaiCompatibleApiKey: event.currentTarget.value.trim() })} />
             </Field>
           </>
@@ -490,15 +494,16 @@ function App({ initial, initialSecrets, secretsError }: { initial: Settings; ini
       </Section>
 
       <Section title="Look">
+        <StylePicker settings={settings} onChange={save} />
         <Field label={`Text size: ${Math.round(settings.fontScale * 100)}%`} hint="Above 100%, the word card and the toolbar grow too.">
           <input type="range" min="0.6" max="1.8" step="0.1" value={settings.fontScale} onInput={(event) => save({ fontScale: Number(event.currentTarget.value) })} />
         </Field>
         <Field label={`Background: ${Math.round(settings.panelOpacity * 100)}%`} hint="How solid the panel behind the subtitles is.">
-          <input type="range" min="0" max="1" step="0.04" value={settings.panelOpacity} onInput={(event) => save({ panelOpacity: Number(event.currentTarget.value) })} />
+          <input type="range" min="0" max="1" step="0.02" value={settings.panelOpacity} onInput={(event) => save({ panelOpacity: Number(event.currentTarget.value) })} />
         </Field>
         <label class="switch">
           <input type="checkbox" checked={settings.highContrast} onChange={(event) => save({ highContrast: event.currentTarget.checked })} />
-          High contrast (also on when Windows asks for it)
+          High contrast, instead of the style (also on when Windows asks for it)
         </label>
       </Section>
 

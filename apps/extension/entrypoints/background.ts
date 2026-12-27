@@ -1,19 +1,23 @@
 import { browser, defineBackground } from '#imports';
-import { baseLanguage, chineseReadings, COMPANION_HOST, decodePcm, LlmDictionary, LlmExplainer, LlmGlosser, LruCache, packVoiceInput, WiktionaryDictionary } from '@glossa/core';
+import { baseLanguage, chineseReadings, COMPANION_HOST, decodePcm, listOpenAIModels, LlmDictionary, LlmExplainer, LlmGlosser, LruCache, packVoiceInput, ProviderError, WiktionaryDictionary } from '@glossa/core';
 import { COMPANION_STREAM, CompanionSpeechModel, type CompanionStreamMessage } from '@/lib/companion';
 import { applyUpdate, updateWaiting } from '@/lib/app-update';
 import { isAsrEnvelope, type AsrEnvelope } from '@/lib/asr';
 import { handleMessages, type MessageMap } from '@/lib/messages';
-import { askOffscreen } from '@/lib/on-device-client';
+import { hearTab } from '@/lib/on-device-host';
+import { askOffscreen, onSpeech } from '@/lib/on-device-client';
 import { installedSpeechPack, isPackInstalled, VOICE_PACK } from '@/lib/packs';
+import { translateLocally } from '@/lib/local-translator-host';
 import { createChatModel, createTranslator, describeNetworkError } from '@/lib/providers';
 import { sharingStatus, startSharingWords, syncSharedWords } from '@/lib/shared-words';
+import { speak } from '@/lib/speech';
 import { syncServerRules } from '@/lib/server-rules';
 import { getSettings, updateSettings, watchSettings } from '@/lib/settings';
 import { originPattern } from '@/lib/permissions';
 import { spokenLanguageFor } from '@/lib/spoken-language';
 import { findDirectVideo, startTranscribing, TAB_CAPTURE, usesLookAhead } from '@/lib/transcribe';
 import { syncVideoSites, watchVideoSites } from '@/lib/video-sites';
+import { translatorStatus } from '@/lib/translation-models';
 import { changeWords } from '@/lib/vocab-store';
 
 export default defineBackground(() => {
@@ -62,7 +66,7 @@ export default defineBackground(() => {
     await browser.runtime.openOptionsPage();
   });
 
-  async function asrStart({ tabId, streamId, src, language, pack, phrases }: MessageMap['asrStart']['request']): Promise<null> {
+  async function asrStart({ tabId, streamId, src, fromTab, language, pack, phrases }: MessageMap['asrStart']['request']): Promise<null> {
     let notice: string | undefined;
     // Audio goes to the companion if it answers (tab audio only if it has a live engine); otherwise to the pack.
     if ((await getSettings()).companion) {
@@ -75,7 +79,7 @@ export default defineBackground(() => {
         notice = 'The desktop companion can’t take this audio, so the speech pack is used. Loading it…';
       }
     }
-    await askOffscreen({ type: 'asr-start', tabId, streamId, src, language, pack, notice, phrases });
+    await askOffscreen({ type: 'asr-start', tabId, streamId, src, fromTab, language, pack, notice, phrases });
     return null;
   }
 
@@ -136,6 +140,17 @@ export default defineBackground(() => {
         .catch((error: unknown) => Promise.reject(describeNetworkError(error)));
     },
 
+    async aiModels({ baseUrl, apiKey }) {
+      try {
+        // The address may not be saved yet.
+        const settings = await getSettings();
+        await syncServerRules({ ...settings, ai: { ...settings.ai, provider: 'openai-compatible', baseUrl } });
+        return { state: 'found', names: await listOpenAIModels({ baseUrl, apiKey }) };
+      } catch (error) {
+        return { state: 'failed', status: error instanceof ProviderError ? error.status : undefined };
+      }
+    },
+
     async testTranslator() {
       const settings = await getSettings();
       const translator = await createTranslator();
@@ -154,8 +169,12 @@ export default defineBackground(() => {
       return sharingStatus();
     },
 
-    async openOptions() {
-      await browser.runtime.openOptionsPage();
+    translatorStatus: ({ from, to }) => translatorStatus(from, to),
+    translatorTranslate: (request) => cached(`l|${request.from}>${request.to}|${JSON.stringify([request.text, request.sentence])}`, () => translateLocally(request)),
+
+    async openOptions({ page }) {
+      if (page) await browser.tabs.create({ url: `${browser.runtime.getURL('/options.html')}#${page}` });
+      else await browser.runtime.openOptionsPage();
       return null;
     },
 
@@ -168,10 +187,13 @@ export default defineBackground(() => {
       baseLanguage(lang) === 'zh' ? chineseReadings(text) : cached(`r|${text}`, () => askOffscreen({ type: 'readings', text })),
 
     async speak({ text, lang }) {
+      // Firefox: this is a page, with the system's voices.
+      if (import.meta.env.FIREFOX && (await speak(text, lang))) return { spoken: true, pack: false };
       const pieces = packVoiceInput(text, lang);
-      if (!pieces?.length || !browser.offscreen || !(await isPackInstalled(VOICE_PACK))) return false;
+      if (!pieces?.length) return { spoken: false, pack: false };
+      if (!(await isPackInstalled(VOICE_PACK))) return { spoken: false, pack: true };
       await askOffscreen({ type: 'speak', pieces });
-      return true;
+      return { spoken: true, pack: false };
     },
 
     asrStart,
@@ -229,11 +251,17 @@ export default defineBackground(() => {
     port.onDisconnect.addListener(() => stream?.stop());
   });
 
-  // Recognised lines come from the offscreen document and belong to the tab that was listened to.
-  browser.runtime.onMessage.addListener((message: unknown, sender) => {
-    if (sender.id !== browser.runtime.id || !isAsrEnvelope(message)) return;
+  // Recognised lines belong to the tab that was listened to.
+  const passToTab = (message: AsrEnvelope) => {
     if (message.event.kind === 'loading') asrTab = message.tabId;
     else if (message.event.kind === 'stopped' || message.event.kind === 'error') asrTab = null;
     void browser.tabs.sendMessage(message.tabId, message).catch(() => {});
+  };
+  if (import.meta.env.FIREFOX) onSpeech(passToTab);
+  browser.runtime.onMessage.addListener((message: unknown, sender) => {
+    if (sender.id !== browser.runtime.id) return;
+    // Chrome's offscreen document hears the tab itself, and sends the lines here.
+    if (import.meta.env.FIREFOX) hearTab(message, sender.tab?.id);
+    else if (isAsrEnvelope(message)) passToTab(message);
   });
 });

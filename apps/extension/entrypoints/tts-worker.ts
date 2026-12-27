@@ -6,10 +6,9 @@ import type { TtsWorkerReply, TtsWorkerRequest } from '@/lib/tts';
 
 /**
  * Runs the offline voice (Supertonic 3 with transformers.js, on the CPU as WebAssembly) on this device.
- * Started as a worker by the offscreen document. Everything comes from the installed voice pack.
+ * Started as a worker by lib/tts-player.ts. Everything comes from the installed voice pack.
  */
 export default defineUnlistedScript({
-  exclude: ['firefox'],
   main() {
     usePacksForModels();
 

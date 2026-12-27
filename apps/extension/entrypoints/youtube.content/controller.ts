@@ -62,6 +62,7 @@ export function chooseDefaultTrack(tracks: CaptionTrackInfo[]): CaptionTrackInfo
 
 /** Connects YouTube's player to the overlay: loads its captions through the page hook and sizes the overlay. */
 export class YouTubeController extends SubtitleController {
+  override readonly hasLineList = true;
   private videoId: string | null = null;
   private trackUrl: URL | null = null;
   private loadedTrackKey: string | null = null;

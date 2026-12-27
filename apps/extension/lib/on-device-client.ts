@@ -1,9 +1,11 @@
 import { browser, type Browser } from '#imports';
 import type { ChatModel } from '@glossa/core';
+import type { AsrEnvelope } from './asr';
 import type { OffscreenEnvelope, OffscreenMessage, OffscreenReply } from './on-device';
+import { runOnDevice } from './on-device-host';
 import { findOnDeviceModel } from './on-device-models';
 
-/** Background side of the on-device model, which runs in an offscreen document (see entrypoints/offscreen). */
+/** Background side of what runs in Chrome's offscreen document (lib/on-device-host.ts), or right here in Firefox. */
 
 const OFFSCREEN_PATH = '/offscreen.html';
 let creating: Promise<void> | undefined;
@@ -42,7 +44,13 @@ async function send(request: OffscreenMessage): Promise<OffscreenReply | undefin
   }
 }
 
+/** Firefox: what speech recognition has to say goes here, as a message of the background's own wouldn't reach it. */
+let tell: (message: AsrEnvelope) => void = () => {};
+export const onSpeech = (listener: typeof tell): void => void (tell = listener);
+
 export async function askOffscreen<T>(request: OffscreenMessage): Promise<T> {
+  // Firefox's background is a page already.
+  if (import.meta.env.FIREFOX) return (await runOnDevice(request, tell)) as T;
   await ensureOffscreen();
   const reply = await send(request);
   if (!reply) throw new Error('Glossa’s on-device model didn’t respond. Try again.');

@@ -1,10 +1,10 @@
 import { browser, type ContentScriptContext } from '#imports';
 import {
-  packVoiceInput,
   addTranscribedCues,
   BrowserTranslator,
   endsSentence,
   HeardSpans,
+  joinRows,
   joinSentences,
   joinText,
   lineLength,
@@ -36,10 +36,12 @@ import {
   type SubtitleTrack,
   type TranslationRequest,
 } from '@glossa/core';
-import { isAsrEnvelope, type AheadPlayhead, type AsrEvent } from '@/lib/asr';
+import { isAsrEnvelope, type AheadPlayhead, type AsrEvent, type PageAudio } from '@/lib/asr';
 import { detectLanguage } from '@/lib/detect-language';
+import { downloadPage, downloadsInSettings } from '@/lib/local-translator';
 import { sendMessage } from '@/lib/messages';
-import { speak as speakAloud } from '@/lib/speech';
+import { noVoice, speak as speakAloud } from '@/lib/speech';
+import { hearVideo } from '@/lib/page-audio';
 import { MAX_SUBTITLE_POSITION, updateSettings, watchSettings, type Settings, type TranslationDisplay } from '@/lib/settings';
 import type { Store } from '@/lib/store';
 import { loadTranscript, saveTranscript } from '@/lib/transcript-store';
@@ -201,6 +203,7 @@ export abstract class SubtitleController {
     // On the window, to come before the site's own listeners: some of the keys for picking words are player shortcuts too.
     this.ctx.addEventListener(window, 'keydown', (event) => this.onKeyDown(event), { capture: true });
     this.ctx.addEventListener(window, 'keyup', (event) => this.onKeyUp(event), { capture: true });
+    this.ctx.addEventListener(window, 'keypress', (event) => this.heldKeys.has(event.code) && event.stopPropagation(), { capture: true });
 
     const unwatchSettings = watchSettings((settings) => this.onSettingsChanged(settings));
     const setSaved = (words: { word: string; lang: string }[]) =>
@@ -231,6 +234,7 @@ export abstract class SubtitleController {
     this.ctx.addEventListener(window, 'pointermove', () => this.wake(), { capture: true, passive: true });
 
     this.store.set({ browserTranslatorMissing: !isBrowserTranslatorSupported() });
+    this.ctx.addEventListener(document, 'visibilitychange', () => document.visibilityState === 'visible' && this.retryDownloaded());
     this.onStart();
     this.nextFrame();
   }
@@ -468,6 +472,20 @@ export abstract class SubtitleController {
     return this.store.get().settings.translator !== 'browser' || isBrowserTranslatorSupported();
   }
 
+  /** The built-in translator lacks `lang`: the browser downloads it at a click, or the viewer in Glossa's settings. */
+  private needsPack(lang: string): LineTranslation {
+    return downloadsInSettings() ? { state: 'needs-download', lang } : { state: 'needs-click' };
+  }
+
+  /** Back from another tab, maybe from Glossa's settings: lines that waited for a download may have a translator now. */
+  private retryDownloaded(): void {
+    const { lineTranslations, displayIndex } = this.store.get();
+    const kept = new Map([...lineTranslations].filter(([, line]) => line.state !== 'needs-download'));
+    if (kept.size === lineTranslations.size) return;
+    this.store.set({ lineTranslations: kept });
+    if (displayIndex >= 0) this.ensureLineTranslation(displayIndex);
+  }
+
   private async translateLive(text: string, clicked = false): Promise<unknown> {
     const { track, settings } = this.store.get();
     if (!track || !this.hasTranslator() || settings.translationDisplay === 'hide' || baseLanguage(track.lang) === baseLanguage(settings.nativeLanguage)) {
@@ -478,7 +496,7 @@ export abstract class SubtitleController {
     if (settings.translator === 'browser' && !clicked) {
       const availability = await this.browserTranslator.availability(track.lang, settings.nativeLanguage);
       if (this.liveGeneration !== generation) return;
-      if (availability === 'downloadable' || availability === 'downloading') return this.setLineTranslation(LIVE_INDEX, { state: 'needs-click' });
+      if (availability === 'downloadable' || availability === 'downloading') return this.setLineTranslation(LIVE_INDEX, this.needsPack(track.lang));
     }
     // The previous translation stays on screen until this one arrives, so the line doesn't flicker.
     // The lines before it, without the unfinished one that `text` already starts with.
@@ -507,10 +525,51 @@ export abstract class SubtitleController {
     return subtitleContext([...earlier, { start: now, end: now, text: sentence }], earlier.length);
   }
 
+  // -------------------------------------------- listening in Firefox
+
+  private stopHearing: () => void = () => {};
+  private listeningCheck: ReturnType<typeof setInterval> | undefined;
+
+  /** Firefox has no tab capture, so the video's sound goes to the recogniser from here. */
+  private async hearVideo(): Promise<void> {
+    const send = (audio: { samples: Float32Array; startWall: number } | { error: string }) =>
+      void browser.runtime.sendMessage({ glossaPageAudio: true, ...audio } satisfies PageAudio).catch(() => {});
+    let stopped = false;
+    this.stopHearing = () => (stopped = true);
+    try {
+      // Just started, Glossa finds the video with the page's next frame.
+      for (let tries = 0; !this.video && tries < 20; tries++) await new Promise((resolve) => setTimeout(resolve, 100));
+      const video = this.video;
+      // Of a page's frames, the one with the video.
+      if (!video || stopped) return;
+      const stop = await hearVideo(video, (samples, startWall) => send({ samples, startWall }));
+      if (stopped) stop();
+      else this.stopHearing = stop;
+    } catch (error) {
+      if (!stopped) send({ error: errorMessage(error) });
+    }
+  }
+
+  /** Firefox stops Glossa's background page, and the recogniser in it, after half a minute without a message. */
+  private keepListening(): void {
+    if (!import.meta.env.FIREFOX) return;
+    clearInterval(this.listeningCheck);
+    this.listeningCheck = this.ctx.setInterval(() => {
+      if (!this.transcribing) return clearInterval(this.listeningCheck);
+      void sendMessage('asrStatus', null).then(({ tabId }) => {
+        if (tabId === null && this.transcribing) this.onAsrEvent({ kind: 'stopped' });
+      }, () => {});
+    }, 15_000) as unknown as ReturnType<typeof setInterval>;
+  }
+
   private onAsrEvent(event: AsrEvent): void {
     switch (event.kind) {
+      case 'capture':
+        void this.hearVideo();
+        break;
       case 'loading':
         this.transcribing = true;
+        this.keepListening();
         this.clock.record(Date.now(), this.video ? this.time(this.video) : 0, this.video?.playbackRate ?? 1);
         this.store.set({ notice: event.message });
         break;
@@ -566,6 +625,7 @@ export abstract class SubtitleController {
         break;
       case 'error':
         this.transcribing = false;
+        this.stopHearing();
         this.recognisingAhead = false;
         this.stopWaiting();
         this.endLiveLine();
@@ -573,6 +633,7 @@ export abstract class SubtitleController {
         break;
       case 'stopped': {
         this.transcribing = false;
+        this.stopHearing();
         this.recognisingAhead = false;
         this.stopWaiting();
         this.endLiveLine();
@@ -631,6 +692,8 @@ export abstract class SubtitleController {
       lineTranslations: new Map(),
       glosses: new Map(),
       displayIndex: -1,
+      lineIndex: -1,
+      reachedIndex: -1,
       card: undefined,
       picking: undefined,
       ...patch,
@@ -734,9 +797,10 @@ export abstract class SubtitleController {
 
       this.waitForLine(video, cues, time);
 
-      if (display !== state.displayIndex) {
-        this.store.set({ displayIndex: display });
-        this.translateAround(display);
+      const lineIndex = findCueIndexAtOrBefore(cues, time);
+      if (display !== state.displayIndex || lineIndex !== state.lineIndex) {
+        this.store.set({ displayIndex: display, lineIndex, reachedIndex: Math.max(state.reachedIndex, lineIndex) });
+        if (display !== state.displayIndex) this.translateAround(display);
       }
     }
 
@@ -853,6 +917,55 @@ export abstract class SubtitleController {
     if (target < track.cues.length) this.seekToCue(target);
   }
 
+  // ------------------------------------------------------- the list of all lines
+
+  /** Whether the overlay has a list of all lines. Where lines are only heard live, `openHistory` does that job. */
+  readonly hasLineList: boolean = false;
+  /** What had the focus before the list opened. */
+  private focusBeforeList: Element | null = null;
+  private listWantsFocus = false;
+  /** Set while the list is shown: takes a key pressed in it, and says whether it did. */
+  onListKey?: (event: KeyboardEvent, target: Element) => boolean;
+
+  /** Opens or closes the list. Opened with the keyboard, it takes the focus. */
+  toggleList(byKeyboard = false): void {
+    const { listOpen, card } = this.store.get();
+    if (listOpen) {
+      if (card?.anchor.listRow) this.closeCard();
+      this.leaveList();
+    } else {
+      this.stopPicking();
+      this.focusBeforeList = document.activeElement;
+      this.listWantsFocus = byKeyboard;
+    }
+    this.store.set({ listOpen: !listOpen });
+  }
+
+  /** Whether the list, just drawn, should take the focus. */
+  takeListFocus(): boolean {
+    const wanted = this.listWantsFocus;
+    this.listWantsFocus = false;
+    return wanted;
+  }
+
+  /** Gives the focus back to the page if the list has it. */
+  leaveList(): void {
+    this.giveFocusBack(this.focusBeforeList, '.glossa-list');
+  }
+
+  jumpToLine(index: number): void {
+    this.seekToCue(index);
+  }
+
+  togglePlaying(): void {
+    if (this.video?.paused) void this.video.play();
+    else this.video?.pause();
+  }
+
+  toggleHideUpcoming(): void {
+    void updateSettings({ hideUpcoming: !this.store.get().settings.hideUpcoming });
+  }
+
   hoverStart(): void {
     window.clearTimeout(this.hoverEndTimer);
     this.hoverEndTimer = undefined;
@@ -885,7 +998,13 @@ export abstract class SubtitleController {
    */
   private translate(text: string, from: string, extra?: Pick<TranslationRequest, 'sentence' | 'context'>): Promise<string> {
     const { settings } = this.store.get();
-    const request: TranslationRequest = { text, from, to: settings.nativeLanguage, ...extra };
+    const request: TranslationRequest = {
+      ...extra,
+      text: joinRows(text),
+      from,
+      to: settings.nativeLanguage,
+      ...(extra?.sentence ? { sentence: joinRows(extra.sentence) } : {}),
+    };
     // Called synchronously from click handlers so the built-in translator
     // still sees the user gesture it needs to download a language pack.
     if (settings.translator === 'browser') return this.browserTranslator.translate(request);
@@ -1041,7 +1160,8 @@ export abstract class SubtitleController {
     return findBestOverlap(translationTrack.cues, cue.start, cue.end)?.text;
   }
 
-  private lineTranslationText(index: number): string | undefined {
+  /** A line's translation, as far as there is one; asks for nothing. */
+  translationOf(index: number): string | undefined {
     const line = this.store.get().lineTranslations.get(index);
     const own = line?.state === 'done' ? line.value : undefined;
     return this.prefersOwnTranslator() ? (own ?? this.translationFromTrack(index)) : (this.translationFromTrack(index) ?? own);
@@ -1068,7 +1188,7 @@ export abstract class SubtitleController {
             state: 'error',
             message: 'The built-in translator doesn’t support this language pair.',
           });
-        } else this.setLineTranslation(index, { state: 'needs-click' });
+        } else this.setLineTranslation(index, this.needsPack(track.lang));
       });
       return;
     }
@@ -1159,15 +1279,21 @@ export abstract class SubtitleController {
       } else {
         this.translate(word, lang, { sentence: cue.text, context: this.contextOf({ cueIndex, sentence: cue.text }) }).then(
           (value) => this.updateCard(id, { translation: { state: 'done', value } }),
-          (error: unknown) => this.updateCard(id, { translation: { state: 'error', message: errorMessage(error) } }),
+          (error: unknown) => {
+            // Without the download, the check below says what to do.
+            const current = this.store.get().card?.translation;
+            if (!(current?.state === 'error' && current.page)) this.updateCard(id, { translation: { state: 'error', message: errorMessage(error) } });
+          },
         );
         if (settings.translator === 'browser') {
           void this.browserTranslator.availability(lang, settings.nativeLanguage).then((availability) => {
             const current = this.store.get().card;
-            if (current?.id !== id || current.translation.state !== 'loading') return;
+            if (current?.id !== id || current.translation.state === 'done') return;
             if (availability === 'downloadable' || availability === 'downloading') {
               this.updateCard(id, {
-                translation: { state: 'loading', message: 'Downloading the language pack (only needed once)…' },
+                translation: downloadsInSettings()
+                  ? { state: 'error', message: `${languageName(lang)} isn’t downloaded for the built-in translator yet.`, page: downloadPage(lang) }
+                  : { state: 'loading', message: 'Downloading the language pack (only needed once)…' },
               });
             }
           });
@@ -1200,7 +1326,7 @@ export abstract class SubtitleController {
     if (!track || !cue) return;
     this.pauseForCard();
     const id = ++this.cardSequence;
-    const translation = this.lineTranslationText(cueIndex);
+    const translation = this.translationOf(cueIndex);
     this.store.set({
       card: {
         id,
@@ -1290,10 +1416,15 @@ export abstract class SubtitleController {
     this.resumePlayback(resume);
     const before = this.focusBefore;
     this.focusBefore = null;
+    this.giveFocusBack(before, '.glossa-root');
+  }
+
+  /** Moves the focus from this part of the overlay to what had it before. */
+  private giveFocusBack(before: Element | null, from: string): void {
     const focused = document.activeElement;
     // The desktop app's overlay has no shadow root around it.
     const inOverlay = focused?.shadowRoot?.activeElement ?? focused;
-    if (!(inOverlay instanceof HTMLElement) || !inOverlay.closest('.glossa-root')) return; // the viewer moved it elsewhere
+    if (!(inOverlay instanceof HTMLElement) || !inOverlay.closest(from)) return; // the viewer moved it elsewhere
     // The site's player had it, usually: its shortcuts work on.
     if (before instanceof HTMLElement && before !== focused && before !== document.body) before.focus({ preventScroll: true });
     if (document.activeElement === focused) inOverlay.blur();
@@ -1316,7 +1447,7 @@ export abstract class SubtitleController {
       definition:
         card.entries.state === 'done' ? card.entries.value[0]?.senses[0]?.definition : undefined,
       sentence: card.sentence,
-      sentenceTranslation: this.lineTranslationText(card.cueIndex),
+      sentenceTranslation: this.translationOf(card.cueIndex),
       source: { ...this.source(time), time },
     });
   }
@@ -1350,19 +1481,15 @@ export abstract class SubtitleController {
     const id = this.store.get().card?.id;
     if (id === undefined) return;
     this.updateCard(id, { speechError: undefined });
-    if (await speakAloud(text, lang)) return;
+    // Firefox can hide the voices from pages (LibreWolf does), but not from Glossa's background page, so that speaks there.
+    if (!import.meta.env.FIREFOX && (await speakAloud(text, lang))) return;
     // No system voice: the offline voice pack, if the viewer installed it.
     try {
-      if (await sendMessage('speak', { text, lang })) return;
+      const { spoken, pack } = await sendMessage('speak', { text, lang });
+      if (!spoken) this.updateCard(id, { speechError: noVoice(lang, pack) });
     } catch (error) {
-      this.updateCard(id, { speechError: error instanceof Error ? error.message : String(error) });
-      return;
+      this.updateCard(id, { speechError: { message: errorMessage(error) } });
     }
-    // The pack needs an offscreen document, which Firefox lacks.
-    const orPack = !import.meta.env.FIREFOX && packVoiceInput(text, lang) ? ' Or install the offline voice in Glossa’s settings, under Optional packs.' : '';
-    this.updateCard(id, {
-      speechError: `No on-device ${languageName(lang)} voice is installed. Add one in your system’s speech settings.${orPack}`,
-    });
   }
 
   /** Saves the transcribed lines as a WebVTT file, named after the video. Only offered for the transcript. */
@@ -1404,8 +1531,9 @@ export abstract class SubtitleController {
     void updateSettings({ autoPause: !this.store.get().settings.autoPause });
   }
 
-  openSettings(): void {
-    void sendMessage('openOptions', null);
+  /** `page` as in `openOptions`; only the extension's settings have pages. */
+  openSettings(page?: string): void {
+    void sendMessage('openOptions', { page });
   }
 
   /** Shows all lines so far. Only where there's a place for them (the desktop app). */
@@ -1474,10 +1602,21 @@ export abstract class SubtitleController {
     if (!settings.enabled || !track || !active) return;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const target = event.composedPath()[0];
+    if (target instanceof Element && target.closest('.glossa-list') && this.onListKey?.(event, target)) {
+      this.heldKeys.add(event.code);
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     if (
       target instanceof HTMLElement &&
       (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
     ) {
+      // The site only sees that something in the overlay has the focus, and would take typing for its shortcuts.
+      if (target.closest('.glossa-root')) {
+        this.heldKeys.add(event.code);
+        event.stopPropagation();
+      }
       return;
     }
     if (target instanceof Element && this.onOverlayKey(event, target)) {
@@ -1505,8 +1644,9 @@ export abstract class SubtitleController {
         else this.startPicking();
         break;
       case 'h':
-        if (!this.openHistory) return;
-        this.openHistory();
+        if (this.openHistory) this.openHistory();
+        else if (this.hasLineList) this.toggleList(true);
+        else return;
         break;
       case 'escape':
         if (card) this.closeCard();

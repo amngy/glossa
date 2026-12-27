@@ -122,7 +122,7 @@ export function OnDeviceModelSetup({ value, onChange }: { value: string; onChang
     };
   }, [model.id]);
 
-  if (!supported) return <p class="error">Glossa’s on-device model needs Chrome or Edge for now.</p>;
+  if (!supported) return <p class="error">Needs Chrome or Edge: this browser gives extensions no way to run it on the graphics card. Use Ollama instead, the next choice.</p>;
 
   const download = () => {
     setError(null);
@@ -155,8 +155,7 @@ export function OnDeviceModelSetup({ value, onChange }: { value: string; onChang
       </div>
 
       <p class="muted small">
-        For better translations than these, run <code>gemma4:e4b</code> with Ollama and pick “OpenAI, Gemini, Ollama or
-        another server” below.
+        For better translations than these, run <code>gemma4:e4b</code> with Ollama and pick it below.
       </p>
 
       {!status && !error && <p class="muted">Checking…</p>}
