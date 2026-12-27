@@ -30,7 +30,8 @@ const partKey = (key: string, part: number) => `local:transcript:${key}#${part}`
 const partCount = (lines: readonly Cue[]) => Math.ceil(lines.length / PART_LINES);
 const partOf = (lines: readonly Cue[], part: number) => lines.slice(part * PART_LINES, (part + 1) * PART_LINES);
 
-const writer = crypto.randomUUID();
+/** Not `crypto.randomUUID()`: pages without https don't have it, and Glossa runs there too. */
+const writer = `${Date.now()}-${Math.random()}`;
 /** What this page saved last. */
 let saved: { key: string; spoken: readonly Cue[] } | null = null;
 /** The transcript to save once the one being saved is done; a newer one replaces it. */
