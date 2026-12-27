@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 use std::{fs, io};
 use tauri::{AppHandle, Manager};
 
-/// Empty in a build made without the extension (build.rs).
-const ZIP: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/extension.zip"));
+/// A zip of uncompressed files, compressed as a whole. Empty in a build made without the extension (build.rs).
+const PACKED: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/extension.zip.br"));
 /// Signed by Mozilla. Empty until the app's version has been released (build.rs).
 const XPI: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/extension.xpi"));
 const BUILD: &str = env!("GLOSSA_EXTENSION_BUILD");
@@ -77,7 +77,7 @@ fn folder(app: &AppHandle) -> Result<PathBuf, String> {
 pub fn extension_status(app: AppHandle) -> Result<Status, String> {
     let folder = folder(&app)?;
     Ok(Status {
-        included: !ZIP.is_empty(),
+        included: !PACKED.is_empty(),
         unpacked: folder.join(BUILD_FILE).is_file(),
         folder: folder.display().to_string(),
         browsers: BROWSERS.iter().filter(|b| b.find().is_some()).map(|b| Found { id: b.id, name: b.name }).collect(),
@@ -87,10 +87,11 @@ pub fn extension_status(app: AppHandle) -> Result<Status, String> {
 
 #[tauri::command(async)]
 pub fn extension_unpack(app: AppHandle) -> Result<(), String> {
-    if ZIP.is_empty() {
+    if PACKED.is_empty() {
         return Err("This build of Glossa doesn’t include the extension.".into());
     }
-    unpack(ZIP, BUILD, &folder(&app)?).map_err(|e| format!("Couldn’t save the extension’s files: {e}"))
+    let folder = folder(&app)?;
+    extension_zip().and_then(|zip| unpack(&zip, BUILD, &folder)).map_err(|e| format!("Couldn’t save the extension’s files: {e}"))
 }
 
 /// Opens a browser's window. Its extensions page can't be opened from outside, so the viewer pastes the address.
@@ -118,15 +119,21 @@ pub fn extension_open_firefox(app: AppHandle) -> Result<FirefoxFile, String> {
 pub fn update(app: &AppHandle) {
     let Ok(folder) = folder(app) else { return };
     let outdated = fs::read_to_string(folder.join(BUILD_FILE)).is_ok_and(|build| build.trim() != BUILD);
-    if ZIP.is_empty() || !outdated {
+    if PACKED.is_empty() || !outdated {
         return;
     }
     std::thread::spawn(move || {
         // It's tried again at the next start: the build's name is written last.
-        if let Err(error) = unpack(ZIP, BUILD, &folder) {
+        if let Err(error) = extension_zip().and_then(|zip| unpack(&zip, BUILD, &folder)) {
             eprintln!("Couldn’t update the browser extension: {error}");
         }
     });
+}
+
+fn extension_zip() -> io::Result<Vec<u8>> {
+    let mut zip = Vec::new();
+    brotli_decompressor::Decompressor::new(PACKED, 1 << 16).read_to_end(&mut zip)?;
+    Ok(zip)
 }
 
 /// Writes the files over the old ones, in the same folder, since the browser remembers where it is. The
@@ -207,10 +214,10 @@ mod tests {
     /// The build the app carries, when there is one, is an extension.
     #[test]
     fn carries_the_extension() {
-        if ZIP.is_empty() {
+        if PACKED.is_empty() {
             return;
         }
-        let mut archive = zip::ZipArchive::new(Cursor::new(ZIP)).unwrap();
+        let mut archive = zip::ZipArchive::new(Cursor::new(extension_zip().unwrap())).unwrap();
         assert!(archive.by_name("manifest.json").is_ok());
         assert!(archive.by_name("background.js").is_ok());
     }
