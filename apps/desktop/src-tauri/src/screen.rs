@@ -49,7 +49,6 @@ fn own_window_over(app: &AppHandle) -> bool {
 
 /// Which window is in front, and what it shows by its title (a browser's tabs share one window). Empty if
 /// it's one of Glossa's. It stays in the app: the page only looks whether it changes.
-#[tauri::command]
 pub fn window_in_front() -> String {
     #[cfg(windows)]
     unsafe {
