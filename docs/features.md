@@ -23,6 +23,8 @@
 - **Made for studying.** The video pauses while your mouse is over the subtitles. It can also pause
   automatically after every line. Both are toggles in the overlay's toolbar (the mouse and the
   "line" pause buttons). Jump to the previous or next line, or replay the current one.
+- **History (desktop app).** Scroll back through every line since you started the app, and look up and save words
+  from it. See [its README](../apps/desktop/README.md#history).
 - **Explain a line.** Ask the AI to break down a whole sentence.
 - **Saved words.** Star words as you watch. They stay highlighted in later videos. Export them as CSV or
   as an Anki deck, along with the sentence they appeared in, or [back them up](#saved-words-and-anki) and restore them. The

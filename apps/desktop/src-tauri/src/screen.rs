@@ -36,6 +36,17 @@ pub fn next(app: &AppHandle) {
     }
 }
 
+/// Whether Settings or the history is open on the overlay's screen. They're always on top too, and shouldn't fall
+/// behind the subtitles.
+#[cfg(windows)]
+fn own_window_over(app: &AppHandle) -> bool {
+    let screen = |window: &WebviewWindow| window.current_monitor().ok().flatten().map(|monitor| name(&monitor));
+    let Some(overlay) = app.get_webview_window("overlay") else { return false };
+    ["settings", "history"].iter().filter_map(|label| app.get_webview_window(label)).any(|window| {
+        window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false) && screen(&window) == screen(&overlay)
+    })
+}
+
 /// Which window is in front, and what it shows by its title (a browser's tabs share one window). Empty if
 /// it's one of Glossa's. It stays in the app: the page only looks whether it changes.
 #[tauri::command]
@@ -85,8 +96,7 @@ pub fn keep_above(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || loop {
         std::thread::sleep(std::time::Duration::from_secs(1));
-        // Settings are always on top too, and shouldn't fall behind the subtitles.
-        if app.get_webview_window("settings").is_some_and(|settings| settings.is_visible().unwrap_or(false)) {
+        if own_window_over(&app) {
             continue;
         }
         if let Some(hwnd) = app.get_webview_window("overlay").and_then(|window| window.hwnd().ok()) {

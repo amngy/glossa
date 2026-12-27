@@ -26,8 +26,8 @@ For a build of the newest change instead, open the newest green run of
    language, up to twice that between two others. Or choose LibreTranslate, DeepL or an AI model.
 3. Play something. Words show up grey while they're spoken and turn white once they're settled.
 
-Glossa has no window of its own. Its icon by the clock has a menu: **Start** or **Stop listening**, **Move to
-the next screen**, **Settings** and **Quit**.
+Glossa has no window of its own. Its icon by the clock has a menu: **Start** or **Stop listening**, **History**,
+**Move to the next screen**, **Settings** and **Quit**.
 
 - **Hovering over a line pauses what plays**, and it goes on when the mouse leaves or the card closes. This
   uses Windows' media controls, the same as the play key on a keyboard, so it works for apps that take part,
@@ -35,12 +35,23 @@ the next screen**, **Settings** and **Quit**.
   and catches up afterwards.
 - **Previous line** shows what was said before; the sound can't be rewound. It returns to now when the mouse
   leaves or you press Next.
+- **History:** the clock button in the toolbar opens a window with every finished line since you started Glossa
+  and its translation. [More below](#history).
 - **The toolbar** shows when the mouse is near the subtitles, and only within half a minute of the last line.
   Drag "Glossa" to move the subtitles up or down.
 - **An app stays silent for Glossa?** Set **Listen to** in Settings to the output device. Microsoft Teams is
   [reported](https://github.com/microsoft/Windows-classic-samples/issues/414) to need this.
 - **When the sound pauses,** the last line stays on screen, and the sentence goes on where it stopped. The line
   hides when you switch to another window.
+
+### History
+
+Scroll back to something you missed. Words work as they do in the subtitles: click one for its card, and save it with
+the star, together with its line. Point at a line for buttons that translate it, if it isn't yet, or explain it with AI.
+By keyboard, <kbd>E</kbd> picks a word of the newest line, the arrow keys go to other words and lines, <kbd>Enter</kbd>
+opens the card and <kbd>Esc</kbd> closes it.
+
+Subtitles go on while the window is open. **Clear** forgets the lines, and so does quitting Glossa.
 
 ### The built-in translator
 
@@ -135,8 +146,8 @@ The extension was added to Chromium on Linux with the steps above, and picked up
 at a restart and from the popup. There it also shared words with the app
 both ways, with the app open and closed. Edge, Brave and Firefox on Windows haven't been tried.
 
-Not tried yet: AMD and Intel graphics cards, live sound in other languages than English and Hungarian, the
-second model without an NVIDIA graphics card, video players other than a browser, more than one screen, and calls.
+Not tried yet: the history window on Windows (it was tried on Linux, with scripted lines), AMD and Intel graphics
+cards, live sound in other languages than English and Hungarian, the second model without an NVIDIA graphics card, video players other than a browser, more than one screen, and calls.
 
 ## Not here yet
 
@@ -150,8 +161,8 @@ second model without an NVIDIA graphics card, video players other than a browser
 ## Privacy
 
 The PC's sound goes from Windows to the speech engine inside the app. It's never saved and never leaves your
-computer. The recognised lines are kept only while Glossa is open, unless you save them with the download
-button or save a word, which keeps its sentence.
+computer. The recognised lines are kept only in memory, until you quit Glossa or press **Clear** in the history, unless you save
+them with the download button or save a word, which keeps its sentence.
 
 What goes out is the same as with the extension: requests to the translator, AI model and dictionary
 (Wiktionary) you use. Pressing **Download** fetches the speech engine
@@ -206,6 +217,8 @@ src/overlay.tsx       The overlay window: the extension's Overlay, a DesktopCont
 src/controller.ts     DesktopController: shows the lines, goes back to earlier ones, holds them while you read
 src/player.ts         PcPlayer: what the controller expects of a <video>, on the clock and the media controls
 src/held.ts           What's said while a line is held
+src/history.ts        LineHistory: every finished line, kept by the overlay window
+src/history-window.tsx The history window, which gets them from there; history-controller.ts looks up its words
 src/click-through.ts  Lets the mouse through except over Glossa's own parts
 src/background.ts     The extension's background worker, in the page: translators, AI models, Wiktionary
 src/shim/imports.ts   What the extension imports from WXT: storage, messaging, the page's lifetime

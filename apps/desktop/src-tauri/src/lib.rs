@@ -14,15 +14,16 @@ use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
-fn open_settings(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window("settings") {
+/// Opens one of Glossa's own windows, or brings it to the front. As openWindow in src/windows.ts.
+fn open_window(app: &AppHandle, label: &str, title: &str) {
+    if let Some(window) = app.get_webview_window(label) {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
         return;
     }
-    let _ = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
-        .title("Glossa settings")
+    let _ = WebviewWindowBuilder::new(app, label, WebviewUrl::App(format!("{label}.html").into()))
+        .title(title)
         .inner_size(620.0, 760.0)
         .center()
         // The overlay is always on top, and would cover it otherwise.
@@ -83,15 +84,17 @@ pub fn run() {
 
             let listen = MenuItem::with_id(app, "listen", "Start listening", true, None::<&str>)?;
             let next_screen = MenuItem::with_id(app, "screen", "Move to the next screen", true, None::<&str>)?;
+            let history = MenuItem::with_id(app, "history", "History", true, None::<&str>)?;
             let settings = MenuItem::with_id(app, "settings", "Settings", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit Glossa", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&listen, &next_screen, &settings, &quit])?;
+            let menu = Menu::with_items(app, &[&listen, &history, &next_screen, &settings, &quit])?;
             *app.state::<speech::Speech>().menu_item.lock().unwrap() = Some(listen);
             let mut tray = TrayIconBuilder::new().tooltip("Glossa").menu(&menu).on_menu_event(|app, event| match event.id.as_ref() {
                 // The page knows the language and the other choices, so it starts and stops.
                 "listen" => drop(app.emit("toggle-listening", ())),
                 "screen" => screen::next(app),
-                "settings" => open_settings(app),
+                "settings" => open_window(app, "settings", "Glossa settings"),
+                "history" => open_window(app, "history", "Glossa history"),
                 "quit" => app.exit(0),
                 _ => {}
             });

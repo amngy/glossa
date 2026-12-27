@@ -3,6 +3,7 @@ import { SubtitleController } from '@/components/overlay/controller';
 import type { AsrEvent } from '@/lib/asr';
 import { HeldEvents } from './held';
 import { PcPlayer, type MediaControls } from './player';
+import { openHistoryWindow } from './windows';
 
 /** The toolbar stays this long after the mouse last moved near the subtitles. */
 const POINTER_IDLE_MS = 2500;
@@ -143,6 +144,17 @@ export class DesktopController extends SubtitleController {
   override openSettings(): void {
     this.closeCard(false);
     super.openSettings();
+  }
+
+  override openHistory(): void {
+    this.closeCard(false);
+    void openHistoryWindow();
+  }
+
+  /** The viewer cleared the history: what's still held back for the overlay was heard before that too. */
+  clearLines(): void {
+    this.held.release();
+    this.forgetLines();
   }
 
   /** There is one track, the lines heard. */

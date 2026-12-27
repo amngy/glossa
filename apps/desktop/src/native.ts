@@ -1,8 +1,9 @@
 import { invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
+import { emitTo, listen } from '@tauri-apps/api/event';
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
 import type { AsrEvent } from '@/lib/asr';
 import { getSettings } from '@/lib/settings';
+import type { HistoryChange } from './history';
 import type { MediaControls, MediaState } from './player';
 
 /** Calls into the Rust side (src-tauri/src). */
@@ -86,6 +87,14 @@ export const onToggleListening = (listener: () => void) => listen('toggle-listen
 /** Puts the overlay on this screen (or the main one). */
 export const useScreen = (screen: string) => invoke<void>('screen_use', { screen });
 export const onScreen = (listener: (screen: string) => void) => listen<string>('screen', (event) => listener(event.payload));
+
+/** The history window's lines come from the overlay window, which hears them. They're never written to a file. */
+export const sendHistory = (change: HistoryChange) => emitTo('history', 'history', change);
+export const onHistory = (listener: (change: HistoryChange) => void) => listen<HistoryChange>('history', (event) => listener(event.payload));
+export const askForHistory = () => emitTo('overlay', 'history-asked');
+export const onHistoryAsked = (listener: () => void) => listen('history-asked', () => listener());
+export const clearHistory = () => emitTo('overlay', 'history-clear');
+export const onHistoryClear = (listener: () => void) => listen('history-clear', () => listener());
 
 /** The system's media controls, for pausing whatever plays. */
 export const mediaControls: MediaControls = {

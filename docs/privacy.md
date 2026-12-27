@@ -44,7 +44,8 @@ Transcripts of YouTube videos you transcribed (the video ID and the lines) stay 
 last 30 videos, until you delete them in Settings → Optional packs.
 
 The [desktop app](install.md#desktop-app-windows) sends the same requests to the same services and keeps API keys in your
-system's credential store. The PC's sound is recognised on your computer and is never saved or sent. Its speech
+system's credential store. The PC's sound is recognised on your computer and is never saved or sent. The recognised lines, with the history of them, are kept
+in memory until you quit the app or clear them, and are never written to a file unless you save them. Its speech
 engine (GitHub) and speech model (Hugging Face) are downloaded once, when you press Download. So are the two models you can add in its settings, for more
 accurate lines (Hugging Face) and for speech over music (GitHub). Its built-in translator runs on your
 computer too; each language is downloaded once when you ask for it,

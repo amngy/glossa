@@ -9,13 +9,17 @@ import { browser, ContentScriptContext } from '#imports';
 import { startBackground } from './background';
 import { startClickThrough } from './click-through';
 import { DesktopController } from './controller';
+import { LineHistory } from './history';
 import {
   getPrefs,
   mediaControls,
   onAsr,
+  onHistoryAsked,
+  onHistoryClear,
   onScreen,
   onToggleListening,
   routeFetchThroughApp,
+  sendHistory,
   speechStatus,
   startListening,
   stopListening,
@@ -42,6 +46,19 @@ async function main(): Promise<void> {
   const controller = new DesktopController(ctx, store, { media: mediaControls, show });
   render(<Overlay store={store} controller={controller} />, document.getElementById('root')!);
   controller.start();
+
+  const history = new LineHistory();
+  store.subscribe(() => {
+    const { track, lineTranslations } = store.get();
+    const change = history.update(track, lineTranslations);
+    if (change) void sendHistory(change);
+  });
+  await onHistoryAsked(() => void sendHistory(history.snapshot()));
+  await onHistoryClear(() => {
+    controller.clearLines();
+    history.clear();
+    void sendHistory(history.snapshot());
+  });
 
   startClickThrough({
     onMove: (x, y) => controller.pointerMoved(x, y),
