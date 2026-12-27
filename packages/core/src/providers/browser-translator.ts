@@ -13,7 +13,8 @@ import { ProviderError, type TranslationRequest, type Translator } from './types
 export type BrowserTranslatorAvailability = 'unavailable' | 'downloadable' | 'downloading' | 'available';
 
 interface NativeTranslator {
-  translate(text: string): Promise<string>;
+  /** `sentence` is for the desktop app's stand-in: the line a single word is in. Browsers ignore it. */
+  translate(text: string, options?: { sentence?: string }): Promise<string>;
   destroy?(): void;
 }
 
@@ -46,7 +47,7 @@ function nativeApi(): NativeTranslatorStatic | undefined {
 }
 
 /** The Translator API expects simple tags; keep the script subtag only for Traditional Chinese. */
-function apiLanguage(tag: string): string {
+export function apiLanguage(tag: string): string {
   const base = baseLanguage(tag);
   if (base === 'zh' && /hant|tw|hk/i.test(tag)) return 'zh-Hant';
   return base;
@@ -75,7 +76,7 @@ export class BrowserTranslator implements Translator {
    * requires a recent user gesture, so call this from a click handler the
    * first time.
    */
-  async translate({ text, from, to }: TranslationRequest): Promise<string> {
+  async translate({ text, from, to, sentence }: TranslationRequest): Promise<string> {
     const api = nativeApi();
     if (!api) throw new ProviderError('This browser has no built-in translator.');
 
@@ -90,7 +91,7 @@ export class BrowserTranslator implements Translator {
       this.instances.set(key, instance);
       instance.catch(() => this.instances.delete(key));
     }
-    return (await instance).translate(text);
+    return (await instance).translate(text, { sentence });
   }
 
   private async create(api: NativeTranslatorStatic, sourceLanguage: string, targetLanguage: string): Promise<NativeTranslator> {

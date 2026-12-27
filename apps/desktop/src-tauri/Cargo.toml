@@ -29,6 +29,9 @@ serde_json = "1"
 sha2 = "0.10"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 libloading = "0.9"
+# The built-in translator: Mozilla's models for Firefox, whose files are gzipped.
+fxtranslate = { version = "0.5.1", features = ["icu-segmenter"] }
+flate2 = "1"
 # API keys live in the system's credential store: Windows Credential Manager, macOS Keychain, Secret Service on Linux.
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust", "vendored"] }
 
@@ -62,4 +65,11 @@ strip = true
 opt-level = "s"
 
 [profile.release.package.glossa-network]
+opt-level = 3
+
+[profile.release.package.fxtranslate]
+opt-level = 3
+
+# Unusably slow without.
+[profile.dev.package.fxtranslate]
 opt-level = 3

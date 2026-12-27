@@ -4,6 +4,7 @@ import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import '@/assets/page.css';
 import '@/entrypoints/options/style.css';
+import { apiLanguage, languageName } from '@glossa/core';
 import { PageHeader } from '@/components/Logo';
 import { OPENAI_PRESETS } from '@/lib/ai-presets';
 import { languageOptions } from '@/lib/languages';
@@ -12,6 +13,7 @@ import { getSecrets, getSettings, updateSecrets, updateSettings, type Secrets, t
 import { startBackground } from './background';
 import { BrowserExtension } from './browser-extension';
 import './settings.css';
+import { cancelTranslatorDownload, downloadTranslator, onTranslatorProgress, provideTranslator, translatorStatus, type TranslatorStatus } from './translator';
 import { Words } from './words';
 import {
   cancelSpeechDownload,
@@ -279,6 +281,65 @@ function Listening({ language, saveLanguage }: { language: string; saveLanguage:
   );
 }
 
+/** The built-in translator's download for the languages chosen. */
+function BuiltInTranslator({ from, to }: { from: string; to: string }) {
+  const [status, setStatus] = useState<TranslatorStatus | null>(null);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const pair = { sourceLanguage: apiLanguage(from), targetLanguage: apiLanguage(to) };
+  const needed = !!from && pair.sourceLanguage !== pair.targetLanguage;
+  const refresh = () => (needed ? translatorStatus(pair).then(setStatus, (e: unknown) => setError(String(e))) : Promise.resolve());
+  useEffect(() => {
+    setStatus(null);
+    setError(null);
+    void refresh();
+    // The overlay can download too, when a line is clicked.
+    const unlisten = onTranslatorProgress((next) => {
+      setProgress(next);
+      if (next.done >= next.total) window.setTimeout(refresh, 500);
+    });
+    return () => void unlisten.then((stop) => stop());
+  }, [from, to]);
+
+  if (!from) return <p class="muted">Choose the language you listen to above, and Glossa shows what to download for it.</p>;
+  if (!needed) return <p class="muted">You listen to the language you translate into, so there’s nothing to translate.</p>;
+  if (!status) return error ? <p class="error">{error}</p> : null;
+  const languages = `${languageName(from, 'en')} to ${languageName(to, 'en')}`;
+  if (status.availability === 'unavailable') {
+    return <p class="error">{status.problem ?? `The built-in translator doesn’t know ${languages}. Choose another translator.`}</p>;
+  }
+  if (status.availability === 'available') return <p class="muted">Ready: {languages}.</p>;
+  const download = () => {
+    setError(null);
+    setProgress(null);
+    setStatus({ ...status, availability: 'downloading' });
+    downloadTranslator(pair)
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
+      .finally(() => void refresh());
+  };
+  return (
+    <>
+      <p class="muted">{languages} is a one-time download from Mozilla, who make this translator for Firefox.</p>
+      <div class="row">
+        {status.availability === 'downloading' ? (
+          <>
+            <progress value={progress?.done ?? 0} max={progress?.total || 1} />
+            <span class="muted">{progress ? `${megabytes(progress.done)} of ${megabytes(progress.total)}` : 'Downloading…'}</span>
+            <button class="button" type="button" onClick={() => void cancelTranslatorDownload()}>
+              Stop
+            </button>
+          </>
+        ) : (
+          <button class="button primary" type="button" onClick={download}>
+            Download ({megabytes(status.missingBytes)})
+          </button>
+        )}
+      </div>
+      {error && <p class="error">{error}</p>}
+    </>
+  );
+}
+
 function App({ initial, initialSecrets, secretsError }: { initial: Settings; initialSecrets: Secrets; secretsError?: string }) {
   const [settings, setSettings] = useState(initial);
   const [secrets, setSecrets] = useState(initialSecrets);
@@ -318,14 +379,15 @@ function App({ initial, initialSecrets, secretsError }: { initial: Settings; ini
       </Section>
 
       <Section title="Translation" intro="Used for word cards and for each line.">
-        <Field label="Translator" hint={settings.translator === 'browser' ? 'Until you choose one, lines show without a translation.' : undefined}>
+        <Field label="Translator" hint={settings.translator === 'browser' ? 'Works without internet. The text stays on this PC.' : undefined}>
           <select value={settings.translator} onChange={(event) => save({ translator: event.currentTarget.value as Settings['translator'] })}>
-            {settings.translator === 'browser' && <option value="browser">Choose a translator</option>}
+            <option value="browser">Built in (free, on this PC)</option>
             <option value="libretranslate">LibreTranslate (run it yourself, free)</option>
             <option value="ai">The AI model below</option>
             <option value="deepl">DeepL (API key)</option>
           </select>
         </Field>
+        {settings.translator === 'browser' && <BuiltInTranslator from={settings.spokenLanguage} to={settings.nativeLanguage} />}
         {settings.translator === 'libretranslate' && (
           <>
             <Field label="LibreTranslate URL" hint="docker run -p 5000:5000 libretranslate/libretranslate">
@@ -418,6 +480,7 @@ function App({ initial, initialSecrets, secretsError }: { initial: Settings; ini
 
 async function main(): Promise<void> {
   routeFetchThroughApp();
+  provideTranslator();
   startBackground();
   const settings = await getSettings();
   // Without a credential store (no Secret Service on some Linux desktops), the rest still works.

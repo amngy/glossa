@@ -411,17 +411,23 @@ export abstract class SubtitleController {
     return joinSentences(this.spoken, this.store.get().wordByWord ? { maxFirst: LONGEST_START, maxSeconds: 30 } : {});
   }
 
-  /** Whether there's a translator to ask at all: some browsers and the desktop app have none built in. */
+  /** Whether there's a translator to ask at all: some browsers have none built in. */
   hasTranslator(): boolean {
     return this.store.get().settings.translator !== 'browser' || isBrowserTranslatorSupported();
   }
 
-  private translateLive(text: string): Promise<unknown> {
+  private async translateLive(text: string, clicked = false): Promise<unknown> {
     const { track, settings } = this.store.get();
     if (!track || !this.hasTranslator() || settings.translationDisplay === 'hide' || baseLanguage(track.lang) === baseLanguage(settings.nativeLanguage)) {
-      return Promise.resolve();
+      return;
     }
     const generation = this.liveGeneration;
+    // Only a click may download a language pack.
+    if (settings.translator === 'browser' && !clicked) {
+      const availability = await this.browserTranslator.availability(track.lang, settings.nativeLanguage);
+      if (this.liveGeneration !== generation) return;
+      if (availability === 'downloadable' || availability === 'downloading') return this.setLineTranslation(LIVE_INDEX, { state: 'needs-click' });
+    }
     // The previous translation stays on screen until this one arrives, so the line doesn't flicker.
     // The lines before it, without the unfinished one that `text` already starts with.
     const earlier = this.liveBefore ? track.cues.slice(0, -1) : track.cues;
@@ -999,7 +1005,7 @@ export abstract class SubtitleController {
   translateLineNow(index: number): void {
     const { track } = this.store.get();
     const cue = track?.cues[index];
-    if (index === LIVE_INDEX) this.translateLive(this.liveTranslated);
+    if (index === LIVE_INDEX) void this.translateLive(this.liveTranslated, true);
     else if (track && cue) this.translateLine(index, track.lang, cue);
   }
 

@@ -13,6 +13,7 @@ mod parakeet;
 mod setup;
 
 pub use graphics::{run_helper, HELPER};
+pub use setup::fetch_file;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};

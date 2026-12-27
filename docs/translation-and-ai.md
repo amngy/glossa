@@ -12,6 +12,7 @@ translation often misses the point (Japanese especially); YouTube's version show
 | Option | Cost | Notes |
 | --- | --- | --- |
 | Built-in browser translator (default) | Free | Runs on your device. Chrome or Edge 138+. Downloads a language pack the first time you use a language pair. |
+| Built in, in the [desktop app](../apps/desktop/README.md#the-built-in-translator) (default there) | Free | Runs on your PC with the models Mozilla makes for Firefox, about 55 languages. Each is a download of 11 to 50 MB, once. |
 | [LibreTranslate](https://libretranslate.com) | Free if you host it | Open source. Run it with `docker run -p 5000:5000 libretranslate/libretranslate`, or use any instance. |
 | [DeepL](https://www.deepl.com/pro-api) | Free tier: 500k characters per month | High quality. Needs an API key. |
 | AI model | Depends on the model | Uses the model you set up below. Good with slang and context. |
