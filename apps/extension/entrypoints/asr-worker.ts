@@ -3,9 +3,11 @@ import { LogitsProcessor, LogitsProcessorList, pipeline, type Tensor } from '@hu
 import { loopingRound, quietestSplit } from '@glossa/core';
 import type { AsrWorkerReply, AsrWorkerRequest } from '@/lib/asr';
 import { usePacksForModels } from '@/lib/pack-env';
+import { PARAKEET_EUROPEAN, PARAKEET_JAPANESE } from '@/lib/packs';
+import { openParakeet, type Hear } from '@/lib/parakeet';
 
 /**
- * Runs Whisper (transformers.js with ONNX Runtime on the CPU, as WebAssembly) on this device. Started
+ * Runs Parakeet or Whisper (with ONNX Runtime on the CPU, as WebAssembly) on this device. Started
  * as a worker by lib/asr-capture.ts. The model files come from the installed speech pack in the
  * extension's own storage; nothing is requested from the network.
  */
@@ -54,7 +56,8 @@ export default defineUnlistedScript({
     type Transcriber = ((samples: Float32Array, options: Record<string, unknown>) => Promise<{ chunks?: Chunk[]; text: string }>) & {
       model: { generation_config: { eos_token_id: number | number[] } };
     };
-    let transcriber: Promise<Transcriber> | undefined;
+    /** Whisper wants to know the language; Parakeet hears it. */
+    let engine: Promise<Hear | ((samples: Float32Array, language: string) => ReturnType<Hear>)> | undefined;
 
     const fail = (error: unknown, id?: number) =>
       scope.postMessage({ type: 'error', id, message: error instanceof Error ? error.message : String(error) });
@@ -82,17 +85,24 @@ export default defineUnlistedScript({
       return result.chunks ?? [{ timestamp: [0, null], text: result.text }];
     }
 
+    async function openWhisper(pack: string) {
+      const whisper = (await pipeline('automatic-speech-recognition', pack, { dtype: 'q8', device: 'wasm' })) as unknown as Transcriber;
+      return async (samples: Float32Array, language: string) =>
+        (await hear(whisper, samples, language)).map(({ timestamp: [start, end], text }) => ({ start, end, text }));
+    }
+
     scope.onmessage = async (event) => {
       const request = event.data;
       if (request.type === 'load') {
-        transcriber = pipeline('automatic-speech-recognition', request.pack, { dtype: 'q8', device: 'wasm' }) as unknown as Promise<Transcriber>;
-        transcriber.then(() => scope.postMessage({ type: 'ready' }), (error: unknown) => fail(error));
+        const parakeet = [PARAKEET_EUROPEAN, PARAKEET_JAPANESE].find((pack) => pack.id === request.pack);
+        const opening = parakeet ? openParakeet(parakeet) : openWhisper(request.pack);
+        engine = opening;
+        opening.then(() => scope.postMessage({ type: 'ready' }), (error: unknown) => fail(error));
         return;
       }
       try {
-        if (!transcriber) throw new Error('The speech model isn’t loaded.');
-        const heard = await hear(await transcriber, request.samples, request.language);
-        const chunks = heard.map(({ timestamp: [start, end], text }) => ({ start, end, text }));
+        if (!engine) throw new Error('The speech model isn’t loaded.');
+        const chunks = await (await engine)(request.samples, request.language);
         scope.postMessage({ type: 'lines', id: request.id, chunks });
       } catch (error) {
         fail(error, request.id);

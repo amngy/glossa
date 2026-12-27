@@ -47,7 +47,7 @@
   or romaji over each word instead (は as "wa", 東京 as "tōkyō"). Both need the "Japanese readings" pack
   from Settings; see [Optional packs](sound-and-packs.md#optional-packs).
 - **Subtitles from sound (optional).** For a video with no subtitles at all, Glossa can listen to the video's
-  sound and write them on your device, with a Whisper speech pack or Chrome's built-in recognition. Lines
+  sound and write them on your device, with a speech pack or Chrome's built-in recognition. Lines
   show up a few seconds after they're spoken, so rewind to read one. On YouTube, an experimental mode
   transcribes ahead from the audio the player has already loaded. See
   [Subtitles from sound](sound-and-packs.md#subtitles-from-sound).

@@ -2,7 +2,7 @@ import type { Cue, SpokenLine } from '@glossa/core';
 
 /**
  * Speech recognition for videos without subtitles. The offscreen document listens to a tab's audio and
- * runs Whisper on this device (entrypoints/asr-worker.ts); recognised lines travel back through the
+ * runs a speech model on this device (entrypoints/asr-worker.ts); recognised lines travel back through the
  * background worker to the tab's content script. No audio leaves the device.
  */
 
@@ -11,7 +11,7 @@ export type AsrRequest =
    * Without `streamId`, the audio comes from the page as `AheadAudio` (look-ahead on YouTube, #44), or,
    * with `src`, is read ahead from that video file (a plain `<video src>`).
    * With `fromTab`, the page captures its video's sound and sends it as `PageAudio` (Firefox).
-   * `pack` is a Whisper pack id, CHROME_SPEECH, or COMPANION_HOST for the desktop companion.
+   * `pack` is a speech pack id, CHROME_SPEECH, or COMPANION_HOST for the desktop companion.
    * `notice` replaces the usual loading message. `phrases` bias Chrome's recognizer (the video title, saved words).
    */
   | { type: 'asr-start'; tabId: number; streamId?: string; src?: string; fromTab?: boolean; language: string; pack: string; notice?: string; phrases?: string[] }
