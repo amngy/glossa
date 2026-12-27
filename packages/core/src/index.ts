@@ -52,6 +52,7 @@ export {
 
 export * from './providers/types';
 export { WiktionaryDictionary, parseWiktionaryResponse } from './providers/wiktionary';
+export { parseWiktionaryPage, wiktionaryEdition } from './providers/wiktionary-editions';
 export { LlmDictionary, parseDictionaryReply } from './providers/llm-dictionary';
 export { LibreTranslateTranslator, type LibreTranslateConfig } from './providers/libretranslate';
 export { DeepLTranslator, deeplTargetLanguage } from './providers/deepl';

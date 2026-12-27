@@ -15,7 +15,7 @@ import type { ComponentChildren } from 'preact';
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { OPENAI_PRESETS } from '@/lib/ai-presets';
-import { languageOptions } from '@/lib/languages';
+import { LanguagePicker } from '@/components/LanguagePicker';
 import { BackupWords } from '@/components/BackupWords';
 import { PageHeader } from '@/components/Logo';
 import { BuiltInModelSetup, OnDeviceModelSetup } from './ai-models';
@@ -465,13 +465,7 @@ function Options() {
             <>
               <Section title="Your language" intro="Translations and explanations are written in this language.">
                 <Field label="Translate into">
-                  <select value={settings.nativeLanguage} onChange={(event) => change({ nativeLanguage: event.currentTarget.value })}>
-                    {languageOptions(settings.nativeLanguage).map((option) => (
-                      <option key={option.code} value={option.code}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
+                  <LanguagePicker label="Translate into" value={settings.nativeLanguage} onPick={(nativeLanguage) => change({ nativeLanguage })} />
                 </Field>
               </Section>
 

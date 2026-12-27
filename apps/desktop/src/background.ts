@@ -103,12 +103,12 @@ export function startBackground(): void {
       const key = `t|${settings.translator}|${settings.ai.provider}:${settings.ai.model}|${request.from}>${request.to}|${request.text}${context}`;
       return cached(key, async () => (await createTranslator()).translate(request));
     },
-    lookup: ({ word, lang }) => cached(`d|${lang}|${word}`, () => dictionary.lookup(word, lang)),
+    lookup: ({ word, lang, to }) => cached(`d|${lang}>${to}|${word}`, () => dictionary.lookup(word, lang, to)),
     async lookupAi({ word, lang }) {
       const [model, settings] = await Promise.all([createChatModel(), getSettings()]);
       if (!model) throw new Error('Choose an AI model in Glossa’s settings.');
       return cached(`da|${model.name}|${settings.nativeLanguage}|${lang}|${word}`, () =>
-        new LlmDictionary(model, settings.nativeLanguage).lookup(word, lang),
+        new LlmDictionary(model).lookup(word, lang, settings.nativeLanguage),
       );
     },
     async explain(request) {

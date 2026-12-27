@@ -7,7 +7,7 @@ import '@/entrypoints/options/style.css';
 import { apiLanguage, languageName } from '@glossa/core';
 import { PageHeader } from '@/components/Logo';
 import { OPENAI_PRESETS } from '@/lib/ai-presets';
-import { languageOptions } from '@/lib/languages';
+import { LanguagePicker } from '@/components/LanguagePicker';
 import { sendMessage } from '@/lib/messages';
 import { getSecrets, getSettings, updateSecrets, updateSettings, type Secrets, type Settings } from '@/lib/settings';
 import { startBackground } from './background';
@@ -148,14 +148,7 @@ function Listening({ language, saveLanguage }: { language: string; saveLanguage:
     <Section title="Subtitles from your PC’s sound" intro="Glossa listens to what plays on this PC and writes it down here, on your PC. The sound is never saved or sent anywhere.">
       {!status.supported && <p class="error">Listening to the PC’s sound only works on Windows so far.</p>}
       <Field label="Language you listen to">
-        <select value={language} onChange={(event) => run(saveLanguage(event.currentTarget.value).then(restart))}>
-          {!language && <option value="">Choose a language</option>}
-          {languageOptions(language || undefined).map((option) => (
-            <option key={option.code} value={option.code}>
-              {option.label}
-            </option>
-          ))}
-        </select>
+        <LanguagePicker label="Language you listen to" value={language} onPick={(picked) => run(saveLanguage(picked).then(restart))} />
       </Field>
       {status.supported && status.missingBytes > 0 && (
         <>
@@ -407,13 +400,7 @@ function App({ initial, initialSecrets, secretsError }: { initial: Settings; ini
 
       <Section title="Your language">
         <Field label="Translate into" hint="Translations and explanations are written in it.">
-          <select value={settings.nativeLanguage} onChange={(event) => save({ nativeLanguage: event.currentTarget.value })}>
-            {languageOptions(settings.nativeLanguage).map((option) => (
-              <option key={option.code} value={option.code}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+          <LanguagePicker label="Translate into" value={settings.nativeLanguage} onPick={(nativeLanguage) => save({ nativeLanguage })} />
         </Field>
       </Section>
 

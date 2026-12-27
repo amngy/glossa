@@ -90,13 +90,13 @@ export default defineBackground(() => {
       return cached(key, async () => (await createTranslator()).translate(request));
     },
 
-    lookup({ word, lang }) {
+    lookup({ word, lang, to }) {
       // A failed fetch is a TypeError; Wiktionary has no URL in settings, so the generic advice doesn't fit.
       const load = () =>
-        dictionary.lookup(word, lang).catch((error: unknown) => {
+        dictionary.lookup(word, lang, to).catch((error: unknown) => {
           throw error instanceof TypeError ? new Error('Glossa couldn’t reach Wiktionary. Check your connection.') : error;
         });
-      return cached(`d|${lang}|${word}`, load);
+      return cached(`d|${lang}>${to}|${word}`, load);
     },
 
     // On request only: it sends the word to the viewer's AI model, for what Wiktionary lacks.
@@ -104,7 +104,7 @@ export default defineBackground(() => {
       const [model, settings] = await Promise.all([createChatModel(), getSettings()]);
       if (!model) throw new Error('Choose an AI provider in Glossa’s settings.');
       const key = `da|${model.name}|${settings.nativeLanguage}|${lang}|${word}`;
-      return cached(key, () => new LlmDictionary(model, settings.nativeLanguage).lookup(word, lang));
+      return cached(key, () => new LlmDictionary(model).lookup(word, lang, settings.nativeLanguage));
     },
 
     async explain(request) {

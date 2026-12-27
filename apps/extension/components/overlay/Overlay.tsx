@@ -2,7 +2,7 @@ import { baseLanguage, rubyIn, tokenize, type Cue, type RubySpan } from '@glossa
 import type { RefObject } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Logo } from '@/components/Logo';
-import { languageOptions } from '@/lib/languages';
+import { languageOptions, likelyLanguages, type LanguageOption } from '@/lib/languages';
 import { MAX_SUBTITLE_POSITION } from '@/lib/settings';
 import { useStore, type Store } from '@/lib/store';
 import { vocabKey } from '@/lib/vocab-store';
@@ -323,6 +323,24 @@ function TranslationFailed({ indexes, state, controller }: { indexes: number[]; 
   return null;
 }
 
+/** The likely languages, then the others. */
+function LanguageOptions({ current }: { current: string }) {
+  const options = languageOptions(current);
+  const likely = likelyLanguages(current, []);
+  const list = (some: LanguageOption[]) =>
+    some.map((option) => (
+      <option key={option.code} value={option.code}>
+        {option.label}
+      </option>
+    ));
+  return (
+    <>
+      <optgroup label="Suggested">{list(likely.flatMap((code) => options.find((option) => option.code === code) ?? []))}</optgroup>
+      <optgroup label="All languages">{list(options.filter((option) => !likely.includes(option.code)))}</optgroup>
+    </>
+  );
+}
+
 /**
  * The line glossed piece by piece in the speaker's order (#46), for verb-final speech whose fluent
  * translation has to wait for the end of the sentence. By default only until that translation is there.
@@ -464,11 +482,7 @@ function Toolbar({
           value={track.lang}
           onChange={(event) => controller.setTrackLanguage(event.currentTarget.value)}
         >
-          {languageOptions(track.lang).map((option) => (
-            <option key={option.code} value={option.code}>
-              {option.label}
-            </option>
-          ))}
+          <LanguageOptions current={track.lang} />
         </select>
       )}
       {controller.openHistory && track && (
