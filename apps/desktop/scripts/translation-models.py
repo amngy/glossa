@@ -3,7 +3,8 @@
     python3 apps/desktop/scripts/translation-models.py
 
 Takes the best released model of each pair of languages and downloads every file (2.7 GB) for its hash.
-Read the changes before committing them: they're what the app will download and trust.
+Read the changes before committing them: they're what the app will download and trust. Once they're on main,
+.github/workflows/translation-models.yml copies the new files to the release the app downloads from.
 """
 import gzip, hashlib, json, pathlib, urllib.request
 from concurrent.futures import ThreadPoolExecutor

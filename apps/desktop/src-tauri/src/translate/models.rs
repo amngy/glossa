@@ -1,6 +1,7 @@
 //! The models: which pairs of languages there are, and their files on this PC. models.json lists the best
 //! released model of each pair in Mozilla's own list (../../../scripts/translation-models.py makes it), with
-//! the hash of every file.
+//! the hash of every file. They come from Glossa's own copies on GitHub (the "translation-models" release, which
+//! .github/workflows/translation-models.yml fills from the list), and from Mozilla's storage when that fails.
 
 use crate::speech::fetch_file;
 use flate2::read::GzDecoder;
@@ -9,8 +10,10 @@ use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io;
 use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
+
+const COPIES: &str = "https://github.com/amngy/glossa/releases/download/translation-models/";
 
 pub struct Model {
     /// "hu-en"
@@ -66,6 +69,12 @@ impl Model {
         if self.parts.contains_key("vocab") { ("vocab", "vocab") } else { ("srcVocab", "trgVocab") }
     }
 
+    /// The file's name among Glossa's copies, as copy-translation-models.py writes it. A new version of a file
+    /// gets a new name, so older apps still find theirs.
+    fn copy(&self, part: &str) -> String {
+        format!("{}-{part}-{}.gz", self.name, &self.parts[part].2[..8])
+    }
+
     /// A folder of its own for each version of a model.
     fn folder(&self) -> String {
         format!("{}-{}", self.name, &self.parts["model"].2[..8])
@@ -95,7 +104,14 @@ impl Folder {
                 continue;
             }
             let packed = to.with_extension("gz");
-            fetch_file(&format!("{}{path}", list().base), sha256, &packed, cancel, |done| progress(before + done)).await?;
+            let step = |done| progress(before + done);
+            if let Err(error) = fetch_file(&format!("{COPIES}{}", model.copy(part)), sha256, &packed, cancel, step).await {
+                if cancel.load(Ordering::Relaxed) {
+                    return Err(error);
+                }
+                eprintln!("{} {part} from Mozilla instead of Glossa's copy: {error}", model.name);
+                fetch_file(&format!("{}{path}", list().base), sha256, &packed, cancel, step).await?;
+            }
             // Under another name until it's whole.
             let unpacked = to.with_extension("unpacking");
             io::copy(&mut GzDecoder::new(File::open(&packed).map_err(disk)?), &mut File::create(&unpacked).map_err(disk)?).map_err(disk)?;
@@ -136,6 +152,16 @@ mod tests {
         assert_eq!(names("en", "hr"), Some(vec!["en-hr"]));
         assert_eq!(names("sw", "en"), None);
         assert_eq!(names("en", "en"), None);
+    }
+
+    #[test]
+    fn copies_have_names_of_their_own() {
+        let mut names: Vec<String> = list().models.values().flat_map(|model| model.parts.keys().map(|part| model.copy(part))).collect();
+        assert!(names.contains(&"af-en-model-0346a8b3.gz".to_string()));
+        let all = names.len();
+        names.sort();
+        names.dedup();
+        assert_eq!(names.len(), all);
     }
 
     #[test]
