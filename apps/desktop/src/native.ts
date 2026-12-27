@@ -109,14 +109,36 @@ export const onLookupKey = (listener: () => void) => listen('lookup-key', () => 
 /** Gives the keyboard back to the app that had it. */
 export const giveKeyboardBack = () => invoke<void>('keyboard_give_back');
 
-/** The system's media controls, for pausing whatever plays. */
-export const mediaControls: MediaControls = {
-  pause: () => invoke<boolean>('media_pause'),
-  resume: () => invoke<void>('media_resume'),
-  resumed: () => invoke<boolean>('media_resumed'),
-  state: () => invoke<MediaState>('media_state'),
-  inFront: () => invoke<string>('window_in_front'),
-};
+interface MediaNews {
+  state: MediaState;
+  /** What the pause number `turn` paused plays again. */
+  resumed: boolean;
+  turn: number;
+  inFront: string;
+}
+
+/**
+ * The system's media controls, for pausing whatever plays. The app's side looks what plays and sends it when it
+ * changes (`onChange` is called then), while `watch` is on.
+ */
+export async function followMedia(onChange: () => void): Promise<MediaControls> {
+  let news: MediaNews | null = null;
+  let turn = 0;
+  await listen<MediaNews>('media', (event) => {
+    news = event.payload;
+    onChange();
+  });
+  return {
+    pause: () => invoke<boolean>('media_pause', { turn: ++turn }),
+    resume: () => invoke<void>('media_resume'),
+    watch: (on) => {
+      news = null;
+      void invoke('media_watch', { on });
+    },
+    // News from before the last pause says nothing about it.
+    news: () => news && { ...news, resumed: news.resumed && news.turn === turn },
+  };
+}
 
 /**
  * Whether a request goes to another server. On Windows the page's own calls to the Rust side are requests
