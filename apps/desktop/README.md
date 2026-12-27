@@ -163,7 +163,9 @@ the model for more accurate lines fetches NVIDIA's
 the model for speech over music fetches [DPDFNet](https://github.com/ceva-ip/DPDFNet) once, from the
 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx/releases/tag/speech-enhancement-models) project on GitHub; it cleans the
 sound inside the app. Downloading a language for the built-in translator fetches Mozilla's model
-([MPL 2.0](https://www.mozilla.org/MPL/2.0/)) once, from Mozilla's storage at Google (`storage.googleapis.com`); what's
+([MPL 2.0](https://www.mozilla.org/MPL/2.0/)) once, from the copies on
+[Glossa's GitHub page](https://github.com/amngy/glossa/releases/tag/translation-models), or from Mozilla's storage at Google
+(`storage.googleapis.com`) if that fails; what's
 translated stays on your computer. All of them are pinned and checked by SHA-256. API keys are kept in Windows Credential Manager, not in a file.
 
 ## Build
