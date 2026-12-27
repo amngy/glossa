@@ -10,6 +10,7 @@ import { LIVE_INDEX, PREVIOUS_LINE_SECONDS, TRANSCRIPT_KEY, type SubtitleControl
 import { DownloadIcon, FileIcon, MouseIcon, NextIcon, PauseLineIcon, PreviousIcon, ReplayIcon, SettingsIcon, SparkleIcon, TranslateIcon } from './icons';
 import type { CardAnchor, CardState, OverlayState } from './state';
 import { WordCard } from './WordCard';
+import { findWord, positionOf } from './word-focus';
 
 /** Keeps keyboard focus on the player so YouTube's shortcuts keep working after a click. */
 const keepFocus = (event: MouseEvent) => event.preventDefault();
@@ -96,12 +97,44 @@ function Meaning({ card, lang }: { card: CardState; lang: string }) {
   );
 }
 
+/** A recognised line is gone for a moment between being spoken and being finished: the picking waits this long for it. */
+const LINE_GAP_MS = 600;
+
+/**
+ * Keeps the focus where the keyboard is picking words: on the word, or on its card while that's open.
+ * Real focus, so that screen readers follow it and Tab goes on from there.
+ */
+function usePickingFocus(rootRef: RefObject<HTMLDivElement>, { picking, card }: OverlayState, controller: SubtitleController) {
+  const focusedFor = useRef<string>();
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!picking) {
+      focusedFor.current = undefined;
+      return;
+    }
+    const target = card ? root?.querySelector<HTMLElement>('.glossa-card') : root && findWord(root, picking);
+    // The whole overlay is gone (an ad).
+    if (!root) return controller.stopPicking();
+    if (!target) {
+      const timer = setTimeout(() => controller.stopPicking(), LINE_GAP_MS);
+      return () => clearTimeout(timer);
+    }
+    const wanted = card ? `card ${card.id}` : `${picking.cueIndex} ${picking.start}`;
+    // A button of the toolbar or the card keeps it, until the button is gone.
+    const inside = root.contains((root.getRootNode() as ShadowRoot | Document).activeElement);
+    if (wanted !== focusedFor.current || !inside) target.focus({ preventScroll: true });
+    focusedFor.current = wanted;
+    if (!card) controller.pickWord(positionOf(target));
+  });
+}
+
 function Line({
   cue,
   index,
   state,
   controller,
   anchorFor,
+  tabStop = false,
   settledLength = Infinity,
 }: {
   cue: Cue;
@@ -109,6 +142,8 @@ function Line({
   state: OverlayState;
   controller: SubtitleController;
   anchorFor: (element: Element) => CardAnchor;
+  /** Tab reaches this line (at its first word, or the picked one). */
+  tabStop?: boolean;
   /** Words starting at or after this many characters are provisional: grey and not clickable. */
   settledLength?: number;
 }) {
@@ -136,6 +171,10 @@ function Line({
     }
   }
   const clicked = state.card?.wordStart;
+  const { picking } = state;
+  const firstWord = tokens.findIndex((token) => token.isWord);
+  const firstStart = tokens.slice(0, firstWord).reduce((length, token) => length + token.text.length, 0);
+  const tabStart = picking ? (picking.cueIndex === index ? picking.start : -1) : tabStop ? firstStart : -1;
   const pickedAt = clicked !== undefined && starts.includes(clicked) ? clicked : starts[0];
 
   return (
@@ -159,8 +198,16 @@ function Line({
           <span
             key={i}
             class={classes.join(' ')}
+            role="button"
+            tabIndex={start === tabStart ? 0 : -1}
+            data-cue={index}
+            data-start={start}
+            onFocus={() => controller.pickWord({ cueIndex: index, start })}
             onMouseDown={keepFocus}
-            onClick={(event) => controller.openWordCard(token.text, index, anchorFor(event.currentTarget), start)}
+            onClick={(event) => {
+              if (picking) controller.pickWord({ cueIndex: index, start });
+              controller.openWordCard(token.text, index, anchorFor(event.currentTarget), start);
+            }}
           >
             {rubyIn(cue.text, spans, start, offset).map((part, j) =>
               part.ruby ? (
@@ -439,6 +486,8 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
   const subsRef = useRef<HTMLDivElement>(null);
   const anchorFor = useAnchor(subsRef, rootRef);
 
+  usePickingFocus(rootRef, state, controller);
+
   const { settings, track, displayIndex } = state;
   const visible = settings.enabled && state.active && !state.adShowing;
 
@@ -453,6 +502,18 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
   }, [visible]);
 
   if (!visible) return null;
+
+  /** Picking ends when the focus leaves the overlay (Tab, a click on the page), not when the window loses it. */
+  const onFocusOut = (event: FocusEvent) => {
+    const root = event.currentTarget as HTMLElement;
+    if (event.relatedTarget && !root.contains(event.relatedTarget as Node)) return controller.stopPicking();
+    // The focused button or card may just have gone, and the focus moves on once that's drawn.
+    setTimeout(() => {
+      const inside = root.contains((root.getRootNode() as ShadowRoot | Document).activeElement);
+      const { picking } = controller.store.get();
+      if (picking && !inside && findWord(root, picking) && document.hasFocus()) controller.stopPicking();
+    });
+  };
 
   const live = state.live;
   const cue = live ? live.cue : track && displayIndex >= 0 ? track.cues[displayIndex] : undefined;
@@ -478,10 +539,10 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
     : {};
 
   return (
-    <div ref={rootRef} class="glossa-root" style={{ '--glossa-font-size': `${fontSize}px`, ...placement }}>
+    <div ref={rootRef} class="glossa-root" style={{ '--glossa-font-size': `${fontSize}px`, ...placement }} onFocusOut={onFocusOut}>
       <div
         ref={subsRef}
-        class={`glossa-subs${state.hovering || state.controlsVisible ? ' glossa-show-toolbar' : ''}${state.card ? ' glossa-has-card' : ''}${showsMeaning(state) ? (state.card!.cueIndex === cueIndex ? ' glossa-has-meaning' : ' glossa-has-meaning-above') : ''}${growing ? ' glossa-growing' : ''}`}
+        class={`glossa-subs${state.hovering || state.controlsVisible || state.picking ? ' glossa-show-toolbar' : ''}${state.card ? ' glossa-has-card' : ''}${showsMeaning(state) ? (state.card!.cueIndex === cueIndex ? ' glossa-has-meaning' : ' glossa-has-meaning-above') : ''}${growing ? ' glossa-growing' : ''}`}
         style={{ bottom: `calc(${state.controlsHeight > 0 ? `${state.controlsHeight}px` : '3.5%'} + ${raise}%)` }}
         onMouseEnter={() => controller.hoverStart()}
         onMouseLeave={() => controller.hoverEnd()}
@@ -503,7 +564,7 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
         {cue && (
           <div class={`glossa-room${growing && translates(state) && controller.hasTranslator() ? ' glossa-room-translated' : ''}`}>
             <div class="glossa-current">
-              <Line cue={cue} index={cueIndex} state={state} controller={controller} anchorFor={anchorFor} settledLength={live?.settledLength} />
+              <Line cue={cue} index={cueIndex} state={state} controller={controller} anchorFor={anchorFor} settledLength={live?.settledLength} tabStop />
               <Gloss index={cueIndex} state={state} />
               <Translation index={cueIndex} state={state} controller={controller} />
             </div>

@@ -60,7 +60,8 @@ const SHORTCUTS = [
   ['S', 'Replay line'],
   ['D', 'Next line'],
   ['Q', 'Show / blur / hide translation'],
-  ['Esc', 'Close the word card'],
+  ['E', 'Pick a word: arrow keys to move, Enter to look it up'],
+  ['Esc', 'Close the word card, or stop picking words'],
 ];
 
 function Section({ title, intro, children }: { title: string; intro?: ComponentChildren; children: ComponentChildren }) {

@@ -43,7 +43,8 @@ import { MAX_SUBTITLE_POSITION, updateSettings, watchSettings, type Settings, ty
 import type { Store } from '@/lib/store';
 import { loadTranscript, saveTranscript } from '@/lib/transcript-store';
 import { getKnown, getVocab, saveWord, setKnown, vocabKey, watchKnown, watchVocab } from '@/lib/vocab-store';
-import type { CardAnchor, CardState, GlossPiece, LineTranslation, OverlayState, TrackOption } from './state';
+import type { CardAnchor, CardState, GlossPiece, LineTranslation, OverlayState, TrackOption, WordPosition } from './state';
+import { findWord, positionOf, wordForKey } from './word-focus';
 
 /** `TrackOption.key` of the lines recognised from the video's audio. */
 export const TRANSCRIPT_KEY = 'transcript';
@@ -185,7 +186,9 @@ export abstract class SubtitleController {
   ) {}
 
   start(): void {
-    this.ctx.addEventListener(document, 'keydown', (event) => this.onKeyDown(event), { capture: true });
+    // On the window, to come before the site's own listeners: some of the keys for picking words are player shortcuts too.
+    this.ctx.addEventListener(window, 'keydown', (event) => this.onKeyDown(event), { capture: true });
+    this.ctx.addEventListener(window, 'keyup', (event) => this.onKeyUp(event), { capture: true });
 
     const unwatchSettings = watchSettings((settings) => this.onSettingsChanged(settings));
     const setSaved = (words: { word: string; lang: string }[]) =>
@@ -558,7 +561,7 @@ export abstract class SubtitleController {
     }
     if (settings.enabled !== previous.enabled) {
       this.onEnabledChanged(settings.enabled);
-      if (!settings.enabled) this.closeCard(false);
+      if (!settings.enabled) this.stopPlaybackHold();
     }
   }
 
@@ -580,6 +583,7 @@ export abstract class SubtitleController {
       glosses: new Map(),
       displayIndex: -1,
       card: undefined,
+      picking: undefined,
       ...patch,
     });
   }
@@ -676,8 +680,8 @@ export abstract class SubtitleController {
         this.autoPausedIndex = active;
       }
 
-      // The viewer resumed playback (space bar, clicking the video…) while a card was open.
-      if (state.card && !video.paused) this.closeCard(false);
+      // The viewer resumed playback (space bar, clicking the video…) while a card was open or a word picked.
+      if ((state.card || state.picking) && !video.paused) this.stopPlaybackHold();
 
       this.waitForLine(video, cues, time);
 
@@ -709,9 +713,9 @@ export abstract class SubtitleController {
    * isn't recognised yet, or the line about to show is still being translated, then plays on.
    */
   private waitForLine(video: HTMLVideoElement, cues: Cue[], time: number): void {
-    const { settings, trackKey, card, hovering } = this.store.get();
+    const { settings, trackKey, card, picking, hovering } = this.store.get();
     const on =
-      settings.waitForLines && this.recognisingAhead && this.transcribing && trackKey === TRANSCRIPT_KEY && !card && !hovering && !this.isLiveVideo(video);
+      settings.waitForLines && this.recognisingAhead && this.transcribing && trackKey === TRANSCRIPT_KEY && !card && !picking && !hovering && !this.isLiveVideo(video);
     if (!on) return this.stopWaiting();
     const action = this.readiness.update(performance.now(), time, this.lineReady(cues, time), !video.paused);
     if (action === 'pause') {
@@ -749,7 +753,7 @@ export abstract class SubtitleController {
     const video = this.video;
     const cue = cues?.[index];
     if (!cue || !video) return;
-    this.closeCard(false);
+    this.stopPlaybackHold();
     this.autoPausedIndex = -1;
     this.seek(video, cue.start + 0.01);
     void video.play();
@@ -783,11 +787,11 @@ export abstract class SubtitleController {
   hoverStart(): void {
     window.clearTimeout(this.hoverEndTimer);
     this.hoverEndTimer = undefined;
-    const { settings, card, hovering } = this.store.get();
+    const { settings, card, picking, hovering } = this.store.get();
     if (hovering) return;
     this.store.set({ hovering: true });
     const video = this.video;
-    if (settings.pauseOnHover && !card && video && this.playingOrWaiting(video)) {
+    if (settings.pauseOnHover && !card && !picking && video && this.playingOrWaiting(video)) {
       video.pause();
       this.pausedByHover = true;
     }
@@ -798,7 +802,8 @@ export abstract class SubtitleController {
     this.hoverEndTimer = this.ctx.setTimeout(() => {
       this.hoverEndTimer = undefined;
       this.store.set({ hovering: false });
-      if (this.pausedByHover && !this.store.get().card) void this.video?.play();
+      const { card, picking } = this.store.get();
+      if (this.pausedByHover && !card && !picking) void this.video?.play();
       this.pausedByHover = false;
     }, HOVER_GRACE_MS);
   }
@@ -1032,7 +1037,8 @@ export abstract class SubtitleController {
   // ------------------------------------------------------------------ cards
 
   private pauseForCard(): void {
-    if (this.store.get().card) return; // already paused for the open card
+    const { card, picking } = this.store.get();
+    if (card || picking) return; // already paused
     const video = this.video;
     if (video && this.playingOrWaiting(video)) {
       video.pause();
@@ -1165,6 +1171,13 @@ export abstract class SubtitleController {
   closeCard(resume = true): void {
     if (!this.store.get().card) return;
     this.store.set({ card: undefined });
+    // The viewer goes on picking words with the keyboard; `stopPicking` resumes.
+    if (this.store.get().picking) return;
+    this.resumePlayback(resume);
+  }
+
+  /** Ends the pause for a card or for picking a word, and plays on if Glossa paused the video. */
+  private resumePlayback(resume: boolean): void {
     if (resume && this.resumeAfterCard) {
       // Still over the subtitles with pause-on-hover: resume when the mouse leaves instead.
       const { hovering, settings } = this.store.get();
@@ -1172,6 +1185,51 @@ export abstract class SubtitleController {
       else void this.video?.play();
     }
     this.resumeAfterCard = false;
+  }
+
+  // ------------------------------------------------ picking words by keyboard
+
+  /** What had the focus before a word was picked, to give it back. */
+  private focusBefore: Element | null = null;
+
+  /** Pauses and gives a word of the current line the focus (Overlay does that part). */
+  startPicking(): void {
+    const { live, displayIndex, card } = this.store.get();
+    const cueIndex = live ? LIVE_INDEX : displayIndex;
+    if (card?.kind === 'word') this.pickWord({ cueIndex: card.cueIndex, start: card.wordStart ?? 0 });
+    else if (this.cueAt(cueIndex)?.text) this.pickWord({ cueIndex, start: 0 });
+  }
+
+  /** Moves the picking to this word, or starts it there (the viewer tabbed to the word). */
+  pickWord(position: WordPosition): void {
+    const { picking } = this.store.get();
+    if (picking?.cueIndex === position.cueIndex && picking.start === position.start) return;
+    if (!picking) {
+      this.pauseForCard();
+      this.focusBefore = document.activeElement;
+    }
+    this.store.set({ picking: position });
+  }
+
+  /** Leaves the words (and closes the card), and gives the focus back. */
+  stopPicking(resume = true): void {
+    if (!this.store.get().picking) return;
+    this.store.set({ picking: undefined, card: undefined });
+    this.resumePlayback(resume);
+    const before = this.focusBefore;
+    this.focusBefore = null;
+    const focused = document.activeElement;
+    const inOverlay = focused?.shadowRoot?.activeElement?.closest('.glossa-root');
+    if (!inOverlay) return; // the viewer moved it elsewhere
+    // The site's player had it, usually: its shortcuts work on.
+    if (before instanceof HTMLElement && before !== focused && before !== document.body) before.focus({ preventScroll: true });
+    if (document.activeElement === focused) (inOverlay.getRootNode() as ShadowRoot & { activeElement: HTMLElement | null }).activeElement?.blur();
+  }
+
+  /** Closes the card and stops picking without playing: something else decides about playback. */
+  private stopPlaybackHold(): void {
+    this.stopPicking(false);
+    this.closeCard(false);
   }
 
   async saveCard(): Promise<void> {
@@ -1279,8 +1337,64 @@ export abstract class SubtitleController {
 
   // ------------------------------------------------------------ keyboard
 
+  /** Keys whose keydown the site didn't see, so it doesn't get their keyup either (YouTube plays and pauses on Space's). */
+  private readonly heldKeys = new Set<string>();
+
+  private onKeyUp(event: KeyboardEvent): void {
+    if (this.heldKeys.delete(event.code)) event.stopPropagation();
+  }
+
+  /**
+   * Keys while something in the overlay has the focus. They stay in the overlay: arrows, Space, Home and End are
+   * player shortcuts too. Says whether the key was one of these.
+   */
+  private onOverlayKey(event: KeyboardEvent, target: Element): boolean {
+    const root = target.closest('.glossa-root');
+    const { track, picking, card } = this.store.get();
+    if (!root || !track) return false;
+    const { key } = event;
+    const take = () => {
+      event.preventDefault();
+      return true;
+    };
+    const word = target.closest<HTMLElement>('.glossa-word');
+    if (word) {
+      if (key === 'Enter' || key === ' ') {
+        if (!event.repeat) word.click();
+        return take();
+      }
+      const next = wordForKey(root, word, key, track.lang);
+      if (next) {
+        this.closeCard();
+        this.pickWord(positionOf(next));
+        return take();
+      }
+    }
+    const cardElement = target.closest('.glossa-card');
+    if (cardElement && picking) {
+      if (key === 'ArrowLeft' || key === 'ArrowRight') {
+        const from = findWord(root, picking);
+        const next = card?.kind === 'word' && from && wordForKey(root, from, key, track.lang);
+        this.closeCard();
+        if (next) this.pickWord(positionOf(next));
+        return take();
+      }
+      if (key === 'Tab') {
+        // Tab goes round in the card, so that it can't be left open behind.
+        const stops = [...cardElement.querySelectorAll<HTMLElement>('button:not(:disabled), a[href]')];
+        const at = stops.indexOf(target as HTMLElement);
+        const last = event.shiftKey ? at <= 0 : at === stops.length - 1;
+        if (!last) return true;
+        stops.at(event.shiftKey ? -1 : 0)?.focus();
+        return take();
+      }
+    }
+    return ['Enter', ' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'].includes(key);
+  }
+
   private onKeyDown(event: KeyboardEvent): void {
-    const { settings, track, active, card } = this.store.get();
+    this.heldKeys.delete(event.code);
+    const { settings, track, active, card, picking } = this.store.get();
     if (!settings.enabled || !track || !active) return;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const target = event.composedPath()[0];
@@ -1288,6 +1402,11 @@ export abstract class SubtitleController {
       target instanceof HTMLElement &&
       (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
     ) {
+      return;
+    }
+    if (target instanceof Element && this.onOverlayKey(event, target)) {
+      this.heldKeys.add(event.code);
+      event.stopPropagation();
       return;
     }
 
@@ -1304,13 +1423,20 @@ export abstract class SubtitleController {
       case 'q':
         this.cycleTranslationDisplay();
         break;
+      case 'e':
+        if (event.repeat) break;
+        if (picking) this.stopPicking();
+        else this.startPicking();
+        break;
       case 'escape':
-        if (!card) return;
-        this.closeCard();
+        if (card) this.closeCard();
+        else if (picking) this.stopPicking();
+        else return;
         break;
       default:
         return;
     }
+    this.heldKeys.add(event.code);
     event.preventDefault();
     event.stopPropagation();
   }

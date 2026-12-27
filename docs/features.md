@@ -50,7 +50,22 @@
 | <kbd>S</kbd> | Replay the current line |
 | <kbd>D</kbd> | Next line |
 | <kbd>Q</kbd> | Translation: show → blur → hide |
-| <kbd>Esc</kbd> | Close the word card |
+| <kbd>E</kbd> | Pick a word with the keyboard; again to go back to the video |
+| <kbd>Esc</kbd> | Close the word card, or stop picking words |
+
+**Looking up a word without the mouse.** <kbd>E</kbd> pauses the video and puts a frame around the first word of
+the line. Then:
+
+- <kbd>←</kbd> <kbd>→</kbd> go from word to word, <kbd>↑</kbd> <kbd>↓</kbd> to the row above or below, and
+  <kbd>Home</kbd> <kbd>End</kbd> to the first and last word.
+- <kbd>Enter</kbd> or <kbd>Space</kbd> opens the word's card. In it, <kbd>Tab</kbd> goes through its buttons
+  (listen, known, save, explain), and <kbd>←</kbd> <kbd>→</kbd> close it and go to the next word.
+- <kbd>E</kbd> plays on, if the video was playing before. So does <kbd>Esc</kbd>, but in fullscreen the browser
+  uses that key to leave fullscreen.
+
+The video player's own shortcuts on these keys, such as jumping with the arrows, are back as soon as you're done.
+<kbd>Tab</kbd> reaches the words too. The desktop app has no keyboard lookup yet, because its window never takes
+the keyboard from the app underneath.
 
 ## Saved words and Anki
 
