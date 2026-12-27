@@ -19,9 +19,11 @@ pnpm build
 **Chrome, Edge or Brave:** open `chrome://extensions` (or `edge://extensions`), turn on **Developer mode**,
 click **Load unpacked**, and choose `apps/extension/.output/chrome-mv3`.
 
-**Firefox:** run `pnpm --filter @glossa/extension build:firefox`. Then open `about:debugging#/runtime/this-firefox`,
+**Firefox and LibreWolf:** install [Rust](https://rustup.rs) (the Firefox version brings its own translator, which is
+built from `packages/translator`), then run `pnpm --filter @glossa/extension build:firefox`. Then open `about:debugging#/runtime/this-firefox`,
 click **Load Temporary Add-on**, and choose `apps/extension/.output/firefox-mv3/manifest.json`.
-Firefox removes temporary add-ons when it closes, so load it again after a restart.
+Firefox removes temporary add-ons when it closes, so load it again after a restart. Your settings, saved words and
+downloads are still there then.
 
 **Firefox for Android (experimental, untested):** Glossa isn't on addons.mozilla.org, so on a phone it runs
 only as a temporary add-on loaded from a computer over USB.
@@ -33,9 +35,9 @@ only as a temporary add-on loaded from a computer over USB.
    for Beta, `org.mozilla.fenix` for Nightly). This builds for Firefox and starts it on the phone with Glossa
    loaded. Glossa stays until you stop the command.
 
-On a phone the on-device model and tab transcription aren't available, and the keyboard shortcuts have no
-touch equivalent; use the toolbar buttons instead. The built-in translator is Chrome-only too, so choose
-LibreTranslate, DeepL or an AI model (for example Ollama on a computer on your network) on the settings page.
+On a phone Glossa's on-device AI model isn't available, and the keyboard shortcuts have no touch equivalent; use
+the toolbar buttons instead. The built-in translator and transcribing are in the Firefox version, but nobody has
+tried them on a phone.
 
 ## Development
 
@@ -70,6 +72,8 @@ packages/core        Platform-independent logic, no browser APIs
   src/asr            Speech: cutting audio at pauses, WebM demuxing, live lines, the companion protocol
   src/vocab.ts       CSV and Anki export
   src/word-list.ts   Merging two copies of the saved words, and the file format of backups
+packages/translator  The built-in translator (Rust): Mozilla's Firefox models, in the desktop app and, as WebAssembly, in the
+                     extension for Firefox. scripts/translation-models.py updates the list of models
 apps/companion       Desktop companion: GPU speech recognition over native messaging (Python, Windows installer)
 apps/desktop         Desktop app (Tauri, Windows): the extension's overlay over anything that plays, from the PC's sound; see its README
 apps/extension       Browser extension (WXT + Preact, Manifest V3)
@@ -84,9 +88,12 @@ apps/extension       Browser extension (WXT + Preact, Manifest V3)
   components/overlay/                   The overlay shared by both: subtitles, toolbar, word card, base controller
   entrypoints/background.ts             Provider calls, cache, API keys
   entrypoints/offscreen, llm-worker.ts  Glossa's on-device model: a hidden page running WebLLM in a worker
+  entrypoints/*-worker.ts               Speech recognition, the offline voice and Firefox's translator, each in a worker. In
+                                        Firefox they're started by the background page, which has no offscreen document
   entrypoints/popup, options            Toolbar popup and settings page
   lib/                                  Settings, messaging, vocabulary storage, the on-device model list, video sites
   scripts/fetch-model-libs.mjs          Downloads the on-device models' GPU code (pinned, checked by SHA-256)
+  scripts/build-translator.mjs          Builds packages/translator for the Firefox version
 apps/player          Web player (PWA, Vite + Preact): your own video files with the extension's overlay.
                      src/platform.ts stands in for the extension APIs that overlay code imports
 ```

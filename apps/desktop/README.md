@@ -239,7 +239,7 @@ src/words.tsx         Its part about saved words
 src/shared-words.ts   Sharing them with the extension; the merging is apps/extension/lib/word-sync.ts
 src/browser-extension.tsx  Its part about the browser extension
 src-tauri/src/speech/ Rust: capturing the sound, the speech engine, its download, AMD and Intel graphics
-src-tauri/src/translate/ Rust: the built-in translator, its models and their download; scripts/translation-models.py updates the list
+src-tauri/src/translate/ Rust: the built-in translator's files and their download. The translator itself is packages/translator
 src-tauri/translate-kernel/ What its engine, fxtranslate, needs to build its fast part on Windows
 src-tauri/src/extension.rs Rust: the browser extension's files; apps/extension/lib/app-update.ts notices new ones
 src-tauri/src/keyboard.rs Rust: the shortcut, and which window has the keyboard

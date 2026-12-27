@@ -6,10 +6,10 @@
 
 For videos with no subtitles at all. Install a speech pack in Settings → Optional packs, open the video,
 click Glossa's toolbar button, pick the language being spoken and press **Transcribe this video's audio**.
-Glossa asks once for permission to listen to tab audio. The video keeps playing as usual. That one button
+Chrome and Edge ask once for permission to listen to tab audio. The video keeps playing as usual. That one button
 also starts Glossa on the page, and Glossa remembers the spoken language for each site. After the first
 time, <kbd>Alt</kbd>+<kbd>T</kbd> starts or stops it without the popup (change the key at
-`chrome://extensions/shortcuts`). The browser only lets Glossa listen after a click or a shortcut, so it
+`chrome://extensions/shortcuts`; not in Firefox). The browser only lets Glossa listen after a click or a shortcut, so it
 never starts listening by itself.
 
 - **On your device.** The tab's audio goes to Whisper running as WebAssembly on your CPU. Nothing is sent
@@ -74,7 +74,11 @@ never starts listening by itself.
   is spoken and until its translation is there; Settings → General can show it always or turn it off. It uses
   your translator: an AI model glosses the pieces in one request, other translators translate each piece on
   its own (with DeepL that uses more of your quota).
-- **Chrome and Edge only** for now. Firefox has no tab audio capture for extensions.
+- **In Firefox and LibreWolf**, extensions can't listen to a tab, so Glossa takes the sound from the video itself. That
+  means only the video's sound, not the rest of the page. A video whose sound comes from another server that doesn't
+  allow it, or is protected (DRM), gives silence there, and Glossa says so. Transcribing ahead on YouTube works the same way as in
+  Chrome; for plain MP4 files on other sites it hasn't been tried. The desktop companion and Chrome's recognition don't work there. All this has been
+  tried in Firefox 162 with LibreWolf's settings on test pages, one of them a stand-in for YouTube, not on the real site.
 - Pages with protected video (DRM) may give silence. That isn't verified here.
 
 ## Optional packs
@@ -93,7 +97,11 @@ pack in the same place to free the space. Packs are data only; the extension nev
 
 The offline voice is [Supertonic 3](https://huggingface.co/open-world-group/Supertonic-3-ONNX) by Supertone, in a
 third-party repackaging. Its weights are under the OpenRAIL-M licence, which restricts what they may be used for;
-it isn't an open-source licence like Glossa's. It speaks 31 languages, not Chinese. Chrome and Edge only.
+it isn't an open-source licence like Glossa's. It speaks 31 languages, not Chinese.
+
+**Voices your system already has** are used first, and Settings only suggests the pack when there is none. On Windows, add one
+under **Settings → Time & language → Speech → Add voices**, then restart the browser. LibreWolf hides installed voices
+from websites; Glossa asks for them from its own page, so they work there too.
 
 ## Desktop companion (optional, Windows)
 

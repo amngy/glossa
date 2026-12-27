@@ -34,14 +34,14 @@
 - **Readings (optional).** Chinese lines can show pinyin over each character, with the tone marks the word
   needs (银行 yínháng); it's built in and works offline. Japanese lines can show furigana over each kanji,
   or romaji over each word instead (は as "wa", 東京 as "tōkyō"). Both need the "Japanese readings" pack
-  from Settings; see [Optional packs](sound-and-packs.md#optional-packs), and work in Chrome and Edge only for now.
-- **Subtitles from sound (optional).** For a video with no subtitles at all, Glossa can listen to the tab's
-  audio and write them on your device, with a Whisper speech pack or Chrome's built-in recognition. Lines
+  from Settings; see [Optional packs](sound-and-packs.md#optional-packs).
+- **Subtitles from sound (optional).** For a video with no subtitles at all, Glossa can listen to the video's
+  sound and write them on your device, with a Whisper speech pack or Chrome's built-in recognition. Lines
   show up a few seconds after they're spoken, so rewind to read one. On YouTube, an experimental mode
-  transcribes ahead from the audio the player has already loaded. Chrome and Edge; see
+  transcribes ahead from the audio the player has already loaded. See
   [Subtitles from sound](sound-and-packs.md#subtitles-from-sound).
-- **Zero setup by default.** It works out of the box with YouTube's own translations, Chrome's on-device
-  translator and Wiktionary. Add DeepL, LibreTranslate or an AI model only if you want them.
+- **Zero setup by default.** It works out of the box with YouTube's own translations, a translator on
+  your device (in Firefox you download your languages for it once) and Wiktionary. Add DeepL, LibreTranslate or an AI model only if you want them.
 - **Private.** No Glossa account, server, analytics or tracking. See [Privacy](privacy.md#privacy).
 
 ## Keyboard shortcuts (while watching)
