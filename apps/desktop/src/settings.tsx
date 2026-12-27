@@ -319,7 +319,7 @@ function BuiltInTranslator({ from, to }: { from: string; to: string }) {
   };
   return (
     <>
-      <p class="muted">{languages} is a one-time download from Mozilla, who make this translator for Firefox.</p>
+      <p class="muted">{languages} is a one-time download. Mozilla makes this translator for Firefox.</p>
       <div class="row">
         {status.availability === 'downloading' ? (
           <>
