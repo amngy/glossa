@@ -1,5 +1,5 @@
 import { browser, type Browser } from '#imports';
-import { COMPANION_HOST, encodePcm, Endpointer, mixToMono, segmentsToCues, type CompanionReply, type SpokenLine } from '@glossa/core';
+import { COMPANION_HOST, encodePcm, Endpointer, mixToMono, segmentsToCues, VoiceDetector, type CompanionReply, type SpokenLine } from '@glossa/core';
 import { fromBase64, type AheadAudio, type AsrEvent, type AsrWorkerReply, type AsrWorkerRequest } from './asr';
 import { COMPANION_STREAM, type CompanionStreamMessage } from './companion';
 import { DirectAudioReader, type DirectFrames } from './direct-audio';
@@ -60,7 +60,7 @@ export class AsrSession {
    */
   hold = false;
 
-  private readonly endpointer = new Endpointer({ sampleRate: SAMPLE_RATE });
+  private readonly endpointer: Endpointer;
   /** Wall-clock time (ms) of the audio clock's zero, and the audio time of the first block. */
   private clockBase = 0;
   private firstBlockTime: number | null = null;
@@ -84,7 +84,16 @@ export class AsrSession {
     readonly tabId: number,
     private readonly emit: (event: AsrEvent) => void,
     private readonly onEnd: () => void,
-  ) {}
+    /** The voice detector's weights. */
+    private readonly voice: ArrayBuffer,
+  ) {
+    this.endpointer = this.newEndpointer();
+  }
+
+  /** Each stream of sound needs its own, since the detector remembers what it heard. */
+  private newEndpointer(): Endpointer {
+    return new Endpointer(new VoiceDetector(this.voice), { sampleRate: SAMPLE_RATE });
+  }
 
   /** Without `streamId`, the audio comes from the page (`feed`), or from the video file at `src`. */
   async start(streamId: string | undefined, language: string, pack: string, notice?: string, src?: string): Promise<void> {
@@ -202,7 +211,7 @@ export class AsrSession {
         error: () => this.ahead.delete(buffer),
       });
       decoder.configure(config);
-      stream = { decoder, config, lastInput: -Infinity, endpointer: new Endpointer({ sampleRate: SAMPLE_RATE }), start: 0, end: -Infinity };
+      stream = { decoder, config, lastInput: -Infinity, endpointer: this.newEndpointer(), start: 0, end: -Infinity };
       this.ahead.set(buffer, stream);
     }
     for (const frame of frames) {
@@ -234,7 +243,7 @@ export class AsrSession {
     };
     if (Math.abs(time - stream.end) > MAX_GAP) {
       enqueue(stream.endpointer.flush());
-      stream.endpointer = new Endpointer({ sampleRate: SAMPLE_RATE });
+      stream.endpointer = this.newEndpointer();
       stream.start = time;
     }
     stream.end = end;

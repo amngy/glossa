@@ -1,5 +1,6 @@
 import { defineUnlistedScript } from '#imports';
-import { pipeline } from '@huggingface/transformers';
+import { LogitsProcessor, LogitsProcessorList, pipeline, type Tensor } from '@huggingface/transformers';
+import { loopingRound, quietestSplit } from '@glossa/core';
 import type { AsrWorkerReply, AsrWorkerRequest } from '@/lib/asr';
 import { usePacksForModels } from '@/lib/pack-env';
 
@@ -8,6 +9,35 @@ import { usePacksForModels } from '@/lib/pack-env';
  * as a worker by the offscreen document. The model files come from the installed speech pack in the
  * extension's own storage; nothing is requested from the network.
  */
+
+const SAMPLE_RATE = 16000;
+/** Whisper writes at most 448 tokens, a few of which are taken. */
+const MOST_TOKENS = 440;
+/** Far more tokens than anyone says in a second, in any language. */
+const TOKENS_PER_SECOND = 16;
+/** Shorter sound that sends Whisper into a loop isn't worth a second try. */
+const WORTH_SPLITTING = 2 * SAMPLE_RATE;
+
+/** Ends the text as soon as Whisper gets stuck repeating itself. */
+class LoopGuard extends LogitsProcessor {
+  looped = false;
+
+  constructor(private readonly endToken: number) {
+    super();
+  }
+
+  override _call(tokens: bigint[][], scores: Tensor): Tensor {
+    // The tokens from the end token on are marks and times, which differ from one round to the next.
+    const words = tokens[0]!.map(Number).filter((token) => token < this.endToken);
+    if (loopingRound(words) > 0) {
+      this.looped = true;
+      const data = scores.data as Float32Array;
+      data.fill(-Infinity);
+      data[this.endToken] = 0;
+    }
+    return scores;
+  }
+}
 
 export default defineUnlistedScript({
   exclude: ['firefox'],
@@ -18,14 +48,40 @@ export default defineUnlistedScript({
       onmessage: ((event: MessageEvent<AsrWorkerRequest>) => void) | null;
       postMessage(message: AsrWorkerReply): void;
     };
-    type Transcriber = (
-      samples: Float32Array,
-      options: Record<string, unknown>,
-    ) => Promise<{ chunks?: { timestamp: [number, number | null]; text: string }[]; text: string }>;
+    interface Chunk {
+      timestamp: [number, number | null];
+      text: string;
+    }
+    type Transcriber = ((samples: Float32Array, options: Record<string, unknown>) => Promise<{ chunks?: Chunk[]; text: string }>) & {
+      model: { generation_config: { eos_token_id: number | number[] } };
+    };
     let transcriber: Promise<Transcriber> | undefined;
 
     const fail = (error: unknown, id?: number) =>
       scope.postMessage({ type: 'error', id, message: error instanceof Error ? error.message : String(error) });
+
+    /** Recognises one utterance. Where Whisper gets into a loop, its two halves usually go well. */
+    async function hear(whisper: Transcriber, samples: Float32Array, language: string, maySplit = true): Promise<Chunk[]> {
+      const guard = new LoopGuard([whisper.model.generation_config.eos_token_id].flat()[0]!);
+      const processors = new LogitsProcessorList();
+      processors.push(guard);
+      const result = await whisper(samples, {
+        language: language || undefined,
+        task: 'transcribe',
+        return_timestamps: true,
+        logits_processor: processors,
+        // Also keeps transformers.js from reading on after the speech, where Whisper makes up lines for the silence.
+        max_new_tokens: Math.min(MOST_TOKENS, 20 + Math.ceil((samples.length / SAMPLE_RATE) * TOKENS_PER_SECOND)),
+      });
+      if (guard.looped && maySplit && samples.length >= WORTH_SPLITTING) {
+        const at = quietestSplit(samples, SAMPLE_RATE);
+        const first = await hear(whisper, samples.subarray(0, at), language, false);
+        const second = await hear(whisper, samples.subarray(at), language, false);
+        const later = (seconds: number) => seconds + at / SAMPLE_RATE;
+        return [...first, ...second.map(({ timestamp: [start, end], text }): Chunk => ({ timestamp: [later(start), end === null ? null : later(end)], text }))];
+      }
+      return result.chunks ?? [{ timestamp: [0, null], text: result.text }];
+    }
 
     scope.onmessage = async (event) => {
       const request = event.data;
@@ -36,16 +92,8 @@ export default defineUnlistedScript({
       }
       try {
         if (!transcriber) throw new Error('The speech model isn’t loaded.');
-        const result = await (await transcriber)(request.samples, {
-          language: request.language || undefined,
-          task: 'transcribe',
-          return_timestamps: true,
-        });
-        const chunks = (result.chunks ?? [{ timestamp: [0, null] as [number, number | null], text: result.text }]).map((chunk) => ({
-          start: chunk.timestamp[0],
-          end: chunk.timestamp[1],
-          text: chunk.text,
-        }));
+        const heard = await hear(await transcriber, request.samples, request.language);
+        const chunks = heard.map(({ timestamp: [start, end], text }) => ({ start, end, text }));
         scope.postMessage({ type: 'lines', id: request.id, chunks });
       } catch (error) {
         fail(error, request.id);

@@ -6,7 +6,7 @@
 // Run automatically before `dev`, `build` and `zip`.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const COMMIT = '025bcaf3780fa8254f5e5efd3bfea0a5397248f4'; // mlc-ai/binary-mlc-llm-libs, for WebLLM 0.2.85
@@ -19,17 +19,23 @@ const FILES = {
   'Qwen3.5-2B-q4f32_1_cs1k-webgpu.wasm': '0fc73363adf9b9c81f652421138b61bec238a1387b01c8fccffd9d3ea45be9dd',
 };
 
-const outDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'webllm');
+// Tells speech from other sound, for speech recognition (packages/core/src/asr/voice.ts). MIT licence.
+const VOICE_BASE = 'https://raw.githubusercontent.com/snakers4/silero-vad/v6.2.1';
+const VOICE_FILES = {
+  'src/silero_vad/data/silero_vad_16k.safetensors': 'c59271c284ae9c8335d795d60e0bfdb71aaaceec578d9bd9ffc1b8153c319ea1',
+  LICENSE: '2e63e9a38b6e8fc0c7bc37ce174caca1862870856c6daf5697cfb785e925520b',
+};
+
+const publicDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const sha256 = (data) => createHash('sha256').update(data).digest('hex');
-mkdirSync(outDir, { recursive: true });
 
 // GitHub answers 503 now and then, sometimes for a minute, which failed whole builds. So it gets two minutes.
-async function download(name) {
+async function download(url) {
   for (let attempt = 1; ; attempt++) {
     try {
-      const response = await fetch(`${BASE}/${name}`);
+      const response = await fetch(url);
       if (response.ok) return Buffer.from(await response.arrayBuffer());
-      const error = new Error(`${name}: HTTP ${response.status}`);
+      const error = new Error(`${url}: HTTP ${response.status}`);
       error.final = response.status < 500 && response.status !== 429;
       throw error;
     } catch (error) {
@@ -41,16 +47,23 @@ async function download(name) {
   }
 }
 
-for (const [name, expected] of Object.entries(FILES)) {
-  const path = join(outDir, name);
-  if (existsSync(path) && sha256(readFileSync(path)) === expected) continue;
-  process.stdout.write(`Downloading ${name}… `);
-  const data = await download(name);
-  const actual = sha256(data);
-  if (actual !== expected) throw new Error(`${name}: SHA-256 mismatch (expected ${expected}, got ${actual})`);
-  writeFileSync(path, data);
-  console.log(`${(data.length / 1e6).toFixed(1)} MB`);
+async function fetchAll(base, files, folder) {
+  const outDir = join(publicDir, folder);
+  mkdirSync(outDir, { recursive: true });
+  for (const [name, expected] of Object.entries(files)) {
+    const path = join(outDir, basename(name));
+    if (existsSync(path) && sha256(readFileSync(path)) === expected) continue;
+    process.stdout.write(`Downloading ${name}… `);
+    const data = await download(`${base}/${name}`);
+    const actual = sha256(data);
+    if (actual !== expected) throw new Error(`${name}: SHA-256 mismatch (expected ${expected}, got ${actual})`);
+    writeFileSync(path, data);
+    console.log(`${(data.length / 1e6).toFixed(1)} MB`);
+  }
 }
+
+await fetchAll(BASE, FILES, 'webllm');
+await fetchAll(VOICE_BASE, VOICE_FILES, 'vad');
 
 // The WebAssembly runtime for speech recognition (ONNX Runtime Web, a dependency of transformers.js)
 // also has to ship inside the extension. It comes from node_modules, so the lockfile pins it.
@@ -59,6 +72,6 @@ import { createRequire } from 'node:module';
 
 const transformers = realpathSync(createRequire(import.meta.url).resolve('@huggingface/transformers'));
 const ortDist = join(transformers.slice(0, transformers.lastIndexOf('node_modules') + 'node_modules'.length), 'onnxruntime-web', 'dist');
-const ortOut = join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'ort');
+const ortOut = join(publicDir, 'ort');
 mkdirSync(ortOut, { recursive: true });
 for (const name of ['ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm']) copyFileSync(join(ortDist, name), join(ortOut, name));

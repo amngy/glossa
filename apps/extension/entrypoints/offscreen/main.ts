@@ -27,12 +27,18 @@ worker.onerror = (event) => {
 };
 
 let asr: AsrSession | ChromeSpeechSession | null = null;
+/** The voice detector's weights, which ship inside the extension. */
+let voice: Promise<ArrayBuffer> | undefined;
+
+function voiceWeights(): Promise<ArrayBuffer> {
+  return (voice ??= fetch(browser.runtime.getURL('/vad/silero_vad_16k.safetensors')).then((response) => response.arrayBuffer()));
+}
 
 function tellTab(tabId: number, event: AsrEvent): void {
   void browser.runtime.sendMessage({ glossaAsr: true, tabId, event } satisfies AsrEnvelope).catch(() => {});
 }
 
-function startAsr(
+async function startAsr(
   tabId: number,
   streamId: string | undefined,
   src: string | undefined,
@@ -41,15 +47,16 @@ function startAsr(
   notice?: string,
   phrases?: string[],
 ): Promise<void> {
+  const weights = await voiceWeights();
   asr?.stop();
   const emit = (event: AsrEvent) => tellTab(tabId, event);
   const onEnd = () => {
     if (asr === session) asr = null;
   };
   // Look-ahead (no stream id) feeds decoded audio, which only the Whisper session takes.
-  const session = pack === CHROME_SPEECH && streamId ? new ChromeSpeechSession(tabId, emit, onEnd) : new AsrSession(tabId, emit, onEnd);
+  const session = pack === CHROME_SPEECH && streamId ? new ChromeSpeechSession(tabId, emit, onEnd) : new AsrSession(tabId, emit, onEnd, weights);
   asr = session;
-  return (session instanceof ChromeSpeechSession ? session.start(streamId!, language, phrases) : session.start(streamId, language, pack, notice, src)).catch((error: unknown) => {
+  (session instanceof ChromeSpeechSession ? session.start(streamId!, language, phrases) : session.start(streamId, language, pack, notice, src)).catch((error: unknown) => {
     tellTab(tabId, { kind: 'error', message: error instanceof Error ? error.message : String(error) });
     session.stop();
   });
@@ -83,9 +90,12 @@ browser.runtime.onMessage.addListener((message: unknown, sender, sendResponse) =
     return true;
   }
   if (request.type === 'asr-start') {
-    void startAsr(request.tabId, request.streamId, request.src, request.language, request.pack, request.notice, request.phrases);
-    sendResponse({ ok: true, data: null } satisfies OffscreenReply);
-    return;
+    // The tab sends look-ahead audio once it has the answer, so the session has to exist by then.
+    startAsr(request.tabId, request.streamId, request.src, request.language, request.pack, request.notice, request.phrases).then(
+      () => sendResponse({ ok: true, data: null } satisfies OffscreenReply),
+      (error: unknown) => sendResponse({ ok: false, error: error instanceof Error ? error.message : String(error) } satisfies OffscreenReply),
+    );
+    return true;
   }
   if (request.type === 'asr-hold') {
     if (asr instanceof AsrSession) asr.hold = request.hold;
