@@ -1,11 +1,13 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
+import { lazyPinyin } from '../extension/scripts/lazy-pinyin.mjs';
 
 const extension = fileURLToPath(new URL('../extension/', import.meta.url));
 
 export default defineConfig({
   // Relative asset paths, so the built files work from any folder you serve them in.
   base: './',
+  plugins: [lazyPinyin()],
   esbuild: { jsx: 'automatic', jsxImportSource: 'preact' },
   resolve: {
     alias: [

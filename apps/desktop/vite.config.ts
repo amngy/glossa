@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
+import { lazyPinyin } from '../extension/scripts/lazy-pinyin.mjs';
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
@@ -8,6 +9,7 @@ const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
  * (`#imports`: browser, storage, ContentScriptContext) resolve to small stand-ins in src/shim.
  */
 export default defineConfig({
+  plugins: [lazyPinyin()],
   esbuild: { jsx: 'automatic', jsxImportSource: 'preact' },
   resolve: {
     alias: [

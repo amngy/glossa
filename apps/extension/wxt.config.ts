@@ -1,4 +1,5 @@
 import { defineConfig } from 'wxt';
+import { lazyPinyin } from './scripts/lazy-pinyin.mjs';
 
 export default defineConfig({
   manifestVersion: 3,
@@ -61,6 +62,7 @@ export default defineConfig({
     startUrls: ['https://www.youtube.com/'],
   },
   vite: () => ({
+    plugins: [lazyPinyin()],
     esbuild: { jsx: 'automatic', jsxImportSource: 'preact' },
     resolve: {
       // transformers.js asks for the WebGPU build of ONNX Runtime. Speech recognition runs on the CPU, and
