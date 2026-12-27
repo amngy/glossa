@@ -47,7 +47,10 @@ export function useAnchor(subsRef: RefObject<HTMLDivElement>, rootRef: RefObject
     const root = rootRef.current!.getBoundingClientRect();
     const target = element.getBoundingClientRect();
     // Readings stick out above the word.
-    const top = Math.min(target.top, ...[...element.querySelectorAll('rt')].map((reading) => reading.getBoundingClientRect().top));
+    const wordTop = Math.min(target.top, ...[...element.querySelectorAll('rt')].map((reading) => reading.getBoundingClientRect().top));
+    // Over the first row, the card stands clear of the panel, however thick a style makes it.
+    const panelTop = element.closest('.glossa-current, .glossa-previous')?.getBoundingClientRect().top ?? wordTop;
+    const top = wordTop - panelTop < target.height / 2 ? Math.min(wordTop, panelTop) : wordTop;
     const margin = 8;
     return {
       x: target.left - box.left + target.width / 2,

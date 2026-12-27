@@ -11,9 +11,26 @@
   --glossa-accent: #1746b0;
   --glossa-accent-light: #9dbcff;
   --glossa-saved: #ff7a62;
+  /* The lines' colours: Marble here, the other styles and High contrast below, the viewer's own in subtitle-styles.ts. */
+  --glossa-panel-color: 8 18 44;
+  --glossa-text: #fff;
+  --glossa-text-previous: #dfe5f2;
+  --glossa-translation: #c9d9ff;
+  --glossa-translation-previous: #b9c6e6;
+  --glossa-gloss: #b7c4d6;
+  --glossa-provisional: #b3bdd4;
+  --glossa-meaning: #ffb3a3;
+  --glossa-picked: #f4f6f7;
+  --glossa-picked-text: #1746b0;
+  --glossa-hover: rgb(255 255 255 / 0.24);
+  /* The edge around the text when there's little or no panel. */
+  --glossa-edge: #000;
+  --glossa-corner: 3px;
+  /* Extra height of a panel, in font sizes. */
+  --glossa-air: 0;
   /* `--glossa-solid` and `--glossa-scale` come from the viewer's settings (look.ts). */
-  --glossa-panel: rgb(8 18 44 / var(--glossa-solid, 0.92));
-  --glossa-panel-previous: rgb(8 18 44 / calc(var(--glossa-solid, 0.92) * 0.935));
+  --glossa-panel: rgb(var(--glossa-panel-color) / var(--glossa-solid, 0.92));
+  --glossa-panel-previous: rgb(var(--glossa-panel-color) / calc(var(--glossa-solid, 0.92) * 0.935));
   /* How much a line grows to fit the picked word's meaning, in font sizes of that line. */
   --glossa-meaning-room: 0.62;
   position: absolute;
@@ -66,21 +83,21 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
-  min-height: calc(var(--glossa-font-size) * 3);
+  min-height: calc(var(--glossa-font-size) * (3 + var(--glossa-air)));
   pointer-events: none;
 }
 
 .glossa-growing .glossa-room-translated {
-  min-height: calc(var(--glossa-font-size) * 5.1);
+  min-height: calc(var(--glossa-font-size) * (5.1 + var(--glossa-air)));
 }
 
 /* The room grows with the row, or the empty part would take up the meaning and the word would move down. */
 .glossa-growing.glossa-has-meaning .glossa-room {
-  min-height: calc(var(--glossa-font-size) * (3 + var(--glossa-meaning-room)));
+  min-height: calc(var(--glossa-font-size) * (3 + var(--glossa-air) + var(--glossa-meaning-room)));
 }
 
 .glossa-growing.glossa-has-meaning .glossa-room-translated {
-  min-height: calc(var(--glossa-font-size) * (5.1 + var(--glossa-meaning-room)));
+  min-height: calc(var(--glossa-font-size) * (5.1 + var(--glossa-air) + var(--glossa-meaning-room)));
 }
 
 .glossa-growing .glossa-current,
@@ -95,7 +112,7 @@
 /* The one message about failing translations. */
 .glossa-growing .glossa-room > .glossa-translation {
   padding: 0.1em 0.9em;
-  border-radius: 3px;
+  border-radius: var(--glossa-corner);
   background: var(--glossa-panel);
 }
 
@@ -109,15 +126,16 @@
   align-items: center;
   gap: 0.15em;
   font-size: var(--glossa-font-size);
-  padding: 0.12em 0.8em 0.18em;
-  border-radius: 3px;
+  padding: calc(0.12em + var(--glossa-air) * 0.5em) 0.8em calc(0.18em + var(--glossa-air) * 0.5em);
+  border-radius: var(--glossa-corner);
   background: var(--glossa-panel);
+  color: var(--glossa-text);
 }
 
 /* The finished line above the one being recognised: smaller and fainter, still clickable. */
 .glossa-previous {
   background: var(--glossa-panel-previous);
-  color: #dfe5f2;
+  color: var(--glossa-text-previous);
 }
 
 .glossa-previous .glossa-line {
@@ -126,7 +144,7 @@
 
 .glossa-previous .glossa-translation {
   font-size: calc(var(--glossa-font-size) * 0.56);
-  color: #b9c6e6;
+  color: var(--glossa-translation-previous);
 }
 
 .glossa-line {
@@ -142,7 +160,7 @@
 }
 
 .glossa-word:hover {
-  background: rgba(255, 255, 255, 0.24);
+  background: var(--glossa-hover);
 }
 
 /* Only the keyboard gives a word the focus, so this shows whenever it has it. */
@@ -153,7 +171,7 @@
 }
 
 .glossa-word-provisional {
-  color: #b3bdd4;
+  color: var(--glossa-provisional);
 }
 
 .glossa-word-saved {
@@ -168,20 +186,21 @@ rt {
 }
 
 .glossa-word-new {
-  text-decoration: underline dotted 1px rgba(255, 255, 255, 0.7);
+  text-decoration: underline dotted 1px color-mix(in srgb, var(--glossa-text) 70%, transparent);
   text-underline-offset: 0.2em;
 }
 
 .glossa-word-selected,
 .glossa-word-selected:hover {
   position: relative;
-  background: var(--glossa-marble);
-  color: var(--glossa-accent);
+  background: var(--glossa-picked);
+  color: var(--glossa-picked-text);
+  text-shadow: none;
 }
 
 /* The readings sit above the picked word's slab, on the dark panel. */
 .glossa-word-selected:has(rt) {
-  background: linear-gradient(var(--glossa-marble) 0 0) bottom / 100% 70% no-repeat;
+  background: linear-gradient(var(--glossa-picked) 0 0) bottom / 100% 70% no-repeat;
 }
 
 .glossa-word-selected rt {
@@ -216,14 +235,14 @@ rt {
   font-size: 0.56em;
   font-weight: 600;
   line-height: 1.2;
-  color: #ffb3a3;
+  color: var(--glossa-meaning);
 }
 
 .glossa-translation {
   font: inherit;
   font-size: calc(var(--glossa-font-size) * 0.72);
   line-height: 1.35;
-  color: #c9d9ff;
+  color: var(--glossa-translation);
   text-align: center;
   background: none;
   padding: 0;
@@ -243,13 +262,13 @@ rt {
 .glossa-gloss {
   font-size: calc(var(--glossa-font-size) * 0.56);
   line-height: 1.35;
-  color: #b7c4d6;
+  color: var(--glossa-gloss);
   text-align: center;
 }
 
 .glossa-gloss-piece + .glossa-gloss-piece::before {
   content: ' · ';
-  color: rgba(183, 196, 214, 0.5);
+  opacity: 0.5;
 }
 
 .glossa-translation-action {
@@ -271,7 +290,7 @@ rt {
   font-size: 13px;
   background: var(--glossa-marble);
   color: var(--glossa-ink);
-  border-radius: 3px;
+  border-radius: var(--glossa-corner);
   box-shadow: 0 2px 10px rgba(0, 6, 24, 0.3);
   visibility: hidden;
   opacity: 0;
@@ -397,7 +416,7 @@ rt {
   padding: 14px 18px 16px;
   background: var(--glossa-marble);
   color: var(--glossa-ink);
-  border-radius: 3px;
+  border-radius: var(--glossa-corner);
   box-shadow: 0 4px 20px rgba(0, 6, 24, 0.35);
   font-size: 15px;
   line-height: 1.45;
@@ -540,7 +559,7 @@ rt {
 }
 
 .glossa-translation.glossa-muted {
-  color: #b3bdd4;
+  color: var(--glossa-provisional);
   font-size: calc(var(--glossa-font-size) * 0.72);
 }
 
@@ -548,6 +567,85 @@ rt {
   color: #b3260f;
   font-size: 15px;
   font-weight: 400;
+}
+
+/* ----- styles: only the lines change, the card and the toolbar follow the corners ----- */
+
+.glossa-style-glass {
+  --glossa-panel-color: 12 13 16;
+  --glossa-text-previous: #e2e5ea;
+  --glossa-translation: #e6e9ee;
+  --glossa-translation-previous: #d8dce2;
+  --glossa-gloss: #d8dce2;
+  --glossa-provisional: #d0d4da;
+  --glossa-meaning: #ffc4b8;
+  --glossa-accent-light: #cfe0ff;
+  --glossa-corner: 12px;
+  --glossa-air: 0.28;
+}
+
+.glossa-style-glass :is(.glossa-line, .glossa-gloss, .glossa-translation, .glossa-meaning) {
+  text-shadow: 0 0 0.12em color-mix(in srgb, var(--glossa-edge) 55%, transparent);
+}
+
+.glossa-style-cinema {
+  --glossa-panel-color: 0 0 0;
+  --glossa-text-previous: #f0f0f0;
+  --glossa-translation: #ffe27a;
+  --glossa-translation-previous: #f2d879;
+  --glossa-gloss: #e4e4e4;
+  --glossa-provisional: #dcdcdc;
+  --glossa-meaning: #ffc4b8;
+  --glossa-accent-light: #cfe0ff;
+}
+
+.glossa-style-cinema .glossa-line {
+  font-weight: 600;
+}
+
+.glossa-style-cinema .glossa-translation {
+  font-weight: 500;
+}
+
+.glossa-style-papyrus {
+  --glossa-panel-color: 246 239 224;
+  --glossa-text: #2a1f14;
+  --glossa-text-previous: #55453a;
+  --glossa-translation: #6a4a2c;
+  --glossa-translation-previous: #6a4a2c;
+  --glossa-gloss: #6a5a4c;
+  --glossa-provisional: #6f5f50;
+  --glossa-meaning: #a8290f;
+  --glossa-picked: #1746b0;
+  --glossa-picked-text: #fff;
+  --glossa-hover: rgb(42 31 20 / 0.14);
+  --glossa-accent-light: #1746b0;
+  --glossa-saved: #c22f19;
+  --glossa-edge: #f6efe0;
+}
+
+/* Scripts that Literata doesn't have use the system's serif typeface. */
+.glossa-style-papyrus :is(.glossa-line, .glossa-gloss, .glossa-translation, .glossa-meaning) {
+  font-family: 'Glossa Literata', serif;
+}
+
+.glossa-style-papyrus .glossa-line:lang(ja) {
+  font-family: 'Glossa Literata', 'Hiragino Mincho ProN', 'Yu Mincho', 'Noto Serif JP', 'Noto Serif CJK JP', serif;
+}
+
+.glossa-style-vase {
+  --glossa-panel-color: 18 12 9;
+  --glossa-text: #f3cfae;
+  --glossa-text-previous: #d9b394;
+  --glossa-translation: #e08a5b;
+  --glossa-translation-previous: #dc8c60;
+  --glossa-gloss: #cfa281;
+  --glossa-provisional: #c79c7c;
+  --glossa-meaning: #f0a878;
+  --glossa-picked: #e08a5b;
+  --glossa-picked-text: #17100e;
+  --glossa-accent-light: #f0a878;
+  --glossa-saved: #e86a3a;
 }
 
 /* ----- what the viewer or the system asks for ----- */
@@ -562,17 +660,14 @@ rt {
   white-space: nowrap;
 }
 
-/* With little or no panel, a dark edge keeps the text readable over a bright picture. */
-.glossa-see-through :is(.glossa-line, .glossa-gloss, .glossa-translation) {
-  text-shadow: 0 0 0.08em #000, 0 0 0.08em #000, 0 0 0.16em #000, 0 0.05em 0.3em #000;
-}
-
-.glossa-see-through .glossa-word-selected {
-  text-shadow: none;
+/* With little or no panel, an edge keeps the text readable over any picture: dark, or light around dark text. */
+.glossa-see-through :is(.glossa-line, .glossa-gloss, .glossa-translation, .glossa-meaning) {
+  text-shadow: 0 0 0.07em var(--glossa-edge), 0 0 0.07em var(--glossa-edge), 0 0 0.1em var(--glossa-edge),
+    0 0 0.1em var(--glossa-edge), 0 0 0.2em var(--glossa-edge), 0 0.04em 0.35em var(--glossa-edge);
 }
 
 .glossa-see-through .glossa-word:focus {
-  box-shadow: 0 0 0 5px rgb(8 18 44 / 0.8);
+  box-shadow: 0 0 0 5px rgb(var(--glossa-panel-color) / 0.8);
 }
 
 .glossa-high-contrast {
@@ -583,6 +678,8 @@ rt {
   --glossa-accent: #0a2f8a;
   --glossa-accent-light: #ffe14d;
   --glossa-saved: #ffe14d;
+  --glossa-picked: #fff;
+  --glossa-picked-text: #0a2f8a;
   --glossa-panel: #000;
   --glossa-panel-previous: #000;
 }

@@ -112,3 +112,5 @@ export {
   type WordChange,
   type WordList,
 } from './word-list';
+
+export { contrast, mixColors, readableOn, strongestOn, toRgb } from './color';

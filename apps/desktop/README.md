@@ -43,7 +43,8 @@ Glossa has no window of its own. Its icon by the clock has a menu: **Start** or 
   and your app has the keyboard back. Until you press it, Glossa takes no key but this one, and that only while it
   has lines to show. Choose another shortcut, or none, in Settings. A game in exclusive full screen may minimise when
   Glossa takes the keyboard; borderless full screen doesn't.
-- **Text size, background and high contrast** are in Settings, under **Look**.
+- **Subtitle styles, your own colors, text size, background and high contrast** are in Settings, under **Look**.
+  The history window keeps its page colors.
 - **The toolbar** shows when the mouse is near the subtitles, and only within half a minute of the last line.
   Drag "Glossa" to move the subtitles up or down.
 - **An app stays silent for Glossa?** Set **Listen to** in Settings to the output device. Microsoft Teams is

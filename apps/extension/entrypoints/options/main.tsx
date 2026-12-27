@@ -16,6 +16,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import { BackupWords } from '@/components/BackupWords';
 import { PageHeader } from '@/components/Logo';
+import { StylePicker } from '@/components/StylePicker';
 import { AiServiceSetup, FIRST_LOCAL, FIRST_SERVICE, isHostedService, LocalServerSetup } from './ai-server';
 import { BuiltInModelSetup, OnDeviceModelSetup } from './ai-models';
 import { Field } from './field';
@@ -441,6 +442,7 @@ function Options() {
                   translates each piece as it’s spoken, in the speaker’s order. It uses your translator: an AI model in one
                   request, other translators piece by piece (with DeepL, that uses more of your quota).
                 </p>
+                <StylePicker settings={settings} onChange={change} />
                 <Field label={`Size: ${Math.round(settings.fontScale * 100)}%`} hint="Above 100%, the word card and the toolbar grow too.">
                   <input
                     type="range"
@@ -456,14 +458,14 @@ function Options() {
                     type="range"
                     min="0"
                     max="1"
-                    step="0.04"
+                    step="0.02"
                     value={settings.panelOpacity}
                     onInput={(event) => change({ panelOpacity: Number(event.currentTarget.value) })}
                   />
                 </Field>
                 <label class="switch">
                   <input type="checkbox" checked={settings.highContrast} onChange={(event) => change({ highContrast: event.currentTarget.checked })} />
-                  High contrast (also on when your system asks for it)
+                  High contrast, instead of the style (also on when your system asks for it)
                 </label>
                 <Field label="Screen reader" hint="Reads each new line by itself. It talks over the video, so “Pause after every line” helps.">
                   <select

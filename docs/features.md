@@ -79,9 +79,14 @@ The video player's own shortcuts on these keys, such as jumping with the arrows,
 
 All of these are in the settings, under **Subtitles** (in the desktop app, under **Look**):
 
+- **Style**: how the lines look. **Marble** (white on navy) is the default. **Glass** is a rounded, see-through panel,
+  **Cinema** has no panel, **Papyrus** is dark ink on a pale page in a book typeface, and **Vase** is clay on black.
+  Under **Your own colors** you can change the text and the panel; a color that couldn't be read is made lighter or
+  darker. The word card and the toolbar keep their colors.
 - **Size**, from 60 % to 180 %. Above 100 %, the word card and the toolbar grow too.
-- **Background**: how solid the panel behind the subtitles is. With little or none, the text gets a dark edge.
-- **High contrast**: black and white, with a yellow frame around the picked word. It's on by itself if your system
+- **Background**: how solid the panel behind the subtitles is. With little or none, the text gets an
+  edge. Each style starts with its own.
+- **High contrast**: black and white instead of the style, with a yellow frame around the picked word. It's on by itself if your system
   asks for more contrast. Windows' contrast themes work too.
 - **Screen reader**: reads each new line, or its translation, by itself. It's off at first, because it talks over
   the video; **Pause after every line** helps. The desktop app doesn't have it, because screen readers only follow
