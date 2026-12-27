@@ -22,6 +22,7 @@ import {
   onAsr,
   onSpeechProgress,
   retryGraphics,
+  shortcutAvailable,
   routeFetchThroughApp,
   speechStatus,
   startListening,
@@ -281,6 +282,44 @@ function Listening({ language, saveLanguage }: { language: string; saveLanguage:
   );
 }
 
+const SHORTCUTS = [
+  ['super+alt+KeyE', 'Windows + Alt + E'],
+  ['control+shift+KeyE', 'Ctrl + Shift + E'],
+  ['alt+shift+KeyE', 'Alt + Shift + E'],
+  ['F9', 'F9'],
+  ['', 'No shortcut'],
+];
+
+function KeyboardLookup() {
+  const [shortcut, setShortcut] = useState(getPrefs().lookupShortcut);
+  const [taken, setTaken] = useState(false);
+  useEffect(() => {
+    let current = true;
+    setTaken(false);
+    if (shortcut) void shortcutAvailable(shortcut).then((available) => current && setTaken(!available));
+    return () => {
+      current = false;
+    };
+  }, [shortcut]);
+  return (
+    <Section title="Look up words with the keyboard" intro="The shortcut works in every app while Glossa shows subtitles. It pauses what plays and frames a word.">
+      <Field
+        label="Shortcut"
+        hint="Then: arrow keys to move, Enter to look the word up, A and D for earlier and later lines. Esc or the shortcut goes back to your app."
+      >
+        <select value={shortcut} onChange={(event) => setShortcut(updatePrefs({ lookupShortcut: event.currentTarget.value }).lookupShortcut)}>
+          {SHORTCUTS.map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </Field>
+      {taken && <p class="error">Another app uses this shortcut. Choose a different one.</p>}
+    </Section>
+  );
+}
+
 /** The built-in translator's download for the languages chosen. */
 function BuiltInTranslator({ from, to }: { from: string; to: string }) {
   const [status, setStatus] = useState<TranslatorStatus | null>(null);
@@ -462,6 +501,8 @@ function App({ initial, initialSecrets, secretsError }: { initial: Settings; ini
         )}
         {settings.ai.provider !== 'none' && <TestButton label="Test AI model" run={() => sendMessage('testAi', null)} />}
       </Section>
+
+      <KeyboardLookup />
 
       <Words />
 

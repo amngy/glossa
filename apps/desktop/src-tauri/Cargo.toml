@@ -23,6 +23,7 @@ sha2 = "0.10"
 glossa-network = { path = "network" }
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-http = "2"
+tauri-plugin-global-shortcut = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # The speech engine is downloaded in the app: its archive is checked, unpacked and loaded as a library.

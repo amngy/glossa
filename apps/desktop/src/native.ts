@@ -21,10 +21,12 @@ export interface DesktopPrefs {
   autoStart: boolean;
   /** The screen the subtitles are on; empty for the main one. */
   screen: string;
+  /** Brings the keyboard to the overlay to look up a word, from any app; empty for none. */
+  lookupShortcut: string;
 }
 
 const PREFS_KEY = 'glossa-desktop:prefs';
-const DEFAULT_PREFS: DesktopPrefs = { source: 'apps', processor: false, second: true, cleaner: false, autoStart: true, screen: '' };
+const DEFAULT_PREFS: DesktopPrefs = { source: 'apps', processor: false, second: true, cleaner: false, autoStart: true, screen: '', lookupShortcut: 'super+alt+KeyE' };
 
 export function getPrefs(): DesktopPrefs {
   try {
@@ -86,6 +88,14 @@ export const onToggleListening = (listener: () => void) => listen('toggle-listen
 /** Puts the overlay on this screen (or the main one). */
 export const useScreen = (screen: string) => invoke<void>('screen_use', { screen });
 export const onScreen = (listener: (screen: string) => void) => listen<string>('screen', (event) => listener(event.payload));
+
+/** Reserves this shortcut for Glossa in every app, or none. Fails if another app has it. */
+export const reserveShortcut = (shortcut: string | null) => invoke<void>('keyboard_reserve', { shortcut });
+export const shortcutAvailable = (shortcut: string) => invoke<boolean>('keyboard_available', { shortcut });
+/** The shortcut was pressed; the overlay has the keyboard now. */
+export const onLookupKey = (listener: () => void) => listen('lookup-key', () => listener());
+/** Gives the keyboard back to the app that had it. */
+export const giveKeyboardBack = () => invoke<void>('keyboard_give_back');
 
 /** The system's media controls, for pausing whatever plays. */
 export const mediaControls: MediaControls = {
