@@ -13,6 +13,7 @@ web-ext.config.ts
 
 # Downloaded at build time by apps/extension/scripts/fetch-model-libs.mjs
 apps/extension/public/webllm/
+apps/extension/public/vad/
 
 # Written by apps/companion/install-windows.ps1
 apps/companion/glossa-companion.cmd

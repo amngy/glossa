@@ -47,15 +47,26 @@ async function askLlm(request: OffscreenRequest): Promise<unknown> {
 // ------------------------------------------------------------ speech recognition
 
 let asr: AsrSession | ChromeSpeechSession | null = null;
+/** Counts starts and stops, so that a start still waiting for the weights notices a later one. */
+let turn = 0;
+/** The voice detector's weights, which ship inside the extension (scripts/fetch-model-libs.mjs downloads them for the build). */
+let voice: Promise<ArrayBuffer> | undefined;
 
-function startAsr({ tabId, streamId, src, fromTab, language, pack, notice, phrases }: Extract<AsrRequest, { type: 'asr-start' }>, tell: (message: AsrEnvelope) => void): void {
+function voiceWeights(): Promise<ArrayBuffer> {
+  return (voice ??= fetch(new URL('/vad/silero_vad_16k.safetensors', location.href)).then((response) => response.arrayBuffer()));
+}
+
+async function startAsr({ tabId, streamId, src, fromTab, language, pack, notice, phrases }: Extract<AsrRequest, { type: 'asr-start' }>, tell: (message: AsrEnvelope) => void): Promise<void> {
+  const mine = ++turn;
+  const weights = await voiceWeights();
+  if (mine !== turn) return;
   asr?.stop();
   const emit = (event: AsrEvent) => tell({ glossaAsr: true, tabId, event });
   const onEnd = () => {
     if (asr === session) asr = null;
   };
   // Look-ahead (no stream id) feeds decoded audio, which only the Whisper session takes.
-  const session = pack === CHROME_SPEECH && streamId ? new ChromeSpeechSession(tabId, emit, onEnd) : new AsrSession(tabId, emit, onEnd);
+  const session = pack === CHROME_SPEECH && streamId ? new ChromeSpeechSession(tabId, emit, onEnd) : new AsrSession(tabId, emit, onEnd, weights);
   asr = session;
   (session instanceof ChromeSpeechSession ? session.start(streamId!, language, phrases) : session.start({ streamId, src, fromTab, language, pack, notice })).catch(
     (error: unknown) => {
@@ -81,12 +92,14 @@ export async function runOnDevice(request: OffscreenMessage, tell: (message: Asr
     case 'speak':
       return speakWithPack(request.pieces);
     case 'asr-start':
-      startAsr(request, tell);
+      // The tab sends its audio once it has the answer, so the session has to exist by then.
+      await startAsr(request, tell);
       return null;
     case 'asr-hold':
       if (asr instanceof AsrSession) asr.hold = request.hold;
       return null;
     case 'asr-stop':
+      turn++;
       asr?.stop();
       return null;
     default:

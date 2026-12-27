@@ -20,8 +20,10 @@ never starts listening by itself.
   60 MB, from Google, once per language). It runs on your device, the engine behind Chrome's Live Caption;
   Glossa never uses Chrome's cloud recognizer. Brave and Chromium offer the download but never finish it.
   No Arabic.
-- **A few seconds behind.** Glossa cuts the audio at pauses and recognises each piece, so a line shows up
-  after it was spoken. Use the previous-line key (<kbd>A</kbd>) or rewind to read it, or turn on "Pause
+- **A few seconds behind.** Glossa cuts the audio at pauses in the speech and recognises each piece, so a
+  line shows up after it was spoken. A small voice detector
+  ([Silero VAD](https://github.com/snakers4/silero-vad), MIT, part of Glossa) finds the speech, also in quiet
+  videos, and leaves out music and noise. Use the previous-line key (<kbd>A</kbd>) or rewind to read it, or turn on "Pause
   after every line", which then pauses as each line arrives. Pieces of one sentence cut by short pauses
   are joined, so the sentence is translated as a whole. Rewinding shows the lines already heard; that
   part isn't recognised or translated again.
@@ -35,9 +37,11 @@ never starts listening by itself.
   (or any player) can load again.
 - **Accuracy.** Small models make mistakes. Eight short Japanese sentences played through a tab: the base
   model got three exactly right and tiny one or two; the rest sounded right but had the wrong kanji or
-  words. Expect more from clear speech without music. Whisper can also invent text for music or noise.
+  words. Expect more from clear speech without music. Whisper can also repeat itself in a loop; Glossa then stops it
+  and tries the piece again in two halves.
 - **Speed.** About 5× faster than real time with the base model and 9× with tiny on one desktop CPU
-  thread, so it keeps up with a video. On a slow computer it falls behind and skips what it can't process.
+  thread, so it keeps up with a video. Glossa uses half of the processor's threads, four at most, which is
+  about twice as fast as one; Firefox only allows one. On a slow computer it falls behind and skips what it can't process.
 - **Ahead of time on YouTube (experimental).** Turn on "transcribe ahead" in Settings → Optional packs.
   Glossa then reads the audio YouTube's player has already downloaded, usually seconds to half a minute
   before it plays, so lines can be ready before they're spoken. No tab capture and no extra download:

@@ -35,9 +35,12 @@ export {
   placeSpokenLines,
   segmentsToCues,
   type EndpointOptions,
+  type Listener,
   type SpokenLine,
   type Utterance,
 } from './asr/transcribe';
+export { loopingRound, quietestSplit, withoutLoops } from './asr/loops';
+export { VOICE_FRAME, VoiceDetector } from './asr/voice';
 export { ReadinessGate, type ReadinessAction, type ReadinessOptions } from './asr/readiness';
 export { isWebmInit, WebmDemuxer, type WebmFrame, type WebmTrack } from './asr/webm';
 export { isMp4Init, Mp4Demuxer, type Mp4Frame, type Mp4Track } from './asr/mp4';

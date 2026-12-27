@@ -46,7 +46,7 @@ describe('ReadinessGate', () => {
 describe('Endpointer.settled', () => {
   it('moves past silence but stops at the start of an unfinished utterance', () => {
     const rate = 16000;
-    const endpointer = new Endpointer({ sampleRate: rate });
+    const endpointer = new Endpointer({ next: (frame) => Math.min(1, Math.max(...frame) * 4) });
     endpointer.push(new Float32Array(rate));
     expect(endpointer.settled / rate).toBeGreaterThan(0.95);
     endpointer.push(Float32Array.from({ length: rate }, (_, i) => 0.2 * Math.sin(i * 0.3)));

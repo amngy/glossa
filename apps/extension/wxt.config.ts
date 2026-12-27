@@ -37,6 +37,10 @@ export default defineConfig({
     content_security_policy: {
       extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';",
     },
+    // Lets speech recognition use several processor threads (lib/pack-env.ts).
+    ...(browser === 'firefox'
+      ? {}
+      : { cross_origin_embedder_policy: { value: 'require-corp' }, cross_origin_opener_policy: { value: 'same-origin' } }),
     // Free dictionary lookups. The Wiktionaries in other languages answer any page, so they need no
     // permission (a new one here would switch Glossa off until it's accepted). Everything else (translation/AI servers you
     // configure) is requested at runtime for just that server.

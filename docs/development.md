@@ -75,7 +75,7 @@ packages/core        Platform-independent logic, no browser APIs
   src/subtitles      Parsing YouTube json3, WebVTT, SRT, ASS and TTML/DFXP; finding the active cue
   src/text           Word segmentation (Intl.Segmenter), language names, guessing a file's language from its name or add-on code
   src/providers      Translators, Wiktionary, AI models (Claude, OpenAI-compatible, the browser's built-in model), prompts
-  src/asr            Speech: cutting audio at pauses, WebM demuxing, live lines, the companion protocol
+  src/asr            Speech: finding voices, cutting audio at pauses, WebM demuxing, live lines, the companion protocol
   src/vocab.ts       CSV and Anki export
   src/word-list.ts   Merging two copies of the saved words, and the file format of backups
 packages/translator  The built-in translator (Rust): Mozilla's Firefox models, in the desktop app and, as WebAssembly, in the
@@ -98,7 +98,7 @@ apps/extension       Browser extension (WXT + Preact, Manifest V3)
                                         Firefox they're started by the background page, which has no offscreen document
   entrypoints/popup, options            Toolbar popup and settings page
   lib/                                  Settings, messaging, vocabulary storage, the on-device model list, video sites
-  scripts/fetch-model-libs.mjs          Downloads the on-device models' GPU code (pinned, checked by SHA-256)
+  scripts/fetch-model-libs.mjs          Downloads the on-device models' GPU code and the voice detector (pinned, checked by SHA-256)
   scripts/build-translator.mjs          Builds packages/translator for the Firefox version
 apps/player          Web player (PWA, Vite + Preact): your own video files with the extension's overlay.
                      src/platform.ts stands in for the extension APIs that overlay code imports
