@@ -82,8 +82,9 @@ These models can be added in Settings. They run on your computer.
   you have one. In a talk show and in read English it brought the wrong words from about 11 % to 6 %.
 - **More accurate lines in Japanese** (705 MB): the same with a model made for Japanese, Haas. You're offered it once
   you listen to Japanese. It needs about 2 GB more memory, on the graphics card if Glossa uses it. In 32
-  minutes of recordings, measured outside the app, it brought the wrong characters from 25 % to 16 % when people talked freely, and from 29 %
-  to 13 % when they read aloud. Chinese and Korean have no second model yet.
+  minutes of recordings it brought the wrong characters from 28 % to 4 % when people read aloud, and from 25 % to 17 %
+  when they talked freely. The first time, it can take ten seconds or more until it starts correcting. Chinese and Korean have
+  no second model yet.
 - **Speech over music** (15 MB): a small model turns music down before the speech is recognised. It's off until you
   add it. It helps most when the music is as loud as the speech or louder, needs about half of one processor core, and doesn't stop lyrics from showing up while nobody talks.
 
@@ -139,6 +140,7 @@ On a real PC with Windows 11 and an NVIDIA RTX 3070:
 - Live subtitles for real sound in English and Hungarian, with and without the second model.
 - Hovering over a line to pause a video in the browser, subtitles over a full-screen video, and words shared with
   the extension in Chrome.
+- Recordings of read and free Japanese, with the second model for it, on the graphics card and on the processor.
 - Recordings of a talk show, also mixed with songs, and of read English, German and Hungarian. With a song as loud as
   the speech, turning music down brought the wrong words from 12 % to 10 %; with a much louder song, from 36 % to 24 %.
 
@@ -160,7 +162,7 @@ at a restart and from the popup. There it also shared words with the app
 both ways, with the app open and closed. Edge, Brave and Firefox on Windows haven't been tried.
 
 Not tried yet: the history window on a real PC, AMD and Intel graphics cards, live sound in other languages than
-English and Hungarian, the second model for Japanese in the app, the second model without an NVIDIA graphics card, video players other than a browser, more than
+English and Hungarian, Japanese included, the second model without an NVIDIA graphics card, video players other than a browser, more than
 one screen, and calls.
 
 ## Not here yet
