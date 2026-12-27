@@ -6,6 +6,10 @@ import { ProviderError, type Dictionary, type DictionaryEntry } from './types';
 const ENDPOINT = 'https://en.wiktionary.org/api/rest_v1/page/definition/';
 const MAX_SENSES = 4;
 const MAX_EXAMPLES = 1;
+/** Spanish "fui" is a form of both ir and ser. */
+const MAX_BASES = 3;
+const BASE_SENSES = 2;
+const BASE_TIMEOUT_MS = 3000;
 
 /** Wiktionary files some languages under another code (Croatian, Serbian and Bosnian are all "sh"). */
 const WIKTIONARY_CODES: Record<string, string> = { hr: 'sh', sr: 'sh', bs: 'sh' };
@@ -25,6 +29,17 @@ function htmlToText(html: string): string {
   return decodeEntities(stripTags(html)).replace(/\s+/g, ' ').trim();
 }
 
+/** The base word of a definition that only says which form this is; undefined if it also gives a meaning. */
+function baseWord(html: string): string | undefined {
+  const link = /form-of-definition-link.*?href="\/wiki\/([^"#]+)/s.exec(html)?.[1];
+  if (!link || stripTags(html.slice(html.lastIndexOf('</span>'))).trim()) return undefined;
+  try {
+    return decodeURIComponent(decodeEntities(link)).replaceAll('_', ' ');
+  } catch {
+    return undefined;
+  }
+}
+
 /** Extracts the entries for `lang` from an English Wiktionary REST "definition" response for `page`. */
 export function parseWiktionaryResponse(data: unknown, lang: string, page = ''): DictionaryEntry[] {
   const base = baseLanguage(lang);
@@ -38,10 +53,14 @@ export function parseWiktionaryResponse(data: unknown, lang: string, page = ''):
   const entries: DictionaryEntry[] = [];
   for (const section of sections as RawSection[]) {
     const senses = (section.definitions ?? [])
-      .map((d) => ({
-        definition: htmlToText(d.definition ?? ''),
-        examples: (d.examples ?? []).map(htmlToText).filter(Boolean).slice(0, MAX_EXAMPLES),
-      }))
+      .map((d) => {
+        const base = baseWord(d.definition ?? '');
+        return {
+          definition: htmlToText(d.definition ?? ''),
+          examples: (d.examples ?? []).map(htmlToText).filter(Boolean).slice(0, MAX_EXAMPLES),
+          ...(base && { base }),
+        };
+      })
       // "{{rfdef}}" is Wiktionary's request-for-definition placeholder, not a meaning.
       .filter((s) => s.definition && !s.definition.includes('{{rfdef}}'))
       .slice(0, MAX_SENSES);
@@ -67,18 +86,44 @@ export class WiktionaryDictionary implements Dictionary {
     // A Japanese click is a whole phrase (映画を); Wiktionary only has its first word (映画).
     const candidates = [...new Set([word, word.toLocaleLowerCase(), firstWord(word, lang)])];
 
-    for (const candidate of candidates) {
-      const response = await fetch(ENDPOINT + encodeURIComponent(candidate), {
-        headers: { 'Api-User-Agent': 'Glossa/0.1 (open-source language-learning subtitles)' },
-        signal,
-      });
-      if (response.status === 404) continue;
-      if (!response.ok) {
-        throw new ProviderError(`Wiktionary request failed (${response.status})`, response.status);
-      }
-      const entries = parseWiktionaryResponse(await response.json(), lang, candidate);
-      if (entries.length > 0) return entries;
+    // All at once: one after the other, every page that doesn't exist costs a wait.
+    const pages = candidates.map((candidate) => this.page(candidate, lang, signal));
+    for (const page of pages) page.catch(() => {});
+    for (const page of pages) {
+      const entries = await page;
+      if (entries.length > 0) return this.withBaseMeanings(entries, lang, signal);
     }
     return [];
+  }
+
+  private async page(title: string, lang: string, signal?: AbortSignal): Promise<DictionaryEntry[]> {
+    const response = await fetch(ENDPOINT + encodeURIComponent(title), {
+      headers: { 'Api-User-Agent': 'Glossa/0.1 (open-source language-learning subtitles)' },
+      signal,
+    });
+    if (response.status === 404) return [];
+    if (!response.ok) {
+      throw new ProviderError(`Wiktionary request failed (${response.status})`, response.status);
+    }
+    return parseWiktionaryResponse(await response.json(), lang, title);
+  }
+
+  /** "preterite of gehen" → "preterite of gehen: to go, to walk; to leave". Without the base word's page it stays as it is. */
+  private async withBaseMeanings(entries: DictionaryEntry[], lang: string, signal?: AbortSignal): Promise<DictionaryEntry[]> {
+    const bases = [...new Set(entries.flatMap((entry) => entry.senses.flatMap((sense) => sense.base ?? [])))].slice(0, MAX_BASES);
+    if (bases.length === 0) return entries;
+    const timeout = AbortSignal.timeout(BASE_TIMEOUT_MS);
+    const limit = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    const pages = new Map(await Promise.all(bases.map(async (base) => [base, await this.page(base, lang, limit).catch(() => [])] as const)));
+    signal?.throwIfAborted();
+    return entries.map((entry) => ({
+      ...entry,
+      senses: entry.senses.map((sense) => {
+        const page = pages.get(sense.base ?? '') ?? [];
+        const found = page.find((other) => other.partOfSpeech === entry.partOfSpeech) ?? page[0];
+        const meanings = (found?.senses ?? []).filter((other) => !other.base).slice(0, BASE_SENSES).map((other) => other.definition.replace(/[.:]$/, ''));
+        return meanings.length > 0 ? { ...sense, definition: `${sense.definition.replace(/[.:]$/, '')}: ${meanings.join('; ')}` } : sense;
+      }),
+    }));
   }
 }

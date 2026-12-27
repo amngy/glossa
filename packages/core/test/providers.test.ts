@@ -112,6 +112,32 @@ describe('WiktionaryDictionary', () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
+  /** As Wiktionary writes it, with the grammar links left out. */
+  const formOf = (text: string, base: string, after = '') =>
+    `<span class="form-of-definition use-with-mention">${text} of <span class="form-of-definition-link"><i class="Latn mention"><a rel="mw:WikiLink" href="/wiki/${base}#X" title="${base}">${base}</a></i></span></span>${after}`;
+  const serve = (pages: Record<string, unknown>) =>
+    vi.fn(async (url: string) => {
+      const page = pages[decodeURIComponent(url.split('/').at(-1)!)];
+      return page ? new Response(JSON.stringify(page)) : new Response('', { status: 404 });
+    });
+
+  it('adds what the base word means to an inflected form', async () => {
+    vi.stubGlobal('fetch', serve({
+      fui: { es: [{ partOfSpeech: 'Verb', definitions: [{ definition: formOf('preterite', 'ir') }, { definition: formOf('preterite', 'ser') }] }] },
+      ir: { es: [{ partOfSpeech: 'Noun', definitions: [{ definition: 'x' }] }, { partOfSpeech: 'Verb', definitions: [{ definition: 'to go' }, { definition: 'to leave.' }, { definition: 'to be going to' }] }] },
+    }));
+    const [entry] = await new WiktionaryDictionary().lookup('Fui', 'es');
+    expect(entry?.senses.map((sense) => sense.definition)).toEqual(['preterite of ir: to go; to leave', 'preterite of ser']);
+  });
+
+  it('asks for no base word when the form comes with its meaning', async () => {
+    const fetch = serve({ 食べた: { ja: [{ partOfSpeech: 'Verb', definitions: [{ definition: formOf('past tense form', '食べる', '<link rel="mw:PageProp/Category">; ate') }] }] } });
+    vi.stubGlobal('fetch', fetch);
+    const [entry] = await new WiktionaryDictionary().lookup('食べた', 'ja');
+    expect(entry?.senses[0]?.definition).toBe('past tense form of 食べる; ate');
+    expect(fetch.mock.calls.some(([url]) => url.endsWith(encodeURIComponent('食べる')))).toBe(false);
+  });
+
   it("doesn't show a compound's first kanji as the compound", async () => {
     const fetch = vi.fn(async (url: string) =>
       url.endsWith(encodeURIComponent('異'))

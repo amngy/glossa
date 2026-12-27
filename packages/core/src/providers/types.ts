@@ -50,6 +50,8 @@ export interface Translator {
 export interface DictionarySense {
   definition: string;
   examples: string[];
+  /** The word this sense is a form of, if that's all it says ("past tense of gehen"). */
+  base?: string;
 }
 
 export interface DictionaryEntry {
