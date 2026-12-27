@@ -169,8 +169,13 @@ export default defineBackground(() => {
       return sharingStatus();
     },
 
-    translatorStatus: ({ from, to }) => translatorStatus(from, to),
-    translatorTranslate: (request) => cached(`l|${request.from}>${request.to}|${JSON.stringify([request.text, request.sentence])}`, () => translateLocally(request)),
+    // Firefox only. The check lets the build leave the list of models out of Chrome's worker.
+    translatorStatus: async ({ from, to }) =>
+      import.meta.env.FIREFOX ? translatorStatus(from, to) : { availability: 'unavailable', missingBytes: 0 },
+    async translatorTranslate(request) {
+      if (!import.meta.env.FIREFOX) throw new Error('Glossa’s own translator needs Firefox.');
+      return cached(`l|${request.from}>${request.to}|${JSON.stringify([request.text, request.sentence])}`, () => translateLocally(request));
+    },
 
     async openOptions({ page }) {
       if (page) await browser.tabs.create({ url: `${browser.runtime.getURL('/options.html')}#${page}` });

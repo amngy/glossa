@@ -65,6 +65,15 @@ export default defineConfig({
   },
   vite: () => ({
     plugins: [lazyPinyin()],
+    build: {
+      rollupOptions: {
+        treeshake: {
+          // kuromoji and what it uses don't say that importing them does nothing, so they'd stay in Chrome's
+          // background worker, where only Firefox's background uses them.
+          moduleSideEffects: (id) => !/[\\/]node_modules[\\/](@sglkc[\\/]kuromoji|async|doublearray|fflate)[\\/]/.test(id),
+        },
+      },
+    },
     esbuild: { jsx: 'automatic', jsxImportSource: 'preact' },
     resolve: {
       // transformers.js asks for the WebGPU build of ONNX Runtime. Speech recognition runs on the CPU, and
