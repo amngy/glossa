@@ -1,5 +1,8 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'wxt';
 import { lazyPinyin } from './scripts/lazy-pinyin.mjs';
+
+const OVERLAY_FONTS = ['fonts/commissioner.woff2', 'fonts/literata.woff2'];
 
 export default defineConfig({
   manifestVersion: 3,
@@ -86,6 +89,7 @@ export default defineConfig({
     },
   }),
   hooks: {
+    'prepare:publicPaths': (_wxt, paths) => void paths.push(...OVERLAY_FONTS),
     // The on-device model needs WebGPU, which Firefox lacks or has turned off, so Firefox builds skip its GPU code.
     // Glossa's own translator stands in for the one that Chrome has built in.
     'build:publicAssets': (wxt, files) => {
@@ -94,6 +98,8 @@ export default defineConfig({
         // Paths use the OS separator.
         if (unused.test(files[i]!.relativeDest)) files.splice(i, 1);
       }
+      // For the background worker, which hands them to the overlay (lib/overlay-font.ts).
+      for (const path of OVERLAY_FONTS) files.push({ absoluteSrc: fileURLToPath(new URL(`./assets/${path}`, import.meta.url)), relativeDest: path });
     },
   },
 });

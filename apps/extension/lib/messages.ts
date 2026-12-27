@@ -5,6 +5,9 @@ import type { OnDeviceStatus } from './on-device';
 import type { TranslatorStatus } from './translation-models';
 import type { SharingStatus } from './word-sync';
 
+/** The typefaces of the overlay, by file name in assets/fonts. */
+export type OverlayFont = 'commissioner' | 'literata';
+
 /** Requests that pages and content scripts send to the background worker. */
 export interface MessageMap {
   translate: { request: TranslationRequest; response: string };
@@ -30,6 +33,8 @@ export interface MessageMap {
   translatorStatus: { request: { from: string; to: string }; response: TranslatorStatus };
   /** Firefox: translates with them. `sentence` is the line a single word is in. */
   translatorTranslate: { request: { from: string; to: string; text: string; sentence?: string }; response: string };
+  /** The file of one of the overlay's typefaces, as base64 (lib/overlay-font.ts). */
+  font: { request: { name: OverlayFont }; response: string };
   /** Opens Glossa's settings, in the extension at `page`: the part after the #, e.g. "packs". */
   openOptions: { request: { page?: string }; response: null };
   /** The on-device model, by id from ON_DEVICE_MODELS. */
