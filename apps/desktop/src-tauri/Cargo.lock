@@ -1515,6 +1515,8 @@ dependencies = [
 name = "glossa-desktop"
 version = "0.5.0"
 dependencies = [
+ "brotli",
+ "brotli-decompressor",
  "flate2",
  "fxtranslate",
  "glossa-network",
