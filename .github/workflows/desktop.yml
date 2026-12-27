@@ -61,6 +61,13 @@ jobs:
       - run: ./try-windows.ps1
         shell: powershell
         working-directory: apps/desktop/scripts
+      - name: TEMPORARY pictures in the log
+        if: always()
+        shell: pwsh
+        working-directory: apps/desktop/scripts
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          foreach ($n in '5-key-word','6-key-card','7-key-done') { $i=[Drawing.Image]::FromFile("$PWD\$n.png"); $b=New-Object Drawing.Bitmap $i,([int]($i.Width*0.75)),([int]($i.Height*0.75)); $m=New-Object IO.MemoryStream; $b.Save($m,[Drawing.Imaging.ImageFormat]::Jpeg); Write-Host "PIC $n $([Convert]::ToBase64String($m.ToArray()))" }
       # The app has run, so it has told the browsers where it is.
       - run: node apps/desktop/scripts/try-words.mjs
       - uses: actions/upload-artifact@v7
