@@ -4,6 +4,7 @@ import {
   BrowserTranslator,
   endsSentence,
   HeardSpans,
+  joinRows,
   joinSentences,
   joinText,
   lineLength,
@@ -944,7 +945,13 @@ export abstract class SubtitleController {
    */
   private translate(text: string, from: string, extra?: Pick<TranslationRequest, 'sentence' | 'context'>): Promise<string> {
     const { settings } = this.store.get();
-    const request: TranslationRequest = { text, from, to: settings.nativeLanguage, ...extra };
+    const request: TranslationRequest = {
+      ...extra,
+      text: joinRows(text),
+      from,
+      to: settings.nativeLanguage,
+      ...(extra?.sentence ? { sentence: joinRows(extra.sentence) } : {}),
+    };
     // Called synchronously from click handlers so the built-in translator
     // still sees the user gesture it needs to download a language pack.
     if (settings.translator === 'browser') return this.browserTranslator.translate(request);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { endsSentence, joinSentences, joinText, lineLength } from '../src';
+import { endsSentence, joinRows, joinSentences, joinText, lineLength } from '../src';
 
 describe('joinSentences', () => {
   it('joins fragments split by short pauses, up to the sentence end', () => {
@@ -50,5 +50,21 @@ describe('joinSentences', () => {
     expect(endsSentence('and then')).toBe(false);
     expect(joinText('I went', 'home')).toBe('I went home');
     expect(joinText('明日は', '日曜日です')).toBe('明日は日曜日です');
+  });
+});
+
+describe('joinRows', () => {
+  it('makes one sentence of rows that only wrap it', () => {
+    expect(joinRows("She's the one who told me\nnot to trust you.")).toBe("She's the one who told me not to trust you.");
+    expect(joinRows('彼女がそんなことを\n言うとは思わなかった')).toBe('彼女がそんなことを言うとは思わなかった');
+    expect(joinRows('One\ntwo\nthree.')).toBe('One two three.');
+    expect(joinRows('Hola')).toBe('Hola');
+    expect(joinRows('')).toBe('');
+  });
+
+  it('keeps speakers apart', () => {
+    expect(joinRows('- Hola & adiós\n- ¡Ciao!')).toBe('- Hola & adiós\n- ¡Ciao!');
+    expect(joinRows("- I don't know\nwhere he is.\n– Really?")).toBe("- I don't know where he is.\n– Really?");
+    expect(joinRows('（父）どこだ\n（母）ここよ')).toBe('（父）どこだ\n（母）ここよ');
   });
 });
