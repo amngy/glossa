@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { localSpeechTag, speechPhrases, startLocalOnly, videoTitle } from '../src';
+import { localSpeechTag, speechPhrases, spokenText, startLocalOnly, videoTitle } from '../src';
 
 describe('speechPhrases', () => {
   const saved = [
@@ -25,6 +25,18 @@ describe('videoTitle', () => {
     expect(videoTitle('Dark | Netflix')).toBe('Dark');
     expect(videoTitle('YouTube')).toBe('YouTube');
     expect(videoTitle(undefined)).toBe('');
+  });
+});
+
+describe('spokenText', () => {
+  it('drops the spaces Chrome puts between Japanese and Chinese words', () => {
+    expect(spokenText(' 当初 の 装い は 東方 の ', 'ja-JP')).toBe('当初の装いは東方の');
+    expect(spokenText('我 今天 很 忙', 'zh')).toBe('我今天很忙');
+  });
+  it('keeps them between Latin words, and in every other language', () => {
+    expect(spokenText('昨日 New York で 3 月', 'ja')).toBe('昨日New Yorkで3月');
+    expect(spokenText('오늘은 비가 와요', 'ko')).toBe('오늘은 비가 와요');
+    expect(spokenText(' it rains ', 'en')).toBe('it rains');
   });
 });
 

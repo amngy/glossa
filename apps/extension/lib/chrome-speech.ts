@@ -1,4 +1,4 @@
-import { localSpeechTag, startLocalOnly, type SpokenLine } from '@glossa/core';
+import { localSpeechTag, spokenText, startLocalOnly, type SpokenLine } from '@glossa/core';
 import type { AsrEvent } from './asr';
 
 /**
@@ -153,7 +153,7 @@ export class ChromeSpeechSession {
       const result = results[i]!;
       const start = this.began.get(i) ?? now;
       this.began.set(i, start);
-      const text = result[0].transcript.trim();
+      const text = spokenText(result[0].transcript, this.recognition?.lang ?? '');
       if (result.isFinal) {
         if (text) lines.push({ startWall: start, endWall: Math.max(now, start + 500), text });
       } else partial = text;
