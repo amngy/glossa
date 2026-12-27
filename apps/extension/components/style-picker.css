@@ -1,0 +1,126 @@
+/* The style picker on the settings pages of the extension, the web player and the desktop app. */
+.styles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  gap: 12px;
+  min-width: 0;
+  margin: 0 0 6px;
+  padding: 0;
+  border: 0;
+}
+
+.styles legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
+
+.style {
+  display: grid;
+  gap: 6px;
+  cursor: pointer;
+}
+
+/* Half bright, half dark, as videos are. */
+.style-preview {
+  position: relative;
+  display: block;
+  height: 84px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: linear-gradient(115deg, #eef3f8 0 30%, #b9cbe0 46%, #6f7f98 54%, #232a3a 70%);
+}
+
+.style:has(:checked) .style-preview {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.style-preview .glossa-subs {
+  bottom: 12px;
+  max-width: none;
+}
+
+.style-preview .glossa-subs > * {
+  pointer-events: none;
+}
+
+.style-preview .glossa-line,
+.style-preview .glossa-translation {
+  white-space: nowrap;
+}
+
+.style-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.style-name input {
+  margin: 0;
+}
+
+.style-own-colors {
+  margin-bottom: 4px;
+}
+
+.style-own-colors summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.style-colors {
+  margin-top: 10px;
+}
+
+.style-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.style-swatch {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--field-border);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.style-own,
+.style-any {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px 3px 4px;
+  border: 1px solid var(--field-border);
+  border-radius: 18px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.style-any input {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.style-swatches [aria-pressed='true'],
+.style-any-on {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.style-swatches button:focus-visible,
+.style-any:focus-within {
+  outline: 3px dashed var(--accent);
+  outline-offset: 2px;
+}

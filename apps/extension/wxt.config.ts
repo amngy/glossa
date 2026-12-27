@@ -10,8 +10,8 @@ export default defineConfig({
     // declarativeNetRequestWithHostAccess: lets Glossa's own requests reach
     // self-hosted servers like Ollama (see lib/server-rules.ts). It only works
     // on hosts Glossa has permission for, so it adds no install warning.
-    // offscreen + unlimitedStorage (Chrome): run the on-device model and keep
-    // its downloaded weights. Neither adds an install warning in Chrome.
+    // offscreen (Chrome): runs the on-device models. unlimitedStorage: keeps what the viewer
+    // downloaded for them and for the translator. Neither adds an install warning.
     // activeTab + scripting: start subtitles for any page's video from the popup,
     // only on the tab where the viewer asks. Neither adds an install warning.
     permissions: [
@@ -19,9 +19,10 @@ export default defineConfig({
       'declarativeNetRequestWithHostAccess',
       'activeTab',
       'scripting',
+      'unlimitedStorage',
       // nativeMessaging: to share saved words with the desktop app, and for the companion. Not optional in Chrome:
       // it drops an unpacked extension's optional permissions at each reload, so at each update by the app.
-      ...(browser === 'firefox' ? [] : ['offscreen', 'unlimitedStorage', 'nativeMessaging']),
+      ...(browser === 'firefox' ? [] : ['offscreen', 'nativeMessaging']),
     ],
     // tabCapture is requested when the viewer first transcribes a tab's audio (see entrypoints/popup).
     // Firefox keeps optional permissions, so there the viewer is asked when they share words with the desktop app.
@@ -72,12 +73,13 @@ export default defineConfig({
     },
   }),
   hooks: {
-    // The on-device model is Chrome-only for now, so Firefox builds skip its GPU code.
+    // The on-device model needs WebGPU, which Firefox lacks or has turned off, so Firefox builds skip its GPU code.
+    // Glossa's own translator stands in for the one that Chrome has built in.
     'build:publicAssets': (wxt, files) => {
-      if (wxt.config.browser !== 'firefox') return;
+      const unused = wxt.config.browser === 'firefox' ? /^webllm[\\/]/ : /^translator[\\/]/;
       for (let i = files.length - 1; i >= 0; i--) {
         // Paths use the OS separator.
-        if (/^(webllm|ort)[\\/]/.test(files[i]!.relativeDest)) files.splice(i, 1);
+        if (unused.test(files[i]!.relativeDest)) files.splice(i, 1);
       }
     },
   },

@@ -1,0 +1,15 @@
+{
+  "from": "ja",
+  "to": "en",
+  "lines": [
+    { "id": "rows-met", "text": "昨日駅で会った人は\n先輩の弟だったんだ。", "good": ["(I|we) (met|ran into|saw).*(was|is|turned out)"], "bad": ["\\. "] },
+    { "id": "one-met", "text": "昨日駅で会った人は先輩の弟だったんだ。", "good": ["(I|we) (met|ran into|saw).*(was|is|turned out)"], "bad": ["\\. "] },
+    { "id": "rows-say", "text": "彼女がそんなことを\n言うとは思わなかった。", "good": ["(expect|think|thought|imagin).*she|(expect|think|thought|imagin).*her"], "bad": ["\\. "] },
+    { "id": "one-say", "text": "彼女がそんなことを言うとは思わなかった。", "good": ["(expect|think|thought|imagin).*she|(expect|think|thought|imagin).*her"], "bad": ["\\. "] },
+    { "id": "rows-give", "text": "君に渡したいものが\nあるんだけど。", "good": ["something.*(for you|give you)"], "bad": ["\\. "] },
+    { "id": "one-give", "text": "君に渡したいものがあるんだけど。", "good": ["something.*(for you|give you)"], "bad": ["\\. "] },
+    { "id": "rows-time", "text": "もう少し早く来てくれたら\n間に合ったのに。", "good": ["(would|could|we'd|you'd).*(time|made it)"], "bad": ["\\. "] },
+    { "id": "one-time", "text": "もう少し早く来てくれたら間に合ったのに。", "good": ["(would|could|we'd|you'd).*(time|made it)"], "bad": ["\\. "] }
+  ],
+  "words": []
+}

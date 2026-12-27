@@ -10,3 +10,14 @@ pyftsubset fixed.ttf --layout-features='*' --flavor=woff2 --output-file=commissi
 ```
 
 It covers Latin, Vietnamese, Cyrillic and modern Greek. Other scripts, and accented Ancient Greek, use the system's fonts.
+
+# Literata
+
+The typeface of the Papyrus subtitle style, by TypeTogether, under the SIL Open Font License 1.1 (`OFL-Literata.txt`).
+`literata.woff2` is made from the Medium weight in the npm package `@expo-google-fonts/literata`, with the same
+characters as above:
+
+```bash
+pyftsubset Literata_500Medium.ttf --layout-features=kern,liga,ccmp,mark,mkmk,locl,calt --flavor=woff2 \
+  --output-file=literata.woff2 --unicodes="…"
+```

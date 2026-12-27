@@ -6,14 +6,16 @@ export type Async<T> =
   /** `draft`: an earlier translation (of the live or a shorter line) shown until this one arrives. */
   | { state: 'loading'; message?: string; draft?: string }
   | { state: 'done'; value: T }
-  | { state: 'error'; message: string };
+  /** `page`: the page of Glossa's settings that solves it. */
+  | { state: 'error'; message: string; page?: string };
 
 /**
  * A line's fallback translation. "needs-click" means the built-in browser
  * translator must download a language pack first, which browsers only
- * allow after a click.
+ * allow after a click. "needs-download" means the viewer downloads the
+ * language in Glossa's settings (Firefox).
  */
-export type LineTranslation = Async<string> | { state: 'needs-click' };
+export type LineTranslation = Async<string> | { state: 'needs-click' } | { state: 'needs-download'; lang: string };
 
 /** One piece of a line, as spoken, and what it means. */
 export interface GlossPiece {
@@ -37,6 +39,8 @@ export interface CardAnchor {
   spaceAbove: number;
   /** Room between the clicked element and the bottom of the player. */
   spaceBelow: number;
+  /** For a word in the list of all lines: its row, in the player. The card is drawn there, not at the subtitles. */
+  listRow?: VideoBox;
 }
 
 /** A word on screen: its line, and where it starts in it. */
@@ -62,7 +66,7 @@ export interface CardState {
   aiLookup?: boolean;
   explanation: Async<string>;
   /** Why Listen did nothing, e.g. no voice for the language. */
-  speechError?: string;
+  speechError?: { message: string; page?: string };
 }
 
 /** A subtitle track the viewer can pick in the toolbar. */
@@ -110,6 +114,12 @@ export interface OverlayState {
   wordByWord?: boolean;
   /** Index into `track.cues` of the line on screen, or -1. */
   displayIndex: number;
+  /** The list of all lines is open. */
+  listOpen: boolean;
+  /** The last line that has started, on screen or not, or -1. */
+  lineIndex: number;
+  /** The furthest line playback got to: what comes after it could give the story away. */
+  reachedIndex: number;
   lineTranslations: ReadonlyMap<number, LineTranslation>;
   /** Source-order glosses of transcribed lines (#46), keyed like `lineTranslations`, glossed pieces in order. */
   glosses: ReadonlyMap<number, readonly GlossPiece[]>;
@@ -144,6 +154,9 @@ export function initialState(settings: Settings): OverlayState {
     tracks: [],
     trackKey: null,
     displayIndex: -1,
+    listOpen: false,
+    lineIndex: -1,
+    reachedIndex: -1,
     lineTranslations: new Map(),
     glosses: new Map(),
     controlsVisible: false,

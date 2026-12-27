@@ -1,7 +1,7 @@
 """Copies the built-in translator's models from Mozilla's storage to this repository's "translation-models" release,
-which the app downloads them from (src-tauri/src/translate/models.rs).
+which the app and the extension for Firefox download them from (apps/desktop/src-tauri/src/translate/models.rs).
 
-    python3 apps/desktop/scripts/copy-translation-models.py
+    python3 packages/translator/scripts/copy-translation-models.py
 
 Needs the gh command and GH_TOKEN; .github/workflows/translation-models.yml runs it. Files that are already there
 are skipped, so it can be run again after a failure. Nothing is ever deleted: older apps still need older files.
@@ -9,14 +9,14 @@ are skipped, so it can be run again after a failure. Nothing is ever deleted: ol
 import hashlib, http.client, json, os, pathlib, subprocess, tempfile, time, urllib.request
 
 TAG = "translation-models"
-LIST = pathlib.Path(__file__).parent.parent / "src-tauri/src/translate/models.json"
-NOTES = """The models of the translator built into Glossa's Windows app. The app downloads what it needs by itself, so there's \
+LIST = pathlib.Path(__file__).parent.parent / "models.json"
+NOTES = """The models of Glossa's built-in translator, in the Windows app and the extension for Firefox. They download what they need by themselves, so there's \
 nothing to do here. To get the app, see the [latest release](https://github.com/{repository}/releases/latest).
 
 Mozilla trains these models for Firefox. These are unchanged copies, licensed under the \
 [Mozilla Public License 2.0](https://www.mozilla.org/MPL/2.0/). Their source is at \
 [mozilla/translations](https://github.com/mozilla/translations), and [the app's list]\
-(https://github.com/{repository}/blob/main/apps/desktop/src-tauri/src/translate/models.json) has where each file came \
+(https://github.com/{repository}/blob/main/packages/translator/models.json) has where each file came \
 from and its SHA-256.
 """
 

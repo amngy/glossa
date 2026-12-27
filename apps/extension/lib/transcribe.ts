@@ -79,6 +79,12 @@ export async function startTranscribing(
     } else await asrStart({ tabId, language, pack: pack ?? '' });
     return;
   }
+  if (import.meta.env.FIREFOX) {
+    // No tab capture: the page's own copy of Glossa hears the video.
+    if (!isYouTube(tab.url)) await startOnTab(tabId);
+    await asrStart({ tabId, fromTab: true, language, pack: pack ?? '' });
+    return;
+  }
   const streamId = await browser.tabCapture.getMediaStreamId({ targetTabId: tabId });
   // Other sites need Glossa's overlay started first; YouTube's is always there.
   if (!isYouTube(tab.url)) await startOnTab(tabId);

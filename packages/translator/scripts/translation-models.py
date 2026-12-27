@@ -1,16 +1,16 @@
-"""Updates the built-in translator's list of models (src-tauri/src/translate/models.json) from Mozilla's.
+"""Updates the built-in translator's list of models (packages/translator/models.json) from Mozilla's.
 
-    python3 apps/desktop/scripts/translation-models.py
+    python3 packages/translator/scripts/translation-models.py
 
 Takes the best released model of each pair of languages and downloads every file (2.7 GB) for its hash.
-Read the changes before committing them: they're what the app will download and trust. Once they're on main,
-.github/workflows/translation-models.yml copies the new files to the release the app downloads from.
+Read the changes before committing them: they're what the app and the extension will download and trust. Once they're on main,
+.github/workflows/translation-models.yml copies the new files to the release they're downloaded from.
 """
 import gzip, hashlib, json, pathlib, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 LIST = "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/db/models.json"
-OUT = pathlib.Path(__file__).parent.parent / "src-tauri/src/translate/models.json"
+OUT = pathlib.Path(__file__).parent.parent / "models.json"
 # From smallest and fastest to most accurate.
 SIZES = ["tiny", "base-memory", "base"]
 # "hbs-en" reads Bosnian, Croatian and Serbian, and does it better than these (see models.rs).

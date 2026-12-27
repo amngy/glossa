@@ -17,12 +17,15 @@ export { tokenize, normalizeWord, type Token } from './text/segment';
 export { glossChunks, settledGlossChunks, wantsSourceOrderGloss } from './text/gloss';
 export { baseLanguage, languageName, languageFromFileName, languageFromSubtitleCode, COMMON_LANGUAGES } from './text/language';
 export { packVoiceInput, pickVoice, type VoiceLike } from './text/voice';
+export { findText, type TextRange } from './text/search';
 export { rubyIn, rubyParts, rubySpans, type ReadingToken, type RubyPart, type RubySpan } from './text/ruby';
 export { chineseReadings } from './text/pinyin';
 export { romajiSpans } from './text/romaji';
 
+export { LineQueue, type LineQueueOptions } from './subtitles/line-queue';
+export { divideTranslation, joinLines, sentenceLines } from './subtitles/split-sentence';
 export { learnerDelayTarget, LiveLine, type LiveText } from './asr/live';
-export { endsSentence, joinSentences, joinText, lineLength, LONGEST_LINE, type SentenceOptions } from './asr/sentences';
+export { endsSentence, joinRows, joinSentences, joinText, lineLength, LONGEST_LINE, startsSpeaker, type SentenceOptions } from './asr/sentences';
 export {
   addTranscribedCues,
   Endpointer,
@@ -57,6 +60,12 @@ export { LlmDictionary, parseDictionaryReply } from './providers/llm-dictionary'
 export { LibreTranslateTranslator, type LibreTranslateConfig } from './providers/libretranslate';
 export { DeepLTranslator, deeplTargetLanguage } from './providers/deepl';
 export {
+  translationModelFiles,
+  translationRoute,
+  type TranslationModelFile,
+  type TranslationModelList,
+} from './providers/translation-models';
+export {
   apiLanguage,
   BrowserTranslator,
   isBrowserTranslatorSupported,
@@ -72,11 +81,12 @@ export {
 export { AnthropicChatModel, type AnthropicConfig } from './providers/anthropic';
 export { DEFAULT_ANTHROPIC_MODEL } from './providers/defaults';
 export {
+  listOpenAIModels,
   OpenAICompatibleChatModel,
   normalizeOpenAIBaseUrl,
   type OpenAICompatibleConfig,
 } from './providers/openai-compatible';
-export { LlmExplainer, LlmGlosser, LlmTranslator, cleanTranslation, parseGlossReply, stripThinking } from './providers/llm';
+export { LlmExplainer, LlmGlosser, LlmTranslator, cleanTranslation, parseGlossReply, parseLinesReply, stripThinking } from './providers/llm';
 export {
   TRANSLATOR_SYSTEM_PROMPT,
   DICTIONARY_SYSTEM_PROMPT,
@@ -103,3 +113,5 @@ export {
   type WordChange,
   type WordList,
 } from './word-list';
+
+export { contrast, mixColors, readableOn, strongestOn, toRgb } from './color';

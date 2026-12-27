@@ -21,6 +21,9 @@ export type SourceGloss = 'off' | 'pending' | 'always';
 /** What a screen reader says by itself when a line shows: nothing, the line, or its translation. */
 export type AnnounceLines = 'off' | 'original' | 'translation';
 
+/** How the subtitle lines look (components/overlay/subtitle-styles.ts). */
+export type SubtitleStyle = 'marble' | 'glass' | 'cinema' | 'papyrus' | 'vase';
+
 /** Highest the subtitles can be moved, in percent of the video's height, so they stay on screen. */
 export const MAX_SUBTITLE_POSITION = 80;
 
@@ -67,13 +70,19 @@ export interface Settings {
   japaneseReadings: 'kana' | 'romaji';
   /** Size of the subtitles; above 1, the word card and the toolbar grow with them. */
   fontScale: number;
+  subtitleStyle: SubtitleStyle;
+  /** The viewer's own colours as `#rrggbb`; empty for the style's. */
+  textColor: string;
+  panelColor: string;
   /** How solid the panel behind the subtitles is, from 0 (none) to 1. */
   panelOpacity: number;
-  /** Black and white instead of the Marble colours. Also on when the system asks for more contrast. */
+  /** Black and white instead of the style's colours. Also on when the system asks for more contrast. */
   highContrast: boolean;
   announceLines: AnnounceLines;
   /** How far the subtitles are raised from their usual spot at the bottom, in percent of the video's height. */
   subtitlePosition: number;
+  /** In the list of all lines, blur those still to come, which could give the story away. */
+  hideUpcoming: boolean;
 }
 
 /**
@@ -114,10 +123,14 @@ export const DEFAULT_SETTINGS: Settings = {
   showReadings: false,
   japaneseReadings: 'kana',
   fontScale: 1,
+  subtitleStyle: 'marble',
+  textColor: '',
+  panelColor: '',
   panelOpacity: 0.92,
   highContrast: false,
   announceLines: 'off',
   subtitlePosition: 0,
+  hideUpcoming: true,
 };
 
 const EMPTY_SECRETS: Secrets = {

@@ -9,10 +9,16 @@ browser:
   into (such as `hu.wiktionary.org`) if Glossa can read it, and to the English one (`en.wiktionary.org`) if that has no
   entry or you translate into English.
 - **The translator you chose**: words and lines you look at, and, for transcribed Japanese, Korean or Hindi
-  with the word-order gloss on, the pieces of each line. The built-in browser translator runs on your
+  with the word-order gloss on, the pieces of each line. The built-in translator runs on your
   device and sends nothing.
 - **The AI model you chose**, if any: the word or line you ask about, with the lines around it, or the
   word when you press "Look up with AI". The two on-device options send nothing.
+- **The AI service or server you chose**, for the names of its models, when you press "Find my models" in Settings, and
+  from then on when you open that part of Settings; with your API key if the service needs one.
+- **GitHub**, once per language, in Firefox only, when you press Download for a language of the built-in translator
+  (about 25 to 50 MB). The files come from [Glossa's page there](https://github.com/amngy/glossa/releases/tag/translation-models).
+  GitHub sees the download only; translating then happens on your device. Chrome and Edge download their own
+  translator's languages from Google and Microsoft.
 - **Hugging Face**, once, if you download Glossa's on-device model, and once per speech or voice pack you
   install. Hugging Face sees the download only; the audio and the words read aloud never leave your device.
 - **Google**, once per language, if you turn on Chrome's built-in speech recognition in Settings and press the
@@ -25,6 +31,8 @@ browser:
 - **Desktop companion** (optional): the audio goes to a program on your computer, never over the
   network. Only the one-time installs reach out: PyPI (Python packages, CUDA libraries), Hugging Face
   (models) and GitHub (NVIDIA's NeMo-Speech.cpp release).
+- **A video's sound**, if you transcribe it, is recognised on your device, never sent, and never saved. In Firefox,
+  Glossa takes it from the video in the page; in Chrome and Edge, from the tab.
 - **YouTube**: Glossa reads the caption files the YouTube player already downloads, and, with
   "transcribe ahead" on, the audio it already downloaded. Neither is a new request.
 - **The server of a video file**, only with "transcribe ahead" on and only after you start transcribing a page

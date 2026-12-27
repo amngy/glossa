@@ -1,14 +1,16 @@
 /**
  * Ready-made settings for common OpenAI-compatible servers, so people don't have to look up URLs.
- * Model names change often on hosted services; the hint says where to find the current ones.
+ * Services retire models; checked against their documentation on 2026-12-27. Settings can also list the current ones.
  */
 export interface OpenAIPreset {
   id: string;
   label: string;
   baseUrl: string;
-  /** Suggested model; people can type another. */
+  /** Suggested model; people can choose another. */
   model: string;
   needsKey: boolean;
+  /** Where a service hands out API keys. */
+  keyUrl?: string;
   hint: string;
 }
 
@@ -27,31 +29,34 @@ export const OPENAI_PRESETS: OpenAIPreset[] = [
     baseUrl: 'http://localhost:1234/v1',
     model: '',
     needsKey: false,
-    hint: 'Free, on your computer. Start the server in LM Studio’s Developer tab and type the model’s name.',
+    hint: 'Free, on your computer. Start the server in LM Studio’s Developer tab.',
   },
   {
     id: 'openai',
-    label: 'OpenAI',
+    label: 'ChatGPT (OpenAI)',
     baseUrl: 'https://api.openai.com/v1',
-    model: 'gpt-4.1-mini',
+    model: 'gpt-6-luna',
     needsKey: true,
-    hint: 'Pay per use. Key from platform.openai.com/api-keys.',
+    keyUrl: 'https://platform.openai.com/api-keys',
+    hint: 'Pay per use. A ChatGPT subscription doesn’t include this: OpenAI bills API keys separately.',
   },
   {
     id: 'gemini',
     label: 'Google Gemini',
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
-    model: 'gemini-2.5-flash',
+    model: 'gemini-3.5-flash-lite',
     needsKey: true,
-    hint: 'Has a free tier. Key from aistudio.google.com/apikey.',
+    keyUrl: 'https://aistudio.google.com/apikey',
+    hint: 'Has a free tier.',
   },
   {
-    id: 'groq',
-    label: 'Groq',
-    baseUrl: 'https://api.groq.com/openai/v1',
-    model: 'llama-3.3-70b-versatile',
+    id: 'deepseek',
+    label: 'DeepSeek',
+    baseUrl: 'https://api.deepseek.com',
+    model: 'deepseek-flash',
     needsKey: true,
-    hint: 'Very fast, with a free tier. Key from console.groq.com/keys.',
+    keyUrl: 'https://platform.deepseek.com/api_keys',
+    hint: 'Pay per use, very cheap, strong at Chinese and Japanese.',
   },
   {
     id: 'mistral',
@@ -59,15 +64,17 @@ export const OPENAI_PRESETS: OpenAIPreset[] = [
     baseUrl: 'https://api.mistral.ai/v1',
     model: 'mistral-small-latest',
     needsKey: true,
-    hint: 'Pay per use, with a free tier. Good at European languages. Key from console.mistral.ai.',
+    keyUrl: 'https://console.mistral.ai/api-keys',
+    hint: 'Pay per use, with a free tier. Good at European languages.',
   },
   {
-    id: 'deepseek',
-    label: 'DeepSeek',
-    baseUrl: 'https://api.deepseek.com',
-    model: 'deepseek-v4-flash',
+    id: 'groq',
+    label: 'Groq',
+    baseUrl: 'https://api.groq.com/openai/v1',
+    model: 'openai/gpt-oss-20b',
     needsKey: true,
-    hint: 'Pay per use, very cheap, strong at Chinese and Japanese. Key from platform.deepseek.com.',
+    keyUrl: 'https://console.groq.com/keys',
+    hint: 'Very fast, with a free tier.',
   },
   {
     id: 'openrouter',
@@ -75,6 +82,7 @@ export const OPENAI_PRESETS: OpenAIPreset[] = [
     baseUrl: 'https://openrouter.ai/api/v1',
     model: '',
     needsKey: true,
-    hint: 'One key for hundreds of models, including Qwen and DeepSeek. Copy a model id from openrouter.ai/models.',
+    keyUrl: 'https://openrouter.ai/keys',
+    hint: 'One key for hundreds of models, including Qwen and DeepSeek.',
   },
 ];

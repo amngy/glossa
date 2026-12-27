@@ -100,6 +100,7 @@ function sameBox(a: VideoBox | undefined, b: VideoBox): boolean {
  * reads its <track> subtitles, or a subtitle file the viewer loads.
  */
 export class VideoController extends SubtitleController {
+  override readonly hasLineList = true;
   private boundVideo: HTMLVideoElement | null = null;
   /** Videos never to follow; a site with a trailer behind its player (Prime Video) replaces it. */
   ignoreVideo = (_video: HTMLVideoElement): boolean => false;
