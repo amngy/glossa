@@ -1,4 +1,4 @@
-import { addNetflixWebVtt, netflixLoadedUrls, netflixTextTracks, netflixTrack, type NetflixTextTrack } from '@glossa/core';
+import { addNetflixWebVtt, mentionsNetflixProfiles, netflixLoadedUrls, netflixTextTracks, netflixTrack, type NetflixTextTrack } from '@glossa/core';
 import { defineContentScript } from '#imports';
 import { NETFLIX_FROM_PAGE, NETFLIX_TO_PAGE, type NetflixToPageMessage, type NetflixTracksMessage } from '@/lib/netflix-bridge';
 
@@ -80,12 +80,13 @@ export default defineContentScript({
 
     const originalStringify = JSON.stringify;
     JSON.stringify = function (this: unknown, ...args: Parameters<typeof JSON.stringify>) {
+      const json = originalStringify.apply(this, args);
       try {
-        addNetflixWebVtt(args[0]);
+        if (typeof json === 'string' && mentionsNetflixProfiles(json) && addNetflixWebVtt(args[0])) return originalStringify.apply(this, args);
       } catch {
         // Never break Netflix because of Glossa.
       }
-      return originalStringify.apply(this, args);
+      return json;
     } as typeof JSON.stringify;
 
     const originalParse = JSON.parse;

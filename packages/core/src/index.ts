@@ -4,7 +4,7 @@ export { parseTextSubtitles, parseTimestamp } from './subtitles/parse-text';
 export { parseAssSubtitles } from './subtitles/parse-ass';
 export { parseTtmlSubtitles } from './subtitles/parse-ttml';
 export { primeVideoSubtitles, type PrimeVideoSubtitle } from './subtitles/prime-video';
-export { addNetflixWebVtt, netflixLoadedUrls, netflixTextTracks, netflixTrack, type NetflixTextTrack } from './subtitles/netflix';
+export { addNetflixWebVtt, mentionsNetflixProfiles, netflixLoadedUrls, netflixTextTracks, netflixTrack, type NetflixTextTrack } from './subtitles/netflix';
 export { hlsSegments, hlsSubtitles, type HlsSubtitles } from './subtitles/hls';
 export { disneyMainSegments, disneyPlaylistUrl } from './subtitles/disney-plus';
 export { parseYouTubeJson3 } from './subtitles/parse-youtube';
