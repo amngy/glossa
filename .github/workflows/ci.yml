@@ -27,6 +27,7 @@ jobs:
       - run: pnpm test
       - run: pnpm typecheck
       - run: pnpm build
+      - run: pnpm sizes
       - run: pnpm --filter @glossa/extension build:firefox
       - uses: actions/upload-artifact@v7
         with:

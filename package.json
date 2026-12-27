@@ -15,6 +15,7 @@
     "dev:player": "pnpm --filter @glossa/player dev",
     "android": "pnpm --filter @glossa/extension android",
     "build": "pnpm -r build",
+    "sizes": "node scripts/check-sizes.mjs",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck"
   }
