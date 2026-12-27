@@ -165,6 +165,7 @@ export function startHandlers(): void {
     // Only the system's voices (tried before this); the extension's offline voice pack isn't here.
     speak: async () => ({ spoken: false, pack: false }),
 
+    font: unavailable,
     translatorStatus: unavailable,
     translatorTranslate: unavailable,
     onDeviceStatus: unavailable,

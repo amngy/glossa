@@ -154,6 +154,7 @@ export function startBackground(): void {
     // The offline voice pack isn't here: Listen uses the system's own voices.
     speak: async () => ({ spoken: false, pack: false }),
     // The overlay asks the app itself (translator.ts).
+    font: notHere,
     translatorStatus: notHere,
     translatorTranslate: notHere,
     onDeviceStatus: notHere,
