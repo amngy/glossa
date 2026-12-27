@@ -13,10 +13,16 @@
   See [Other sites](sites.md#other-sites).
 - **Word cards.** Click a word to see its translation, dictionary definitions from Wiktionary (with an
   AI model, a "Look up with AI" button covers words Wiktionary lacks, or all words when it can't be reached), and, with an AI model, an explanation of what it means
-  *in this sentence*: grammar, conjugation, idioms. The model can run on your own computer, free and
+  *in this sentence*: grammar, conjugation, idioms. Definitions are in the language you translate into when its
+  Wiktionary has the word: Bulgarian, Catalan, Chinese, Czech, Danish, Dutch, Finnish, French, German, Hungarian,
+  Italian, Japanese, Korean, Norwegian, Persian, Polish, Portuguese, Romanian, Russian, Spanish, Swedish, Turkish,
+  Ukrainian or Vietnamese. Otherwise they're in English and say so; with an AI model, a
+  link writes them in your language. The model can run on your own computer, free and
   private. The Listen button reads the word aloud with an on-device voice for its language, if you have
   one, or with the opt-in offline voice pack. Voices that send the text to an online service are never used.
   The translation also shows right under the word, between the lines. You can turn that off in Settings.
+- **Choosing a language.** The language lists start with the ones you're likely to want: the current one, the last
+  few you picked and your browser's own. Type to find any other by its English or its own name.
 - **Line translation.** Each line's translation is shown below it. You can show it, blur it until you hover,
   or hide it (<kbd>Q</kbd>). Transcribed speech keeps the line before above the current one; its translation
   is off unless you turn it on in Settings → General.

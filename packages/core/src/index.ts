@@ -4,13 +4,13 @@ export { parseTextSubtitles, parseTimestamp } from './subtitles/parse-text';
 export { parseAssSubtitles } from './subtitles/parse-ass';
 export { parseTtmlSubtitles } from './subtitles/parse-ttml';
 export { primeVideoSubtitles, type PrimeVideoSubtitle } from './subtitles/prime-video';
-export { addNetflixWebVtt, netflixLoadedUrls, netflixTextTracks, netflixTrack, type NetflixTextTrack } from './subtitles/netflix';
+export { addNetflixWebVtt, mentionsNetflixProfiles, netflixLoadedUrls, netflixTextTracks, netflixTrack, type NetflixTextTrack } from './subtitles/netflix';
 export { hlsSegments, hlsSubtitles, type HlsSubtitles } from './subtitles/hls';
 export { disneyMainSegments, disneyPlaylistUrl } from './subtitles/disney-plus';
 export { parseYouTubeJson3 } from './subtitles/parse-youtube';
 export { formatWebVtt } from './subtitles/write-vtt';
 export { mergeOverlappingCues } from './subtitles/overlaps';
-export { findActiveCueIndex, findBestOverlap, findCueIndexAtOrBefore } from './subtitles/cue-index';
+export { findActiveCueIndex, findBestOverlap, findCueIndexAtOrBefore, nextCueChange } from './subtitles/cue-index';
 export { subtitleContext, type SubtitleContextOptions } from './subtitles/context';
 
 export { tokenize, normalizeWord, type Token } from './text/segment';
@@ -52,6 +52,7 @@ export {
 
 export * from './providers/types';
 export { WiktionaryDictionary, parseWiktionaryResponse } from './providers/wiktionary';
+export { parseWiktionaryPage, wiktionaryEdition } from './providers/wiktionary-editions';
 export { LlmDictionary, parseDictionaryReply } from './providers/llm-dictionary';
 export { LibreTranslateTranslator, type LibreTranslateConfig } from './providers/libretranslate';
 export { DeepLTranslator, deeplTargetLanguage } from './providers/deepl';

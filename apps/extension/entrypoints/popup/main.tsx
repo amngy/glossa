@@ -6,7 +6,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { OPENAI_PRESETS } from '@/lib/ai-presets';
 import { applyUpdate, updateWaiting } from '@/lib/app-update';
 import { Logo } from '@/components/Logo';
-import { languageOptions } from '@/lib/languages';
+import { LanguagePicker } from '@/components/LanguagePicker';
 import { sendMessage } from '@/lib/messages';
 import { CHROME_SPEECH } from '@/lib/chrome-speech';
 import { installedSpeechPack, type Pack } from '@/lib/packs';
@@ -51,13 +51,7 @@ function SpokenLanguageField({ language, onPick }: SpokenLanguage) {
   return (
     <label class="popup-field">
       <span>Spoken language</span>
-      <select value={language} onChange={(event) => onPick(event.currentTarget.value)}>
-        {languageOptions(language).map((option) => (
-          <option key={option.code} value={option.code}>
-            {option.label}
-          </option>
-        ))}
-      </select>
+      <LanguagePicker label="Spoken language" value={language} onPick={onPick} />
     </label>
   );
 }
@@ -290,16 +284,7 @@ function Popup() {
 
       <label class="popup-field">
         <span>Translate into</span>
-        <select
-          value={settings.nativeLanguage}
-          onChange={(event) => void updateSettings({ nativeLanguage: event.currentTarget.value })}
-        >
-          {languageOptions(settings.nativeLanguage).map((option) => (
-            <option key={option.code} value={option.code}>
-              {option.label}
-            </option>
-          ))}
-        </select>
+        <LanguagePicker label="Translate into" value={settings.nativeLanguage} onPick={(nativeLanguage) => void updateSettings({ nativeLanguage })} />
       </label>
 
       <dl class="popup-summary">

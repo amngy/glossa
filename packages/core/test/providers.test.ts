@@ -44,12 +44,14 @@ describe('parseWiktionaryResponse', () => {
         language: 'Spanish',
         partOfSpeech: 'Noun',
         senses: [{ definition: 'house, home', examples: ['Mi casa es tu casa.'] }],
+        definitionLanguage: 'en',
         source,
       },
       {
         language: 'Spanish',
         partOfSpeech: 'Verb',
         senses: [{ definition: 'inflection of casar', examples: [] }],
+        definitionLanguage: 'en',
         source,
       },
     ]);
@@ -69,6 +71,7 @@ describe('parseWiktionaryResponse', () => {
         language: 'Japanese',
         partOfSpeech: 'Noun',
         senses: [{ definition: 'spirit', examples: [] }],
+        definitionLanguage: 'en',
         source: { name: 'Wiktionary · CC BY-SA' },
       },
     ]);
@@ -128,7 +131,7 @@ describe('WiktionaryDictionary', () => {
 describe('parseDictionaryReply', () => {
   it('groups lines by part of speech and ignores lines without a definition', () => {
     const reply = '<think>hm</think>Sure!\n1. **noun** | form of kutya: dog\n- noun | pet\nverb | to walk a dog';
-    const entries = parseDictionaryReply(reply, 'hu', 'AI · test');
+    const entries = parseDictionaryReply(reply, 'hu', 'en', 'AI · test');
     expect(entries.map((e) => [e.partOfSpeech, e.senses.map((s) => s.definition)])).toEqual([
       ['noun', ['form of kutya: dog', 'pet']],
       ['verb', ['to walk a dog']],
@@ -138,12 +141,12 @@ describe('parseDictionaryReply', () => {
   });
 
   it('keeps an inflected form that has no part of speech', () => {
-    const entries = parseDictionaryReply('Form of szeretni: to love', 'hu', 'AI');
+    const entries = parseDictionaryReply('Form of szeretni: to love', 'hu', 'en', 'AI');
     expect(entries).toMatchObject([{ partOfSpeech: '', senses: [{ definition: 'Form of szeretni: to love' }] }]);
   });
 
   it('returns nothing for "unknown"', () => {
-    expect(parseDictionaryReply('unknown', 'hu', 'AI')).toEqual([]);
+    expect(parseDictionaryReply('unknown', 'hu', 'en', 'AI')).toEqual([]);
   });
 });
 

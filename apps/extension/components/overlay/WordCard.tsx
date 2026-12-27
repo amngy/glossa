@@ -14,10 +14,12 @@ function Definitions({
   card,
   controller,
   aiEnabled,
+  nativeLanguage,
 }: {
   card: CardState;
   controller: SubtitleController;
   aiEnabled: boolean;
+  nativeLanguage: string;
 }) {
   const { entries, word } = card;
   const lookUpWithAi = aiEnabled && !card.aiLookup && (
@@ -48,9 +50,10 @@ function Definitions({
           </p>
         );
       }
-      const { source } = entries.value[0]!;
+      const { source, definitionLanguage } = entries.value[0]!;
+      const foreign = baseLanguage(definitionLanguage) !== baseLanguage(nativeLanguage);
       return (
-        <div class="glossa-definitions">
+        <div class="glossa-definitions" lang={definitionLanguage}>
           {entries.value.slice(0, 2).map((entry, i) => (
             <div key={i}>
               {entry.partOfSpeech && <div class="glossa-pos">{entry.partOfSpeech}</div>}
@@ -70,6 +73,19 @@ function Definitions({
             </a>
           ) : (
             <span class="glossa-source">{source.name}</span>
+          )}
+          {foreign && (
+            <div class="glossa-note" lang="en">
+              Only found in {languageName(definitionLanguage)}.
+              {aiEnabled && !card.aiLookup && (
+                <>
+                  {' '}
+                  <button class="glossa-link" onMouseDown={keepFocus} onClick={() => controller.lookupWithAi()}>
+                    Define in {languageName(nativeLanguage)} with AI
+                  </button>
+                </>
+              )}
+            </div>
           )}
         </div>
       );
@@ -231,7 +247,7 @@ export function WordCard({ card, state, controller }: { card: CardState; state: 
       {/* What arrives in the open card is read out: "Looking up…", then the result. */}
       {isWord && (
         <div aria-live="polite">
-          <Definitions card={card} controller={controller} aiEnabled={aiEnabled} />
+          <Definitions card={card} controller={controller} aiEnabled={aiEnabled} nativeLanguage={state.settings.nativeLanguage} />
         </div>
       )}
 

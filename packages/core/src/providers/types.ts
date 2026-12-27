@@ -47,13 +47,16 @@ export interface DictionaryEntry {
   language: string;
   partOfSpeech: string;
   senses: DictionarySense[];
+  /** Language the definitions are written in (BCP 47). Not always the one asked for. */
+  definitionLanguage: string;
   /** Where the entry came from, for credit and a link to read more. */
   source: { name: string; url?: string };
 }
 
 export interface Dictionary {
   readonly name: string;
-  lookup(word: string, lang: string, signal?: AbortSignal): Promise<DictionaryEntry[]>;
+  /** Definitions are in `definitionLanguage` where the dictionary has them. */
+  lookup(word: string, lang: string, definitionLanguage: string, signal?: AbortSignal): Promise<DictionaryEntry[]>;
 }
 
 export type ExplainRequest =

@@ -2,7 +2,7 @@ import { DEFAULT_ANTHROPIC_MODEL, normalizeOpenAIBaseUrl, toAnkiTsv, toCsv, type
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { OPENAI_PRESETS } from '@/lib/ai-presets';
-import { languageOptions } from '@/lib/languages';
+import { LanguagePicker } from '@/components/LanguagePicker';
 import { sendMessage } from '@/lib/messages';
 import {
   getSecrets,
@@ -252,13 +252,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
       <section>
         <h3>Languages</h3>
         <Field label="Translate into" hint="Your own language. Translations and explanations are written in it.">
-          <select value={settings.nativeLanguage} onChange={(event) => set({ nativeLanguage: event.currentTarget.value })}>
-            {languageOptions(settings.nativeLanguage).map((option) => (
-              <option key={option.code} value={option.code}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+          <LanguagePicker label="Translate into" value={settings.nativeLanguage} onPick={(nativeLanguage) => set({ nativeLanguage })} />
         </Field>
       </section>
 

@@ -19,6 +19,7 @@ import {
   LiveLine,
   languageFromFileName,
   languageName,
+  nextCueChange,
   parseAssSubtitles,
   parseTextSubtitles,
   parseTtmlSubtitles,
@@ -93,6 +94,14 @@ const PLAYHEAD_INTERVAL_MS = 500;
 const WAITING_NOTICE = 'Waiting for the next line…';
 /** Restored lines this close together count as one recognised stretch, so playback doesn't wait inside it. */
 const RESTORED_GAP = 30;
+/** One frame of a 60 Hz screen: looking at every frame starts this long before a line is due. */
+const FRAME_MS = 17;
+/** How often the page is looked at while the video plays; a line still changes with the frame it's due (`restTime`). */
+const PLAYING_REST_MS = 100;
+/** The same while nothing plays or no lines are shown. */
+const REST_MS = 250;
+/** How long every frame is looked at after something moved, for a player that slides or resizes into its new place. */
+export const MOVING_MS = 500;
 /** How long the mouse can be off the subtitles (say, crossing to the toolbar) before they count as left. */
 const HOVER_GRACE_MS = 300;
 
@@ -180,6 +189,9 @@ export abstract class SubtitleController {
   protected recognisingAhead = false;
   private readonly readiness = new ReadinessGate();
   private lastPlayhead = { at: -Infinity, time: 0 };
+  /** Set while the page rests until the next look at it. */
+  private restTimer: number | undefined;
+  private everyFrameUntil = 0;
 
   constructor(
     protected readonly ctx: ContentScriptContext,
@@ -203,17 +215,45 @@ export abstract class SubtitleController {
       if (isAsrEnvelope(message)) this.onAsrEvent(message.event);
     };
     browser.runtime.onMessage.addListener(onAsr);
+    const unsubscribe = this.store.subscribe(() => this.wake());
     this.ctx.onInvalidated(() => {
       unwatchSettings();
       unwatchVocab();
       unwatchKnown();
+      unsubscribe();
+      clearTimeout(this.restTimer);
       browser.runtime.onMessage.removeListener(onAsr);
     });
+    // Captured, as events of videos don't bubble. Those inside a shadow root stay there (VideoController).
+    const onMove = () => this.wake(MOVING_MS);
+    for (const type of ['play', 'seeking', 'seeked', 'ratechange', 'resize', 'fullscreenchange']) {
+      this.ctx.addEventListener(window, type as keyof WindowEventMap, onMove, { capture: true, passive: true });
+    }
+    this.ctx.addEventListener(window, 'pointermove', () => this.wake(), { capture: true, passive: true });
 
     this.store.set({ browserTranslatorMissing: !isBrowserTranslatorSupported() });
     this.ctx.addEventListener(document, 'visibilitychange', () => document.visibilityState === 'visible' && this.retryDownloaded());
     this.onStart();
-    this.ctx.requestAnimationFrame(this.tick);
+    this.nextFrame();
+  }
+
+  /** Looks at the page with the next frame instead of resting, and at every frame for the next `ms`. */
+  protected wake(ms = 0): void {
+    this.everyFrameUntil = Math.max(this.everyFrameUntil, performance.now() + ms);
+    if (this.restTimer === undefined) return;
+    clearTimeout(this.restTimer);
+    this.restTimer = undefined;
+    this.nextFrame();
+  }
+
+  /**
+   * Not through `ctx`: it keeps a listener for every frame it was ever asked for, and adding one takes longer
+   * the more there are, which slowed the page down with every minute.
+   */
+  private nextFrame(): void {
+    requestAnimationFrame(() => {
+      if (!this.ctx.isInvalid) this.tick();
+    });
   }
 
   /** Site-specific setup, run once from `start`. */
@@ -759,8 +799,28 @@ export abstract class SubtitleController {
       }
     }
 
-    this.ctx.requestAnimationFrame(this.tick);
+    const rest = performance.now() < this.everyFrameUntil ? 0 : this.restTime(video);
+    if (rest === 0) return this.nextFrame();
+    this.restTimer = window.setTimeout(() => {
+      this.restTimer = undefined;
+      this.nextFrame();
+    }, rest);
   };
+
+  /**
+   * How long nothing on screen can be due to change, in milliseconds; 0 looks again with the next frame. Asking
+   * for every frame keeps the browser drawing even where nothing plays. What isn't foreseen here calls `wake`.
+   */
+  private restTime(video: HTMLVideoElement | null): number {
+    // Playback stops for a line that isn't ready, and goes on, to the frame.
+    if (this.recognisingAhead && this.transcribing) return 0;
+    const { track, active, settings } = this.store.get();
+    if (!video || video.paused || !active || !settings.enabled || !(track || this.transcribing)) return REST_MS;
+    const time = this.time(video);
+    const next = nextCueChange(track?.cues ?? [], time, settings.autoPause ? AUTO_PAUSE_LEAD : 0);
+    const due = ((next - time) / (video.playbackRate || 1)) * 1000 - FRAME_MS;
+    return due <= FRAME_MS ? 0 : Math.min(due, PLAYING_REST_MS);
+  }
 
   /** Tells the recogniser where the video is, so it reads and recognises the audio ahead of it (a video file is read from here). */
   private sendPlayhead(time: number): void {
@@ -1180,7 +1240,7 @@ export abstract class SubtitleController {
       }
     }
 
-    sendMessage('lookup', { word, lang }).then(
+    sendMessage('lookup', { word, lang, to: settings.nativeLanguage }).then(
       (value) => this.updateCard(id, { entries: { state: 'done', value } }),
       (error: unknown) => this.updateCard(id, { entries: { state: 'error', message: errorMessage(error) } }),
     );

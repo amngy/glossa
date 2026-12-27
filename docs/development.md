@@ -25,7 +25,7 @@ click **Load Temporary Add-on**, and choose `apps/extension/.output/firefox-mv3/
 Firefox removes temporary add-ons when it closes, so load it again after a restart. Your settings, saved words and
 downloads are still there then.
 
-**Firefox for Android (experimental, untested):** Glossa isn't on addons.mozilla.org, so on a phone it runs
+**Firefox for Android (experimental, tried only in an emulator):** Glossa isn't on addons.mozilla.org, so on a phone it runs
 only as a temporary add-on loaded from a computer over USB.
 1. On the phone: turn on **Developer options** and **USB debugging** in Android's settings, then in Firefox
    go to **Settings → Remote debugging via USB** and turn it on.
@@ -35,9 +35,10 @@ only as a temporary add-on loaded from a computer over USB.
    for Beta, `org.mozilla.fenix` for Nightly). This builds for Firefox and starts it on the phone with Glossa
    loaded. Glossa stays until you stop the command.
 
-On a phone Glossa's on-device AI model isn't available, and the keyboard shortcuts have no touch equivalent; use
-the toolbar buttons instead. The built-in translator and transcribing are in the Firefox version, but nobody has
-tried them on a phone.
+If Firefox offers to open YouTube in the YouTube app, choose **Stay in Firefox**. On a phone, tap a word for
+its card. The toolbar (previous, replay and next line, settings) shows while the video is paused. Glossa's
+on-device AI model isn't available there. The built-in translator and transcribing are in the Firefox version, but
+nobody has tried them on a phone.
 
 ## Development
 
@@ -57,6 +58,11 @@ pnpm --filter @glossa/extension zip   # a .zip of the build
 # Release: set the version in every package.json and in apps/desktop/src-tauri (tauri.conf.json, Cargo.toml,
 # Cargo.lock), merge, then push the tag v<version>
 ```
+
+The **Android check** workflow (Actions tab, run by hand) loads the Firefox build into Firefox for Android
+on an emulator, plays a YouTube video and taps words and toolbar buttons; screenshots and a report are in
+its `android-check` artifact. YouTube sends an automated browser empty captions, so it loads a subtitle file
+with Glossa's file button instead.
 
 `pnpm dev` uses a fresh browser profile. To use a different browser binary or a profile of your own,
 create `apps/extension/web-ext.config.ts`; it's ignored by git. See

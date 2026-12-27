@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addNetflixWebVtt, netflixLoadedUrls, netflixTextTracks, netflixTrack } from '../src/subtitles/netflix';
+import { addNetflixWebVtt, mentionsNetflixProfiles, netflixLoadedUrls, netflixTextTracks, netflixTrack } from '../src/subtitles/netflix';
 
 describe('addNetflixWebVtt', () => {
   it('adds WebVTT to the profile list, wherever it is', () => {
@@ -11,6 +11,13 @@ describe('addNetflixWebVtt', () => {
     const account = { account: { profiles: [{ guid: 'x' }] } };
     expect(addNetflixWebVtt(account)).toBe(false);
     expect(account.account.profiles).toEqual([{ guid: 'x' }]);
+  });
+});
+
+describe('mentionsNetflixProfiles', () => {
+  it('finds a manifest request by its text', () => {
+    expect(mentionsNetflixProfiles(JSON.stringify({ params: { renamed: ['x', 'imsc1.1'] } }))).toBe(true);
+    expect(mentionsNetflixProfiles(JSON.stringify({ params: { renamed: ['x'] } }))).toBe(false);
   });
 });
 

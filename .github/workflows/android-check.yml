@@ -1,0 +1,69 @@
+name: Android check
+
+# Loads the Firefox build into Firefox for Android on an emulator and watches one YouTube video (#7).
+# Manual only: it takes about 15 minutes and talks to YouTube.
+on:
+  workflow_dispatch:
+    inputs:
+      video:
+        description: YouTube video ID (needs captions)
+        default: dQw4w9WgXcQ
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: actions/cache@v5
+        with:
+          path: apps/extension/public/webllm
+          key: webllm-${{ hashFiles('apps/extension/scripts/fetch-model-libs.mjs') }}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @glossa/extension zip:firefox && cp apps/extension/.output/*-firefox.zip glossa-firefox.zip
+      - name: Download the current Firefox for Android (x86_64)
+        run: |
+          base=https://archive.mozilla.org/pub/fenix/releases
+          version=$(curl -sf "$base/" | grep -oE 'releases/[0-9]+\.[0-9]+(\.[0-9]+)?/' | grep -oE '[0-9][0-9.]*[0-9]' | sort -V | tail -1)
+          dir=$(curl -sf "$base/$version/android/" | grep -oE "fenix-$version-android-x86_64/" | head -1)
+          apk=$(curl -sf "$base/$version/android/$dir" | grep -oE 'fenix-[^"/]*x86_64\.apk' | head -1)
+          echo "Firefox $version: $base/$version/android/$dir$apk"
+          curl -sfL -o firefox.apk "$base/$version/android/$dir$apk"
+          ls -la firefox.apk
+      - name: Install selenium and geckodriver
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pip install 'selenium==4.*'
+          gh release download -R mozilla/geckodriver --pattern '*-linux64.tar.gz' -O geckodriver.tar.gz
+          sudo tar -xzf geckodriver.tar.gz -C /usr/local/bin geckodriver
+          geckodriver --version | head -1
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          VIDEO_ID: ${{ inputs.video || 'dQw4w9WgXcQ' }}
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: bash scripts/android-check/run.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: android-check
+          path: android-results

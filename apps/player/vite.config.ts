@@ -1,11 +1,13 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
+import { lazyPinyin } from '../extension/scripts/lazy-pinyin.mjs';
 
 const extension = fileURLToPath(new URL('../extension/', import.meta.url));
 
 export default defineConfig({
   // Relative asset paths, so the built files work from any folder you serve them in.
   base: './',
+  plugins: [lazyPinyin()],
   esbuild: { jsx: 'automatic', jsxImportSource: 'preact' },
   resolve: {
     alias: [
@@ -24,7 +26,7 @@ export default defineConfig({
     target: 'es2022',
     outDir: 'dist',
     emptyOutDir: true,
-    // One bundle of about 830 kB (310 kB gzipped), mostly core's word segmenter, pinyin dictionary and
+    // One bundle of about 690 kB (260 kB gzipped), mostly core's word segmenter, pinyin dictionary and
     // AI clients. It's served from your own machine and cached by the service worker.
     chunkSizeWarningLimit: 1000,
   },

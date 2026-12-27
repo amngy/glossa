@@ -2,7 +2,7 @@ import { baseLanguage, languageName, rubyIn, tokenize, type Cue, type RubySpan }
 import type { RefObject } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Logo } from '@/components/Logo';
-import { languageOptions } from '@/lib/languages';
+import { languageOptions, likelyLanguages, type LanguageOption } from '@/lib/languages';
 import { downloadPage } from '@/lib/local-translator';
 import { MAX_SUBTITLE_POSITION } from '@/lib/settings';
 import { useStore, type Store } from '@/lib/store';
@@ -330,6 +330,24 @@ function TranslationFailed({ indexes, state, controller }: { indexes: number[]; 
   return null;
 }
 
+/** The likely languages, then the others. */
+function LanguageOptions({ current }: { current: string }) {
+  const options = languageOptions(current);
+  const likely = likelyLanguages(current, []);
+  const list = (some: LanguageOption[]) =>
+    some.map((option) => (
+      <option key={option.code} value={option.code}>
+        {option.label}
+      </option>
+    ));
+  return (
+    <>
+      <optgroup label="Suggested">{list(likely.flatMap((code) => options.find((option) => option.code === code) ?? []))}</optgroup>
+      <optgroup label="All languages">{list(options.filter((option) => !likely.includes(option.code)))}</optgroup>
+    </>
+  );
+}
+
 /**
  * The line glossed piece by piece in the speaker's order (#46), for verb-final speech whose fluent
  * translation has to wait for the end of the sentence. By default only until that translation is there.
@@ -471,11 +489,7 @@ function Toolbar({
           value={track.lang}
           onChange={(event) => controller.setTrackLanguage(event.currentTarget.value)}
         >
-          {languageOptions(track.lang).map((option) => (
-            <option key={option.code} value={option.code}>
-              {option.label}
-            </option>
-          ))}
+          <LanguageOptions current={track.lang} />
         </select>
       )}
       {controller.openHistory && track && (
@@ -579,8 +593,10 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
         ref={subsRef}
         class={`glossa-subs${state.hovering || state.controlsVisible || state.picking ? ' glossa-show-toolbar' : ''}${state.card ? ' glossa-has-card' : ''}${showsMeaning(state) ? (state.card!.cueIndex === cueIndex ? ' glossa-has-meaning' : ' glossa-has-meaning-above') : ''}${growing ? ' glossa-growing' : ''}`}
         style={{ bottom: `calc(${state.controlsHeight > 0 ? `${state.controlsHeight}px` : '3.5%'} + ${raise}%)` }}
-        onMouseEnter={() => controller.hoverStart()}
-        onMouseLeave={() => controller.hoverEnd()}
+        // Not for touch: a tap would count as hovering until the next tap somewhere else, and keep the video
+        // paused after a word card closes (pause while hovering). Phones show the toolbar while paused instead.
+        onPointerEnter={(event) => event.pointerType !== 'touch' && controller.hoverStart()}
+        onPointerLeave={(event) => event.pointerType !== 'touch' && controller.hoverEnd()}
       >
         <Toolbar
           state={state}

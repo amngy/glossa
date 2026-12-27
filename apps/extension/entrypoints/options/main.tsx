@@ -13,7 +13,7 @@ import {
 import type { ComponentChildren } from 'preact';
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { languageOptions } from '@/lib/languages';
+import { LanguagePicker } from '@/components/LanguagePicker';
 import { BackupWords } from '@/components/BackupWords';
 import { PageHeader } from '@/components/Logo';
 import { AiServiceSetup, FIRST_LOCAL, FIRST_SERVICE, isHostedService, LocalServerSetup } from './ai-server';
@@ -290,7 +290,6 @@ function VideoSites() {
   );
 }
 
-/** Turns `code` spans in a preset hint into <code> elements. */
 function Options() {
   // What's stored (also changed from the overlay and the popup) and the edits not saved yet on top of it.
   const [stored, setStored] = useState<Settings | null>(null);
@@ -404,13 +403,7 @@ function Options() {
             <>
               <Section title="Your language" intro="Translations and explanations are written in this language.">
                 <Field label="Translate into">
-                  <select value={settings.nativeLanguage} onChange={(event) => change({ nativeLanguage: event.currentTarget.value })}>
-                    {languageOptions(settings.nativeLanguage).map((option) => (
-                      <option key={option.code} value={option.code}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
+                  <LanguagePicker label="Translate into" value={settings.nativeLanguage} onPick={(nativeLanguage) => change({ nativeLanguage })} />
                 </Field>
               </Section>
 

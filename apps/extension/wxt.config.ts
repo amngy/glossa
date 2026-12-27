@@ -1,4 +1,5 @@
 import { defineConfig } from 'wxt';
+import { lazyPinyin } from './scripts/lazy-pinyin.mjs';
 
 export default defineConfig({
   manifestVersion: 3,
@@ -36,7 +37,8 @@ export default defineConfig({
     content_security_policy: {
       extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';",
     },
-    // Free dictionary lookups. Everything else (translation/AI servers you
+    // Free dictionary lookups. The Wiktionaries in other languages answer any page, so they need no
+    // permission (a new one here would switch Glossa off until it's accepted). Everything else (translation/AI servers you
     // configure) is requested at runtime for just that server.
     host_permissions: ['https://en.wiktionary.org/*'],
     optional_host_permissions: ['https://*/*', 'http://*/*'],
@@ -62,6 +64,7 @@ export default defineConfig({
     startUrls: ['https://www.youtube.com/'],
   },
   vite: () => ({
+    plugins: [lazyPinyin()],
     esbuild: { jsx: 'automatic', jsxImportSource: 'preact' },
     resolve: {
       // transformers.js asks for the WebGPU build of ONNX Runtime. Speech recognition runs on the CPU, and

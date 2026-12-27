@@ -90,6 +90,9 @@ export const onToggleListening = (listener: () => void) => listen('toggle-listen
 export const useScreen = (screen: string) => invoke<void>('screen_use', { screen });
 export const onScreen = (listener: (screen: string) => void) => listen<string>('screen', (event) => listener(event.payload));
 
+/** The mouse moved: where it is, in physical pixels from the overlay's corner. */
+export const onMouse = (listener: (at: [x: number, y: number]) => void) => listen<[number, number]>('mouse', (event) => listener(event.payload));
+
 /** The history window's lines come from the overlay window, which hears them. They're never written to a file. */
 export const sendHistory = (change: HistoryChange) => emitTo('history', 'history', change);
 export const onHistory = (listener: (change: HistoryChange) => void) => listen<HistoryChange>('history', (event) => listener(event.payload));
