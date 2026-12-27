@@ -197,10 +197,12 @@ describe('translating several lines at once', () => {
   });
 
   it('takes no reply with a line missing, doubled or empty, so none shows under the wrong line', () => {
-    for (const reply of ['1. Where were you? At the bank.', '1. a\n1. b', '1. a\n2. b\n3. c', '1. a\n2.', 'Where were you?\nAt the bank.']) {
+    for (const reply of ['1. Where were you? At the bank.', '1. a\n1. b', '1. a\n2. b\n3. c', '1. a\n2.', 'Where were you? At the bank.', 'Here you go:\na\nb', '1. a\nb']) {
       expect(parseLinesReply(reply, 2)).toBeNull();
     }
     expect(parseLinesReply('<think>1. x</think>1. a\n\n2) b', 2)).toEqual(['a', 'b']);
+    // Without any numbers, one row per line is clear enough.
+    expect(parseLinesReply('Where were you?\n\nAt the bank.', 2)).toEqual(['Where were you?', 'At the bank.']);
   });
 
   it('stops asking a model that keeps getting the numbers wrong, or only knows single lines', async () => {

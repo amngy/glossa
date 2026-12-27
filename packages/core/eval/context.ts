@@ -45,6 +45,7 @@ const WAYS: Record<string, Way> = {
   few: { options: { before: 3, after: 2, maxChars: 400 } },
   now: {},
   more: { options: { before: 14, after: 3, maxChars: 1600 } },
+  'one-later': { options: { after: 1 } },
   title: { title: true },
   said: { said: true },
   together: { together: 8 },
@@ -149,21 +150,23 @@ for (const name of models) {
         const spelled: Record<string, string> = {};
         for (const [i, line] of scene.lines.entries()) {
           if (translations[i] === undefined) {
-            const { system, prompt: text } = prompt(name, scene, i, way, translations);
-            characters += system.length + text.length;
             const started = performance.now();
             const count = Math.min(way.together ?? 1, scene.lines.length - i);
-            let replies: string[];
-            try {
-              const reply = await model.complete(system, text, { temperature: 0.2, languages: { input: [scene.from], output: scene.to }, signal: AbortSignal.timeout(120_000) });
-              const lines = way.together ? parseLinesReply(reply, count) : [cleanTranslation(reply)];
-              if (!lines) misnumbered++;
-              replies = lines ?? Array.from({ length: count }, () => `ERROR: ${reply}`);
-            } catch (error) {
-              replies = Array.from({ length: count }, () => `ERROR: ${error instanceof Error ? error.message : String(error)}`);
+            const ask = async (index: number, how: Way): Promise<string> => {
+              const { system, prompt: text } = prompt(name, scene, index, how, translations);
+              characters += system.length + text.length;
+              return model.complete(system, text, { temperature: 0.2, languages: { input: [scene.from], output: scene.to }, signal: AbortSignal.timeout(120_000) });
+            };
+            // A failed request counts as wrong, whatever its message says.
+            const alone = (index: number, how: Way) => ask(index, how).then(cleanTranslation, (error: unknown) => (console.error(String(error)), ''));
+            const together = count > 1 ? parseLinesReply(await ask(i, way).catch(() => ''), count) : null;
+            if (together) translations.push(...together);
+            else {
+              if (count > 1) misnumbered++;
+              // As Glossa does: one by one instead.
+              for (let j = 0; j < count; j++) translations.push(await alone(i + j, { ...way, together: undefined }));
             }
             times.push(performance.now() - started);
-            translations.push(...replies);
           }
           const output = translations[i]!;
           lineCount++;
@@ -173,7 +176,7 @@ for (const name of models) {
             // The first time sets the spelling.
             if (spelled[line.same]) pass = spelling === spelled[line.same];
             else if (spelling) spelled[line.same] = spelling;
-          } else if (line.good) pass = has(output, line.good) && !has(output, line.bad);
+          } else if (line.good) pass = output !== '' && has(output, line.good) && !has(output, line.bad);
           if (pass !== undefined) {
             checks++;
             if (pass) {
@@ -189,7 +192,7 @@ for (const name of models) {
     times.sort((a, b) => a - b);
     const calls = times.length;
     console.log(
-      `${name} ${wayName.padEnd(10)} right ${passes.join(' / ')} of ${checks}, median ${Math.round(times[Math.floor(calls / 2)]!)} ms, slowest tenth ${Math.round(times[Math.floor(calls * 0.9)]!)} ms, ${Math.round(characters / lineCount)} characters sent per line${misnumbered ? `, ${misnumbered} replies unusable` : ''}` +
+      `${name} ${wayName.padEnd(10)} right ${passes.join(' / ')} of ${checks}, median ${Math.round(times[Math.floor(calls / 2)]!)} ms, slowest tenth ${Math.round(times[Math.floor(calls * 0.9)]!)} ms, ${Math.round(characters / lineCount)} characters sent per line${misnumbered ? `, ${misnumbered} groups asked again one by one` : ''}` +
         (spent ? `, $${spent.toFixed(3)} so far` : ''),
     );
     console.log(`    ${Object.entries(byScene).map(([scene, count]) => `${scene} ${count}`).join(', ')}`);

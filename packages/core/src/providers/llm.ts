@@ -83,9 +83,14 @@ export class LlmTranslator implements Translator {
 const misnumbered = new Map<string, number>();
 const MOST_MISNUMBERED = 3;
 
-/** The translations in a numbered reply, or null unless it has each of 1 to `count` once, in order. */
+/**
+ * The translations in a numbered reply, or null unless it has each of 1 to `count` once, in order. Small models
+ * sometimes leave all the numbers out; that's fine if there's exactly one row per line.
+ */
 export function parseLinesReply(reply: string, count: number): string[] | null {
-  const lines = stripThinking(reply).split('\n').map((line) => NUMBERED.exec(line)).filter((match) => match !== null);
+  const rows = stripThinking(reply).split('\n').filter((row) => row.trim());
+  const lines = rows.map((row) => NUMBERED.exec(row)).filter((match) => match !== null);
+  if (lines.length === 0 && rows.length === count) return rows.map(cleanTranslation);
   if (lines.length !== count || !lines.every((match, i) => Number(match[1]) === i + 1)) return null;
   const translations = lines.map((match) => cleanTranslation(match[2]!));
   return translations.every(Boolean) ? translations : null;

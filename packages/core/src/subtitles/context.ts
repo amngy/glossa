@@ -18,7 +18,7 @@ function oneLine(text: string): string {
 
 /**
  * The lines around `cues[index]`, closest first, for AI translations and explanations. With gemma4:e4b, 8 lines before
- * instead of 3 got 49 of 67 lines right that need context instead of 41, for 10 ms more per line (`eval:context`).
+ * instead of 3 got about 50 of 67 lines right that need context instead of 42, for 10 ms more per line (`eval:context`).
  * Skips repeats (common in automatic captions) and stops at long pauses.
  */
 export function subtitleContext(
