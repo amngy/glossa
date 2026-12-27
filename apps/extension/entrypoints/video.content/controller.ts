@@ -6,7 +6,7 @@ import {
   type Cue,
   type SubtitleTrack,
 } from '@glossa/core';
-import { fallbackLanguage, sampleText, SubtitleController, TRANSCRIPT_KEY } from '@/components/overlay/controller';
+import { fallbackLanguage, MOVING_MS, sampleText, SubtitleController, TRANSCRIPT_KEY } from '@/components/overlay/controller';
 import type { TrackOption, VideoBox } from '@/components/overlay/state';
 import { detectLanguage } from '@/lib/detect-language';
 
@@ -153,6 +153,8 @@ export class VideoController extends SubtitleController {
       },
       { capture: true, passive: true },
     );
+    // The overlay follows the video's place on the page.
+    this.ctx.addEventListener(window, 'scroll', () => this.boundVideo && this.wake(MOVING_MS), { capture: true, passive: true });
     this.ctx.addEventListener(document, 'fullscreenchange', () => this.updateNativeFallback());
     this.ctx.onInvalidated(() => {
       this.setNativeFallback(false);
@@ -247,6 +249,12 @@ export class VideoController extends SubtitleController {
       },
       { signal },
     );
+    // Events of a video inside a shadow root don't reach the window.
+    const onMove = () => this.wake(MOVING_MS);
+    for (const type of ['play', 'seeking', 'seeked', 'ratechange']) video.addEventListener(type, onMove, { signal });
+    const resized = new ResizeObserver(onMove);
+    resized.observe(video);
+    signal.addEventListener('abort', () => resized.disconnect());
     video.textTracks.addEventListener('addtrack', () => this.refreshTracks(), { signal });
     video.textTracks.addEventListener('removetrack', () => this.refreshTracks(), { signal });
     video.textTracks.addEventListener('change', () => this.onModesChanged(), { signal });

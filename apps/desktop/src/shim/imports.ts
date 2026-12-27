@@ -148,6 +148,10 @@ export class ContentScriptContext {
     return this.abort.signal;
   }
 
+  get isInvalid(): boolean {
+    return this.abort.signal.aborted;
+  }
+
   addEventListener(
     target: EventTarget,
     type: string,

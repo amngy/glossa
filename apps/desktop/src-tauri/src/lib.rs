@@ -85,6 +85,7 @@ pub fn run() {
         ])
         .setup(|app| {
             screen::keep_above(app.handle());
+            screen::watch_mouse(app.handle());
             extension::update(app.handle());
             words::register();
 

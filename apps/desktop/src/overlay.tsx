@@ -61,7 +61,8 @@ async function main(): Promise<void> {
     void sendHistory(history.snapshot());
   });
 
-  startClickThrough({
+  await startClickThrough({
+    onChange: (listener) => void store.subscribe(listener),
     onMove: (x, y) => controller.pointerMoved(x, y),
     onLeave: () => {
       if (store.get().hovering) controller.hoverEnd();

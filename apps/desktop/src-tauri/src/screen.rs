@@ -107,3 +107,51 @@ pub fn keep_above(app: &AppHandle) {
 
 #[cfg(not(windows))]
 pub fn keep_above(_app: &AppHandle) {}
+
+/// How often the mouse is checked. Fast enough that the subtitles take the click the moment it's over them.
+const MOUSE: std::time::Duration = std::time::Duration::from_millis(40);
+
+/// Tells the overlay's page where the mouse is (`mouse` event, in physical pixels from the overlay's corner), each
+/// time it has moved: the window ignores the mouse, so it gets no events of its own. Checked here and not by the
+/// page, for which each look is three requests to this side.
+pub fn watch_mouse(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let Some(window) = app.get_webview_window("overlay") else { return };
+        let Some(mouse) = mouse(window) else { return };
+        let mut last = None;
+        loop {
+            std::thread::sleep(MOUSE);
+            let now = mouse();
+            if now.is_some() && now != last {
+                last = now;
+                let _ = app.emit_to("overlay", "mouse", now);
+            }
+        }
+    });
+}
+
+/// Where the mouse is over the overlay, asked of Windows directly: Tauri would wake the main thread for it.
+#[cfg(windows)]
+fn mouse(window: WebviewWindow) -> Option<impl Fn() -> Option<(i32, i32)>> {
+    use windows::Win32::Foundation::{HWND, POINT, RECT};
+    use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetWindowRect};
+    let overlay = window.hwnd().ok()?.0 as isize;
+    Some(move || {
+        let (mut at, mut frame) = (POINT::default(), RECT::default());
+        unsafe {
+            GetCursorPos(&mut at).ok()?;
+            // Without a title bar or borders, the window is all page.
+            GetWindowRect(HWND(overlay as *mut _), &mut frame).ok()?;
+        }
+        Some((at.x - frame.left, at.y - frame.top))
+    })
+}
+
+#[cfg(not(windows))]
+fn mouse(window: WebviewWindow) -> Option<impl Fn() -> Option<(i32, i32)>> {
+    Some(move || {
+        let (at, corner) = (window.cursor_position().ok()?, window.inner_position().ok()?);
+        Some((at.x as i32 - corner.x, at.y as i32 - corner.y))
+    })
+}

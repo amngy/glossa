@@ -10,7 +10,7 @@ export { disneyMainSegments, disneyPlaylistUrl } from './subtitles/disney-plus';
 export { parseYouTubeJson3 } from './subtitles/parse-youtube';
 export { formatWebVtt } from './subtitles/write-vtt';
 export { mergeOverlappingCues } from './subtitles/overlaps';
-export { findActiveCueIndex, findBestOverlap, findCueIndexAtOrBefore } from './subtitles/cue-index';
+export { findActiveCueIndex, findBestOverlap, findCueIndexAtOrBefore, nextCueChange } from './subtitles/cue-index';
 export { subtitleContext, type SubtitleContextOptions } from './subtitles/context';
 
 export { tokenize, normalizeWord, type Token } from './text/segment';
