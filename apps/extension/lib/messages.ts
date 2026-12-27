@@ -1,5 +1,5 @@
 import { browser } from '#imports';
-import type { DictionaryEntry, ExplainRequest, GlossRequest, ReadingToken, SpeechSegment, TranslationRequest, WordChange } from '@glossa/core';
+import type { DictionaryEntry, ExplainRequest, GlossRequest, LinesRequest, ReadingToken, SpeechSegment, TranslationRequest, WordChange } from '@glossa/core';
 import type { AsrStatus } from './asr';
 import type { OnDeviceStatus } from './on-device';
 import type { TranslatorStatus } from './translation-models';
@@ -8,6 +8,8 @@ import type { SharingStatus } from './word-sync';
 /** Requests that pages and content scripts send to the background worker. */
 export interface MessageMap {
   translate: { request: TranslationRequest; response: string };
+  /** Lines that follow each other, in one request to the AI model. Null if it can't do that; then ask line by line. */
+  translateLines: { request: LinesRequest; response: string[] | null };
   lookup: { request: { word: string; lang: string; /** Language for the definitions. */ to: string }; response: DictionaryEntry[] };
   /** The same lookup, answered by the configured AI model. */
   lookupAi: { request: { word: string; lang: string }; response: DictionaryEntry[] };

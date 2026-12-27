@@ -69,6 +69,18 @@ const EDGE = String.raw`(?:(?<=[\p{L}\p{N}])(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])(?
 const matchesFor = (to: string) => (text: string, patterns: string[] = []) =>
   patterns.some((p) => new RegExp(p.replaceAll('\\b', EDGE), to === 'de' ? 'u' : 'iu').test(text));
 
+const results: unknown[] = [];
+function save(): void {
+  const out = process.env.EVAL_OUT ?? `eval-results-context-${Date.now()}.json`;
+  writeFileSync(out, JSON.stringify(results, null, 1));
+  console.log(`Wrote ${out}`);
+}
+function stop(reason: string): never {
+  console.error(reason);
+  save();
+  process.exit(1);
+}
+
 async function askForKey(): Promise<string> {
   if (process.env.ANTHROPIC_API_KEY) return process.env.ANTHROPIC_API_KEY;
   if (!process.stdin.isTTY) throw new Error('Set ANTHROPIC_API_KEY or run this in a terminal.');
@@ -90,16 +102,24 @@ async function askForKey(): Promise<string> {
   return key.trim();
 }
 
-/** Dollars per million tokens of Claude Sonnet 5.6, December 2026. */
-const PRICE = { input: 2, output: 10 };
+/** Dollars per million tokens, December 2026. A model that isn't listed counts as the dearest. */
+const PRICES: Record<string, { input: number; output: number }> = {
+  'claude-haiku-5-5': { input: 0.1, output: 0.5 },
+  'claude-sonnet-5-6': { input: 2, output: 10 },
+  'claude-opus-5-6': { input: 4, output: 20 },
+};
+const DEAREST = { input: 8, output: 40 };
 let spent = 0;
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (url, init) => {
   if (!String(url instanceof Request ? url.url : url).includes('api.anthropic.com')) return realFetch(url, init);
-  if (spent >= maxUsd) throw new Error('The spending limit was reached.');
+  if (spent >= maxUsd) stop(`The spending limit of $${maxUsd} was reached.`);
   const response = await realFetch(url, init);
-  const data = (await response.clone().json().catch(() => null)) as { usage?: { input_tokens: number; output_tokens: number } } | null;
-  if (data?.usage) spent += (data.usage.input_tokens * PRICE.input + data.usage.output_tokens * PRICE.output) / 1e6;
+  const data = (await response.clone().json().catch(() => null)) as { model?: string; usage?: { input_tokens: number; output_tokens: number } } | null;
+  // A wrong key or an empty account would fail every line in turn.
+  if ([400, 401, 402, 403, 404].includes(response.status)) stop(`Anthropic answered ${response.status}: ${JSON.stringify(data)}`);
+  const price = PRICES[data?.model ?? ''] ?? DEAREST;
+  if (data?.usage) spent += (data.usage.input_tokens * price.input + data.usage.output_tokens * price.output) / 1e6;
   return response;
 };
 
@@ -125,10 +145,10 @@ function prompt(model: string, scene: Scene, index: number, way: Way, translatio
   return { system: built.system, prompt: text };
 }
 
-const results: unknown[] = [];
+let key: string | undefined;
 for (const name of models) {
   const model: ChatModel = name.startsWith('claude-')
-    ? new AnthropicChatModel({ apiKey: await askForKey(), model: name })
+    ? new AnthropicChatModel({ apiKey: (key ??= await askForKey()), model: name })
     : new OpenAICompatibleChatModel({ baseUrl: process.env.EVAL_BASE_URL ?? 'http://localhost:11434/v1', apiKey: process.env.EVAL_API_KEY, model: name });
   // So loading the model doesn't count as waiting.
   if (!name.startsWith('claude-')) await model.complete('', 'Hi').catch(() => {});
@@ -198,6 +218,4 @@ for (const name of models) {
     console.log(`    ${Object.entries(byScene).map(([scene, count]) => `${scene} ${count}`).join(', ')}`);
   }
 }
-const out = process.env.EVAL_OUT ?? `eval-results-context-${Date.now()}.json`;
-writeFileSync(out, JSON.stringify(results, null, 1));
-console.log(`Wrote ${out}`);
+save();

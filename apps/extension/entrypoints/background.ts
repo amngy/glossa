@@ -1,5 +1,5 @@
 import { browser, defineBackground } from '#imports';
-import { baseLanguage, chineseReadings, COMPANION_HOST, decodePcm, listOpenAIModels, LlmDictionary, LlmExplainer, LlmGlosser, LruCache, packVoiceInput, ProviderError, WiktionaryDictionary } from '@glossa/core';
+import { baseLanguage, chineseReadings, COMPANION_HOST, decodePcm, listOpenAIModels, LlmDictionary, LlmExplainer, LlmGlosser, LlmTranslator, LruCache, packVoiceInput, ProviderError, WiktionaryDictionary } from '@glossa/core';
 import { COMPANION_STREAM, CompanionSpeechModel, type CompanionStreamMessage } from '@/lib/companion';
 import { applyUpdate, updateWaiting } from '@/lib/app-update';
 import { isAsrEnvelope, type AsrEnvelope } from '@/lib/asr';
@@ -92,6 +92,13 @@ export default defineBackground(() => {
       const aiModel = settings.ai.provider === 'on-device' ? settings.ai.onDeviceModel : settings.ai.model;
       const key = `t|${settings.translator}|${settings.ai.provider}:${aiModel}|${request.from}>${request.to}|${request.text}${context}`;
       return cached(key, async () => (await createTranslator()).translate(request));
+    },
+
+    async translateLines(request) {
+      const [model, settings] = await Promise.all([createChatModel(), getSettings()]);
+      if (!model) throw new Error('Choose an AI provider in Glossa’s settings to translate with AI.');
+      const aiModel = settings.ai.provider === 'on-device' ? settings.ai.onDeviceModel : settings.ai.model;
+      return cached(`tl|${settings.ai.provider}:${aiModel}|${JSON.stringify(request)}`, () => new LlmTranslator(model).translateLines(request));
     },
 
     lookup({ word, lang, to }) {
