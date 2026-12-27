@@ -68,6 +68,7 @@ body,
   align-items: flex-start;
   gap: 0;
   padding: 0;
+  border: 0;
   background: none;
   color: inherit;
 }
@@ -122,6 +123,19 @@ body,
 
 .history-list .glossa-meaning {
   color: var(--danger);
+}
+
+.history-list.glossa-high-contrast {
+  --muted: var(--text);
+}
+
+/* There's no dark panel here, and no picture behind the text. */
+.history-list.glossa-see-through :is(.glossa-line, .glossa-translation) {
+  text-shadow: none;
+}
+
+.history-list.glossa-see-through .glossa-word:focus {
+  box-shadow: none;
 }
 
 /* The tools of a line show when the mouse or the keyboard is at it, so that the list stays quiet. */

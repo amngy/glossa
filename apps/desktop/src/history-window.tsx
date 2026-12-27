@@ -3,6 +3,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { RefObject } from 'preact';
 import '@/assets/page.css';
 import '@/components/overlay/style.css';
+import { useLook } from '@/components/overlay/look';
 import { SparkleIcon, TranslateIcon } from '@/components/overlay/icons';
 import { Line, pickingFocusOut, translates, Translation, useAnchor, usePickingFocus } from '@/components/overlay/Overlay';
 import { initialState, type OverlayState } from '@/components/overlay/state';
@@ -113,6 +114,7 @@ function History({ store, controller }: { store: Store<OverlayState>; controller
   const heightBefore = useRef<number>();
 
   usePickingFocus(listRef, state, controller);
+  const look = useLook(state.settings);
 
   const isAtEnd = (list: HTMLElement) => list.scrollHeight - list.scrollTop - list.clientHeight < END_PX;
   const busy = !!state.card || !!state.picking;
@@ -160,8 +162,8 @@ function History({ store, controller }: { store: Store<OverlayState>; controller
       ) : (
         <div
           ref={listRef}
-          class="glossa-root history-list"
-          style={{ '--glossa-font-size': `${Math.round(19 * state.settings.fontScale)}px` }}
+          class={`glossa-root history-list${look.classes}`}
+          style={{ '--glossa-font-size': `${Math.round(19 * state.settings.fontScale)}px`, ...look.style }}
           onScroll={(event) => setAtEnd(isAtEnd(event.currentTarget))}
           onClick={onClick}
           onFocusOut={(event) => pickingFocusOut(event, controller)}

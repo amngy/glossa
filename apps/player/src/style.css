@@ -15,6 +15,20 @@
   --ok: #8ad6a4;
 }
 
+@media (prefers-contrast: more) {
+  :root {
+    --border: var(--text);
+    --field-border: var(--text);
+    --muted: var(--text);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fullscreen {
+    transition: none !important;
+  }
+}
+
 * {
   box-sizing: border-box;
 }
