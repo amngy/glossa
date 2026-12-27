@@ -105,6 +105,7 @@ export class DesktopController extends SubtitleController {
     this.closeCard(false);
     this.reviewing = true;
     this.player.showTime(cue.start + 0.01);
+    this.wake();
   }
 
   private currentIndex(): number {
