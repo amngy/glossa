@@ -1,5 +1,6 @@
 import { primeVideoSubtitles } from '@glossa/core';
 import { defineContentScript } from '#imports';
+import { markLateHook } from '@/lib/late-hook';
 import { PRIME_FROM_PAGE, PRIME_TO_PAGE, type PrimeReplayMessage, type PrimeSubtitlesMessage } from '@/lib/prime-video-bridge';
 
 /**
@@ -19,6 +20,7 @@ export default defineContentScript({
     const page = window as unknown as Record<symbol, boolean>;
     if (page[installed]) return;
     page[installed] = true;
+    markLateHook();
 
     let last: PrimeSubtitlesMessage | null = null;
     const asked = new Set<string>();

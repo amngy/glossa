@@ -89,6 +89,8 @@ export interface OverlayState {
   error?: string;
   /** Shown in the toolbar in place of the status, e.g. while speech is being recognised. */
   notice?: string;
+  /** Why there are no subtitles and what helps, if the site's integration knows; shown with `no-subtitles`. */
+  noSubtitlesHint?: string;
   /** Subtitle tracks the site offers for the current video. */
   tracks: TrackOption[];
   trackKey: string | null;
