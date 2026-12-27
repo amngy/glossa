@@ -177,6 +177,15 @@ export default defineBackground(() => {
       return cached(`l|${request.from}>${request.to}|${JSON.stringify([request.text, request.sentence])}`, () => translateLocally(request));
     },
 
+    async font({ name }) {
+      // Only the names from the type: the message comes from a web page's process.
+      if (name !== 'commissioner' && name !== 'literata') throw new Error('Unknown typeface.');
+      const bytes = new Uint8Array(await (await fetch(browser.runtime.getURL(`/fonts/${name}.woff2`))).arrayBuffer());
+      let text = '';
+      for (const byte of bytes) text += String.fromCharCode(byte);
+      return btoa(text);
+    },
+
     async openOptions({ page }) {
       if (page) await browser.tabs.create({ url: `${browser.runtime.getURL('/options.html')}#${page}` });
       else await browser.runtime.openOptionsPage();
