@@ -74,12 +74,16 @@ with who "he" is. On the [translation check](../../docs/translation-and-ai.md)'s
 
 ### Better lines
 
-Two more models can be added in Settings. Both run on your computer.
+These models can be added in Settings. They run on your computer.
 
 - **More accurate lines** (714 MB): a second model hears the last seconds again and corrects the words and
   punctuation of the line while it's spoken. A finished line doesn't change any more. It knows 25
-  European languages, not Japanese, Chinese or Korean, and needs about 1 GB more memory, on an NVIDIA graphics card if
+  European languages and needs about 1 GB more memory, on an NVIDIA graphics card if
   you have one. In a talk show and in read English it brought the wrong words from about 11 % to 6 %.
+- **More accurate lines in Japanese** (705 MB): the same with a model made for Japanese, Haas. You're offered it once
+  you listen to Japanese. It needs about 2 GB more memory, on the graphics card if Glossa uses it. In 32
+  minutes of recordings, measured outside the app, it brought the wrong characters from 25 % to 16 % when people talked freely, and from 29 %
+  to 13 % when they read aloud. Chinese and Korean have no second model yet.
 - **Speech over music** (15 MB): a small model turns music down before the speech is recognised. It's off until you
   add it. It helps most when the music is as loud as the speech or louder, needs about half of one processor core, and doesn't stop lyrics from showing up while nobody talks.
 
@@ -119,7 +123,7 @@ browser. If you move the app, open it once from its new place.
 - **Windows 11.** On Windows 10, leaving Glossa's own Listen voice out of the sound isn't officially
   supported; if it fails, Glossa listens to the output device instead and hears that voice too.
 - **A fairly fast processor (4 cores or more), or an NVIDIA graphics card** (about 1 GB of its memory, 2 GB with
-  the second model) with a recent driver. Glossa uses the graphics card if there is one, and the processor if that
+  the second model, 3 GB with the one for Japanese) with a recent driver. Glossa uses the graphics card if there is one, and the processor if that
   fails or if you choose it.
 - **AMD and Intel graphics** may work too, but nobody has tried them yet. The first time you listen, Glossa has the
   graphics card and the processor recognise the same short recording, which can take a minute. It uses the
@@ -156,7 +160,7 @@ at a restart and from the popup. There it also shared words with the app
 both ways, with the app open and closed. Edge, Brave and Firefox on Windows haven't been tried.
 
 Not tried yet: the history window on a real PC, AMD and Intel graphics cards, live sound in other languages than
-English and Hungarian, the second model without an NVIDIA graphics card, video players other than a browser, more than
+English and Hungarian, the second model for Japanese in the app, the second model without an NVIDIA graphics card, video players other than a browser, more than
 one screen, and calls.
 
 ## Not here yet
@@ -180,7 +184,10 @@ What goes out is the same as with the extension: requests to the translator, AI 
 ([Nemotron 3.5](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b), from Hugging Face) once. Adding
 the model for more accurate lines fetches NVIDIA's
 [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (licensed under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) once, from Hugging Face. Adding
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) once, from Hugging Face. The one for
+Japanese is [Haas-ja v1.5](https://huggingface.co/third-intelligence/Haas-ja-v1.5) by Third Intelligence
+([Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0)), [converted by sakasegawa](https://huggingface.co/sakasegawa/Haas-ja-v1.5-GGUF) for the program that runs it,
+[speech.cpp](https://github.com/nyosegawa/speech.cpp) (MIT); they're fetched once, from Hugging Face and GitHub. Adding
 the model for speech over music fetches [DPDFNet](https://github.com/ceva-ip/DPDFNet) once, from the
 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx/releases/tag/speech-enhancement-models) project on GitHub; it cleans the
 sound inside the app. Downloading a language for the built-in translator fetches Mozilla's model

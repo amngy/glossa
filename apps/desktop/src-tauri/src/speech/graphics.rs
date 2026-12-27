@@ -3,6 +3,7 @@
 //! again, with `HELPER`), and has to get a short recording right, faster than the processor, before it's used.
 
 use super::engine::{Heard, Nemotron, Recognizer, Stream};
+use super::parakeet::Word;
 use serde::{Deserialize, Serialize};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
@@ -38,10 +39,12 @@ pub enum Device {
 }
 
 #[derive(Serialize, Deserialize)]
-enum Answer {
+pub(super) enum Answer {
     /// Loaded, on this device.
     Ready(String),
     Heard(Vec<Heard>),
+    /// From the second model for Japanese (haas.rs).
+    Words(Vec<Word>),
     Failed(String),
 }
 
@@ -49,15 +52,15 @@ const OPEN: u8 = b'o';
 const PUSH: u8 = b'p';
 const FINISH: u8 = b'f';
 
-struct Link {
+pub(super) struct Link {
     child: Child,
     requests: ChildStdin,
     answers: Receiver<Answer>,
-    patience: Duration,
+    pub(super) patience: Duration,
 }
 
 impl Link {
-    fn ask(&mut self, kind: u8, payload: &[u8]) -> Result<Vec<Heard>, String> {
+    pub(super) fn request(&mut self, kind: u8, payload: &[u8]) -> Result<Answer, String> {
         let mut frame = Vec::with_capacity(payload.len() + 5);
         frame.push(kind);
         frame.extend((payload.len() as u32).to_le_bytes());
@@ -66,9 +69,15 @@ impl Link {
             return Err("it stopped unexpectedly".into());
         }
         match self.answer()? {
-            Answer::Heard(heard) => Ok(heard),
             Answer::Failed(error) => Err(error),
-            Answer::Ready(_) => Err("it started over".into()),
+            answer => Ok(answer),
+        }
+    }
+
+    fn ask(&mut self, kind: u8, payload: &[u8]) -> Result<Vec<Heard>, String> {
+        match self.request(kind, payload)? {
+            Answer::Heard(heard) => Ok(heard),
+            _ => Err("it answered out of turn".into()),
         }
     }
 
@@ -83,6 +92,65 @@ impl Link {
             }
         })
     }
+}
+
+/// Starts a helper process and waits until its model is loaded. Also says on which device.
+pub(super) fn connect(mut command: Command) -> Result<(Link, String), String> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
+    let requests = child.stdin.take().expect("piped");
+    let output = child.stdout.take().expect("piped");
+    let (sender, answers) = channel();
+    std::thread::spawn(move || {
+        let mut output = BufReader::new(output);
+        let mut line = Vec::new();
+        // The engine's libraries may print too; only answers are JSON of this shape.
+        while output.read_until(b'\n', &mut line).is_ok_and(|read| read > 0) {
+            if let Ok(answer) = serde_json::from_slice(&line) {
+                if sender.send(answer).is_err() {
+                    return;
+                }
+            }
+            line.clear();
+        }
+    });
+    let mut link = Link { child, requests, answers, patience: PATIENCE_FIRST };
+    match link.answer()? {
+        Answer::Ready(device) => Ok((link, device)),
+        Answer::Failed(error) => Err(error),
+        _ => Err("it answered out of turn".into()),
+    }
+}
+
+/// The helper's side of `Link`: an answer, on a line of its own, whatever the engine printed before. False once
+/// Glossa is gone.
+pub(super) fn say(answer: &Answer) -> bool {
+    let line = serde_json::to_string(answer).expect("plain data");
+    let mut out = std::io::stdout().lock();
+    writeln!(out, "\n{line}").and_then(|()| out.flush()).is_ok()
+}
+
+/// The next request's kind and content; none once Glossa is gone.
+pub(super) fn next_request() -> Option<(u8, Vec<u8>)> {
+    let mut requests = std::io::stdin().lock();
+    let mut head = [0; 5];
+    requests.read_exact(&mut head).ok()?;
+    let mut payload = vec![0; u32::from_le_bytes([head[1], head[2], head[3], head[4]]) as usize];
+    requests.read_exact(&mut payload).ok()?;
+    Some((head[0], payload))
+}
+
+pub(super) fn to_bytes(samples: &[f32]) -> Vec<u8> {
+    samples.iter().flat_map(|sample| sample.to_le_bytes()).collect()
+}
+
+pub(super) fn to_samples(bytes: &[u8]) -> Vec<f32> {
+    bytes.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect()
 }
 
 impl Drop for Link {
@@ -114,36 +182,9 @@ impl Helper {
         Self::run(command)
     }
 
-    fn run(mut command: Command) -> Result<Self, String> {
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            command.creation_flags(CREATE_NO_WINDOW);
-        }
-        let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
-        let requests = child.stdin.take().expect("piped");
-        let output = child.stdout.take().expect("piped");
-        let (sender, answers) = channel();
-        std::thread::spawn(move || {
-            let mut output = BufReader::new(output);
-            let mut line = Vec::new();
-            // The engine's libraries may print too; only answers are JSON of this shape.
-            while output.read_until(b'\n', &mut line).is_ok_and(|read| read > 0) {
-                if let Ok(answer) = serde_json::from_slice(&line) {
-                    if sender.send(answer).is_err() {
-                        return;
-                    }
-                }
-                line.clear();
-            }
-        });
-        let mut link = Link { child, requests, answers, patience: PATIENCE_FIRST };
-        match link.answer()? {
-            Answer::Ready(device) => Ok(Self { link: Arc::new(Mutex::new(link)), device }),
-            Answer::Failed(error) => Err(error),
-            Answer::Heard(_) => Err("it answered out of turn".into()),
-        }
+    fn run(command: Command) -> Result<Self, String> {
+        let (link, device) = connect(command)?;
+        Ok(Self { link: Arc::new(Mutex::new(link)), device })
     }
 
     /// Recognises the recording and returns how long that took. The first time also gets the engine ready
@@ -185,8 +226,7 @@ struct HelperStream(Arc<Mutex<Link>>);
 
 impl Stream for HelperStream {
     fn push(&mut self, samples: &[f32]) -> Result<Vec<Heard>, String> {
-        let bytes: Vec<u8> = samples.iter().flat_map(|sample| sample.to_le_bytes()).collect();
-        self.0.lock().unwrap().ask(PUSH, &bytes)
+        self.0.lock().unwrap().ask(PUSH, &to_bytes(samples))
     }
 
     fn finish(&mut self) -> Result<Vec<Heard>, String> {
@@ -208,12 +248,6 @@ pub fn run_helper() {
 }
 
 fn serve(engine: Result<(impl Recognizer, String), String>) {
-    let say = |answer: &Answer| {
-        let line = serde_json::to_string(answer).expect("plain data");
-        let mut out = std::io::stdout().lock();
-        // On a line of its own, whatever the engine printed before.
-        writeln!(out, "\n{line}").and_then(|()| out.flush()).is_ok()
-    };
     let engine = match engine {
         Ok((engine, device)) => {
             say(&Answer::Ready(device));
@@ -224,18 +258,9 @@ fn serve(engine: Result<(impl Recognizer, String), String>) {
             return;
         }
     };
-    let mut requests = std::io::stdin().lock();
     let mut stream: Option<Box<dyn Stream>> = None;
-    loop {
-        let mut head = [0; 5];
-        if requests.read_exact(&mut head).is_err() {
-            return;
-        }
-        let mut payload = vec![0; u32::from_le_bytes([head[1], head[2], head[3], head[4]]) as usize];
-        if requests.read_exact(&mut payload).is_err() {
-            return;
-        }
-        let result = match (head[0], stream.as_mut()) {
+    while let Some((kind, payload)) = next_request() {
+        let result = match (kind, stream.as_mut()) {
             (OPEN, _) => {
                 stream = None;
                 engine.open(&String::from_utf8_lossy(&payload)).map(|opened| {
@@ -243,10 +268,7 @@ fn serve(engine: Result<(impl Recognizer, String), String>) {
                     Vec::new()
                 })
             }
-            (PUSH, Some(stream)) => {
-                let samples: Vec<f32> = payload.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
-                stream.push(&samples)
-            }
+            (PUSH, Some(stream)) => stream.push(&to_samples(&payload)),
             (FINISH, Some(stream)) => stream.finish(),
             _ => Err("it was asked out of turn".into()),
         };

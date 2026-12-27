@@ -121,7 +121,7 @@ function Listening({ language, saveLanguage }: { language: string; saveLanguage:
     if (restarts) run(restart());
   };
   if (!status) return error ? <p class="error">{error}</p> : null;
-  const missing = { speech: status.missingBytes, second: status.secondMissingBytes, cleaner: status.cleanerMissingBytes };
+  const missing = { speech: status.missingBytes, second: status.secondMissingBytes, japanese: status.japaneseMissingBytes, cleaner: status.cleanerMissingBytes };
   const download = (part: SpeechPart) => {
     setProgress({ done: 0, total: missing[part] });
     setStatus({ ...status, downloading: true });
@@ -142,7 +142,9 @@ function Listening({ language, saveLanguage }: { language: string; saveLanguage:
       </button>
     </>
   );
-  const correctable = !language || SECOND_MODEL_LANGUAGES.includes(language.split('-')[0]!);
+  const base = language.split('-')[0]!;
+  const second = base === 'ja' ? 'japanese' : !language || SECOND_MODEL_LANGUAGES.includes(base) ? 'second' : null;
+  const onCard = status.graphics.kind !== 'none' && !prefs.processor && !status.graphicsProblem;
 
   return (
     <Section title="Subtitles from your PC’s sound" intro="Glossa listens to what plays on this PC and writes it down here, on your PC. The sound is never saved or sent anywhere.">
@@ -190,21 +192,21 @@ function Listening({ language, saveLanguage }: { language: string; saveLanguage:
         </div>
       )}
       {error && <p class="error">{error}</p>}
-      {status.ready && status.missingBytes === 0 && correctable && (
+      {status.ready && status.missingBytes === 0 && second && (
         <>
           <h3>More accurate lines</h3>
           <p class="muted">
-            A second model, NVIDIA’s Parakeet, listens to each sentence again and corrects its words and punctuation while you watch. It knows 25
-            European languages and needs about 1 GB more memory{status.graphics.kind === 'nvidia' && !prefs.processor ? ' on the graphics card' : ''}{' '}
-            while Glossa runs.
+            {second === 'japanese'
+              ? `A second model for Japanese, Haas, listens to each sentence again and corrects its words and punctuation while you watch. It needs about 2 GB more memory${onCard ? ' on the graphics card' : ''} while Glossa listens to Japanese.`
+              : `A second model, NVIDIA’s Parakeet, listens to each sentence again and corrects its words and punctuation while you watch. It knows 25 European languages and needs about 1 GB more memory${status.graphics.kind === 'nvidia' && !prefs.processor ? ' on the graphics card' : ''} while Glossa runs.`}
           </p>
-          {status.secondMissingBytes > 0 ? (
+          {missing[second] > 0 ? (
             <div class="row">
               {status.downloading ? (
                 downloading
               ) : (
-                <button class="button" type="button" onClick={() => download('second')}>
-                  Download ({megabytes(status.secondMissingBytes)}, Hugging Face)
+                <button class="button" type="button" onClick={() => download(second)}>
+                  Download ({megabytes(missing[second])}, {second === 'japanese' ? 'Hugging Face and GitHub' : 'Hugging Face'})
                 </button>
               )}
             </div>

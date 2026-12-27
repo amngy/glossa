@@ -8,6 +8,7 @@ mod capture;
 mod clean;
 mod engine;
 mod graphics;
+pub mod haas;
 mod lines;
 mod parakeet;
 mod setup;
@@ -50,6 +51,8 @@ struct Loaded {
     helped: bool,
     /// The second model, once it was wanted.
     second: Option<Arc<engine::Parakeet>>,
+    /// The one for Japanese, for as long as that's listened to.
+    japanese: Option<Arc<haas::Haas>>,
 }
 
 #[derive(Serialize)]
@@ -64,6 +67,8 @@ pub struct Status {
     missing_bytes: u64,
     /// Still to download for the second model.
     second_missing_bytes: u64,
+    /// Still to download for the one for Japanese.
+    japanese_missing_bytes: u64,
     /// Still to download for cleaning the sound.
     cleaner_missing_bytes: u64,
     graphics: setup::Graphics,
@@ -118,6 +123,7 @@ pub fn speech_status(app: AppHandle, state: State<'_, Speech>) -> Result<Status,
         ready: demo().is_some() || files.ready(),
         missing_bytes: if demo().is_some() { 0 } else { files.missing_bytes(graphics) },
         second_missing_bytes: files.second_missing(),
+        japanese_missing_bytes: files.japanese_missing(),
         cleaner_missing_bytes: files.cleaner_missing(),
         graphics: graphics.clone(),
         graphics_problem: verdicts(&files).and_then(|verdicts| verdicts.get().problem),
@@ -146,6 +152,7 @@ pub async fn speech_download(app: AppHandle, state: State<'_, Speech>, part: set
         Ok(files) => match part {
             setup::Part::Speech => files.fetch(setup::graphics(), &state.cancel_download, report).await,
             setup::Part::Second => files.fetch_second(&state.cancel_download, report).await,
+            setup::Part::Japanese => files.fetch_japanese(&state.cancel_download, report).await,
             setup::Part::Cleaner => files.fetch_cleaner(&state.cancel_download, report).await,
         },
         Err(error) => Err(error),
@@ -268,7 +275,7 @@ fn load_engine(files: &setup::Files, engine: setup::Engine) -> Result<Loaded, St
     let here = |engine| {
         let loaded = load_here(files, engine)?;
         let on = if loaded.on_gpu { "graphics card" } else { "processor" };
-        Ok(Loaded { engine: Box::new(loaded), on: on.into(), wanted: engine, helped: false, second: None })
+        Ok(Loaded { engine: Box::new(loaded), on: on.into(), wanted: engine, helped: false, second: None, japanese: None })
     };
     let start = |device| {
         let engine = if device == graphics::Device::Processor { Engine::Cpu } else { Engine::Vulkan };
@@ -280,7 +287,7 @@ fn load_engine(files: &setup::Files, engine: setup::Engine) -> Result<Loaded, St
         Engine::Vulkan => verdicts(files)
             .ok_or_else(|| "there are no such graphics".to_owned())
             .and_then(|verdicts| verdicts.start(start))
-            .map(|helper| Loaded { on: helper.device.clone(), engine: Box::new(helper), wanted: engine, helped: true, second: None }),
+            .map(|helper| Loaded { on: helper.device.clone(), engine: Box::new(helper), wanted: engine, helped: true, second: None, japanese: None }),
     };
     on_graphics.or_else(|error| {
         // A driver that's too old, for example. The processor is slower but works.
@@ -302,6 +309,19 @@ fn load_second(files: &setup::Files, loaded: &mut Loaded) -> Result<Arc<engine::
     eprintln!("The second model runs on the {}.", if second.on_gpu { "graphics card" } else { "processor" });
     loaded.second = Some(second.clone());
     Ok(second)
+}
+
+/// The second model for Japanese, on the graphics card if the first one is there too.
+#[cfg(windows)]
+fn load_japanese(files: &setup::Files, loaded: &mut Loaded) -> Result<Arc<haas::Haas>, String> {
+    if let Some(japanese) = &loaded.japanese {
+        return Ok(japanese.clone());
+    }
+    let graphics = loaded.wanted == setup::Engine::Cuda || loaded.helped;
+    let japanese = Arc::new(haas::Haas::start(&files.japanese_library(), &files.japanese_model(), graphics)?);
+    eprintln!("The second model runs on: {}.", japanese.device);
+    loaded.japanese = Some(japanese.clone());
+    Ok(japanese)
 }
 
 #[cfg(windows)]
@@ -342,6 +362,20 @@ fn listen(app: &AppHandle, language: &str, source: &str, processor: bool, second
             // The lines are only less good without it.
             Err(error) => eprintln!("The second model isn't used: {error}"),
         }
+    }
+    if second && haas::knows(language) && files.japanese_missing() == 0 {
+        // Its process may have ended.
+        loaded.japanese = loaded.japanese.take().filter(|japanese| japanese.works());
+        if loaded.japanese.is_none() {
+            emit(app, json!({ "kind": "loading", "message": "Loading the second speech model…" }));
+        }
+        match load_japanese(&files, loaded) {
+            Ok(model) => passes = Some(Arc::new(parakeet::Worker::new(move |sound| model.listen(sound)))),
+            Err(error) => eprintln!("The second model isn't used: {error}"),
+        }
+    } else {
+        // It takes 2 GB of graphics memory.
+        loaded.japanese = None;
     }
     let mut cleaning = None;
     if cleaner && files.cleaner_missing() == 0 {
@@ -413,7 +447,7 @@ fn listen(app: &AppHandle, language: &str, source: &str, processor: bool, second
             emit(app, json!({ "kind": "loading", "message": "Your graphics card stopped recognising speech. Going on with the processor…" }));
             recognised = load_engine(&files, setup::Engine::Cpu).and_then(|on_processor| {
                 // Not tried again until Glossa restarts or the choice changes.
-                *loaded = Loaded { wanted: choose(&files, processor), second: loaded.second.take(), ..on_processor };
+                *loaded = Loaded { wanted: choose(&files, processor), second: loaded.second.take(), japanese: loaded.japanese.take(), ..on_processor };
                 while chunks.try_recv().is_ok() {}
                 emit(app, json!({ "kind": "listening", "language": language }));
                 recognise(loaded.engine.as_ref())
@@ -502,17 +536,27 @@ mod tests {
         let engine = if var("GLOSSA_TEST_PROCESSOR") == "1" { setup::Engine::Cpu } else { setup::Engine::Cuda };
         let graphics = if engine == setup::Engine::Cpu { setup::Graphics::None } else { setup::Graphics::Nvidia };
         tauri::async_runtime::block_on(files.fetch(&graphics, &AtomicBool::new(false), |_, _| {})).unwrap();
-        if var("GLOSSA_TEST_SECOND") != "0" {
-            tauri::async_runtime::block_on(files.fetch_second(&AtomicBool::new(false), |_, _| {})).unwrap();
-        }
         let mut loaded = load_engine(&files, engine).unwrap();
-        let second = (var("GLOSSA_TEST_SECOND") != "0").then(|| load_second(&files, &mut loaded).unwrap());
+        type Listen = Arc<dyn Fn(&[f32]) -> Result<Vec<parakeet::Word>, String> + Send + Sync>;
+        let second: Option<Listen> = if var("GLOSSA_TEST_SECOND") == "0" {
+            None
+        } else if haas::knows(&var("GLOSSA_TEST_LANGUAGE")) {
+            tauri::async_runtime::block_on(files.fetch_japanese(&AtomicBool::new(false), |_, _| {})).unwrap();
+            assert_eq!(files.japanese_missing(), 0);
+            let model = haas::tests::real(&files.japanese_library(), &files.japanese_model(), engine == setup::Engine::Cuda).unwrap();
+            println!("the second model runs on: {}", model.device);
+            Some(Arc::new(move |sound: &[f32]| model.listen(sound)))
+        } else {
+            tauri::async_runtime::block_on(files.fetch_second(&AtomicBool::new(false), |_, _| {})).unwrap();
+            let model = load_second(&files, &mut loaded).unwrap();
+            Some(Arc::new(move |sound: &[f32]| model.listen(sound)))
+        };
         for path in var("GLOSSA_TEST_WAVS").split(';') {
             let wav = std::fs::read(path).unwrap();
             let data = wav.windows(4).position(|w| w == b"data").unwrap() + 8;
             let samples: Vec<f32> = wav[data..].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect();
             let passes = second.clone().map(|model| {
-                let listen = move |sound: &[f32]| model.listen(sound);
+                let listen = move |sound: &[f32]| model(sound);
                 Arc::new(lines::tests::Now(listen, Mutex::new(None))) as Arc<dyn parakeet::Passes>
             });
             let cutting = lines::Cutting { engine: loaded.engine.as_ref(), second: passes };

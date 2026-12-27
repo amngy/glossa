@@ -2,6 +2,7 @@
 //! library as Nemotron. It needs the whole sentence to be spoken, but gets more words right and writes its own
 //! punctuation. lines.rs says when it listens.
 
+use serde::{Deserialize, Serialize};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::Mutex;
 use std::thread::JoinHandle;
@@ -18,9 +19,12 @@ pub fn knows(language: &str) -> bool {
 }
 
 /// A word with its punctuation, in seconds from the start of the sound.
-#[derive(Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Word {
     pub text: String,
+    /// No space comes before it: Japanese comes in pieces of one or a few characters.
+    #[serde(default)]
+    pub joined: bool,
     pub start: f32,
     pub end: f32,
 }

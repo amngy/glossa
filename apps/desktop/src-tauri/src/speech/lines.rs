@@ -2,7 +2,7 @@
 //! guesses each one before it hears what follows, writes few full stops and ends its lines at pauses, wherever
 //! they fall in the sentence. If the viewer added the second model (parakeet.rs), that one hears the same sound
 //! again every second or so, with what comes before and after. Its words replace the engine's while the line is
-//! still being spoken, and its full stops end the lines. Once it heard enough of what follows, a word stays as it
+//! still being spoken, and its full stops end the lines. For Japanese, that's another model (haas.rs). Once it heard enough of what follows, a word stays as it
 //! is, so that only the end of the line still changes. A finished line never does.
 
 use super::engine::{Heard, Recognizer, Stream};
@@ -77,24 +77,48 @@ fn unspaced(char: char) -> bool {
 }
 
 fn units(text: &str, start: f32, end: f32) -> Vec<Unit> {
+    split(text.trim().chars().map(|char| (char, start, end)), true)
+}
+
+/// Characters with their times. `spaced`: a space comes before the first.
+fn split(chars: impl Iterator<Item = (char, f32, f32)>, mut spaced: bool) -> Vec<Unit> {
     let mut units: Vec<Unit> = Vec::new();
-    let mut spaced = true;
     let mut before = None;
-    for char in text.trim().chars() {
+    for (char, start, end) in chars {
         if char.is_whitespace() {
             spaced = true;
             continue;
         }
-        let new = spaced || (char.is_alphanumeric() && (unspaced(char) || before.is_some_and(unspaced)));
+        let opens = OPENERS.contains(&char);
+        let new = spaced || opens || (char.is_alphanumeric() && (unspaced(char) || before.is_some_and(unspaced)) && !before.is_some_and(|before| OPENERS.contains(&before)));
         match units.last_mut() {
             // Marks belong to the word before them.
-            Some(unit) if !new => unit.text.push(char),
+            Some(unit) if !new => {
+                unit.text.push(char);
+                if char.is_alphanumeric() {
+                    unit.end = end;
+                }
+            }
             _ => units.push(Unit { text: char.into(), spaced, start, end }),
         }
         spaced = false;
         before = Some(char);
     }
     units
+}
+
+/// The characters of a second model that writes without spaces: its pieces hold one or a few of them.
+fn pieces(words: &[Word], before: f32) -> Vec<Unit> {
+    let chars = words.iter().flat_map(|word| {
+        let each = (word.end - word.start) / word.text.chars().filter(|char| char.is_alphanumeric()).count().max(1) as f32;
+        let mut from = before + word.start;
+        word.text.chars().map(move |char| {
+            let start = from;
+            from += if char.is_alphanumeric() { each } else { 0.0 };
+            (char, start, from)
+        })
+    });
+    split(chars, false)
 }
 
 fn text(units: &[Unit]) -> String {
@@ -111,6 +135,8 @@ fn text(units: &[Unit]) -> String {
 const ENDS: [char; 11] = ['.', '?', '!', '…', '。', '？', '！', '।', '؟', '።', '፧'];
 const COMMAS: [char; 9] = [',', ';', ':', '，', '、', '；', '،', '؛', '፣'];
 const CLOSERS: [char; 10] = ['"', '\'', '”', '’', '»', '«', '」', '』', ')', '）'];
+/// Marks that belong to the word after them, in scripts without spaces.
+const OPENERS: [char; 6] = ['「', '『', '（', '【', '《', '〈'];
 const ABBREVIATIONS: [&str; 12] = ["mr", "mrs", "ms", "dr", "prof", "st", "vs", "nr", "bzw", "ca", "sr", "jr"];
 
 /// Whether a sentence ends with the unit at this place.
@@ -457,18 +483,30 @@ impl Lines {
     /// The words after the last one that stays, which it may hear at a slightly different time now.
     fn after_done(&self, words: &[Word]) -> Vec<Unit> {
         let before = self.dropped as f32 / RATE as f32;
-        let words: Vec<Unit> = words
-            .iter()
-            .filter(|word| !word.text.trim().is_empty())
-            .map(|word| Unit { text: word.text.trim().into(), spaced: true, start: before + word.start, end: before + word.end })
-            .collect();
+        let words: Vec<Unit> = if words.iter().any(|word| word.joined) {
+            pieces(words, before)
+        } else {
+            words
+                .iter()
+                .filter(|word| !word.text.trim().is_empty())
+                .map(|word| Unit { text: word.text.trim().into(), spaced: true, start: before + word.start, end: before + word.end })
+                .collect()
+        };
         let done = self.words.last().map_or(self.done, |word| word.end.max(self.done));
         let Some(last) = self.words.last().or(self.last.as_ref()) else { return words.into_iter().filter(|word| word.middle() > done).collect() };
         // Before a pause, a word can seem to last much longer than the first time.
         let distance = |word: &Unit| (word.middle() - last.middle()).abs().min((word.start - last.start).abs());
-        let same = words.iter().enumerate().filter(|(_, word)| word.plain() == last.plain() && distance(word) < 0.4);
-        match same.min_by(|(_, a), (_, b)| distance(a).total_cmp(&distance(b))) {
-            Some((at, _)) => words[at + 1..].to_vec(),
+        // The same character is often there twice within half a second, so those before it have a say too.
+        let tail: Vec<String> = if last.text.chars().any(unspaced) {
+            self.recent.iter().chain(&self.words).rev().skip(1).take(3).map(Unit::plain).collect()
+        } else {
+            Vec::new()
+        };
+        let others = |at: usize| words[..at].iter().rev().zip(&tail).filter(|(word, before)| word.plain() != **before).count();
+        let cost = |at: usize| distance(&words[at]) + 0.1 * others(at) as f32;
+        let same = (0..words.len()).filter(|at| words[*at].plain() == last.plain() && distance(&words[*at]) < 0.4);
+        match same.min_by(|a, b| cost(*a).total_cmp(&cost(*b))) {
+            Some(at) => words[at + 1..].to_vec(),
             // It's written differently now ("sixes", "6s"), so only the times are left to go by.
             None => words.into_iter().filter(|word| word.middle() > done && word.start > last.middle()).collect(),
         }
@@ -573,7 +611,7 @@ pub mod tests {
         let listen = move |sound: &[f32]| {
             let (from, to) = (sound[0], sound[sound.len() - 1]);
             let heard = words.iter().filter(|(_, start, end)| *start >= from && *end <= to);
-            let mut heard: Vec<Word> = heard.map(|(text, start, end)| Word { text: text.to_string(), start: start - from, end: end - from }).collect();
+            let mut heard: Vec<Word> = heard.map(|(text, start, end)| Word { text: text.to_string(), joined: false, start: start - from, end: end - from }).collect();
             if let Some(last) = heard.last_mut().filter(|word| !word.text.ends_with(['.', '?'])) {
                 last.text.push('.');
             }
@@ -657,7 +695,7 @@ pub mod tests {
     #[test]
     fn a_guess_from_very_little_sound_isnt_shown() {
         let listen = |sound: &[f32]| {
-            let word = |text: &str, start, end| Word { text: text.into(), start, end };
+            let word = |text: &str, start, end| Word { text: text.into(), joined: false, start, end };
             Ok(if sound.len() < 3 * RATE { vec![word("Of", 0.3, 0.5), word("course.", 0.5, 0.9)] } else { vec![word("Ich", 2.0, 2.3), word("auch.", 2.4, 2.8)] })
         };
         let (_, out) = run(vec![partial(3.4, "Ich auch")], Some(Arc::new(Now(listen, Mutex::new(None)))), 6.0);
@@ -669,7 +707,7 @@ pub mod tests {
     fn the_last_word_doesnt_come_back_when_its_heard_differently() {
         let mut lines = Lines::new(Box::new(Script(Vec::new(), 0)), None);
         let unit = |text: &str, start, end| Unit { text: text.into(), spaced: true, start, end };
-        let word = |text: &str, start, end| Word { text: text.into(), start, end };
+        let word = |text: &str, start, end| Word { text: text.into(), joined: false, start, end };
         (lines.last, lines.done) = (Some(unit("podium.", 5.0, 5.4)), 5.4);
         // Stretched into the silence, long after the line, and then also spelled differently.
         for text in ["podium.", "6s."] {
@@ -701,6 +739,51 @@ pub mod tests {
         assert_eq!(out.last(), Some(&Heard::Partial("three".into())));
     }
 
+    /// Like the model for Japanese: pieces of 0.1 s per character, in this order, from these seconds on.
+    fn japanese(said: &'static [(f32, &'static str)]) -> Option<Arc<dyn Passes>> {
+        let listen = move |sound: &[f32]| {
+            let (from, to) = (sound[0], sound[sound.len() - 1]);
+            let mut heard = Vec::new();
+            for (start, text) in said {
+                let mut at = *start;
+                for piece in text.split('|') {
+                    let end = at + 0.1 * piece.chars().filter(|char| char.is_alphanumeric()).count() as f32;
+                    if at >= from && end <= to {
+                        heard.push(Word { text: piece.into(), joined: true, start: at - from, end: end - from });
+                    }
+                    at = end;
+                }
+            }
+            if heard.last().is_some_and(|word| word.text != "。") {
+                heard.push(Word { text: "。".into(), joined: true, start: to - from, end: to - from });
+            }
+            Ok(heard)
+        };
+        Some(Arc::new(Now(listen, Mutex::new(None))))
+    }
+
+    #[test]
+    fn japanese_has_no_spaces() {
+        let said = &[(0.5, "19|20|年代|の|話|です|。|「|ここ|に|は|NHK|が|あった|」|と|母|は|言い|ました|。|はは|は|と|笑|った"), (8.0, "もう|一度|お願い|し|ます")];
+        let script = vec![
+            partial(1.6, "1920年代の"), partial(2.8, "1920年代の花しですここには"), partial(4.6, "1920年代の花しですここにはNHKがあったとハハは言いました"),
+            line(6.4, 0.5, 5.0, "1920年代の花しですここにはNHKがあったとハハは言いましたははと笑った"), partial(9.6, "もう一度お願いします"), line(11.0, 8.0, 9.2, "もう一度お願いします"),
+        ];
+        let (mut lines, out) = run(script, japanese(said), 14.0);
+        assert_eq!(finals(&out), ["1920年代の話です。", "「ここにはNHKがあった」と母は言いました。", "はははと笑った。", "もう一度お願いします。"]);
+        assert!(!out.iter().any(|item| matches!(item, Heard::Partial(text) if text.contains(' ') || text.contains("したした"))), "{out:?}");
+        assert!(finals(&lines.finish().unwrap()).is_empty());
+    }
+
+    #[test]
+    fn pieces_become_characters() {
+        let word = |text: &str, start, end| Word { text: text.into(), joined: true, start, end };
+        let units = pieces(&[word("1", 1.0, 1.2), word("9", 1.2, 1.4), word("年代", 1.4, 1.8), word("、", 1.9, 1.9), word("「", 2.0, 2.0), word("今", 2.0, 2.2), word("」。", 2.2, 2.2)], 10.0);
+        let found: Vec<(&str, i32, i32)> = units.iter().map(|unit| (unit.text.as_str(), (unit.start * 10.0).round() as i32, (unit.end * 10.0).round() as i32)).collect();
+        assert_eq!(found, [("19", 110, 114), ("年", 114, 116), ("代、", 116, 118), ("「今」。", 120, 122)]);
+        assert!(units.iter().all(|unit| !unit.spaced));
+    }
+
     #[test]
     fn a_word_heard_twice_isnt_shown_twice() {
         let of = |text: &str, start: f32| units(text, start, start + 0.3);
@@ -713,7 +796,7 @@ pub mod tests {
     fn words_stay_once_enough_was_heard_after_them() {
         // It changes its mind about the first word with every second of sound.
         let listen = |sound: &[f32]| {
-            let word = |text: &str, start, end| Word { text: text.into(), start, end };
+            let word = |text: &str, start, end| Word { text: text.into(), joined: false, start, end };
             Ok(vec![word(&format!("word{}", sound.len() / RATE), 1.0, 1.4), word("next", 1.5, 1.8)])
         };
         let (_, out) = run(vec![partial(1.9, "work next"), partial(5.0, "work next and")], Some(Arc::new(Now(listen, Mutex::new(None)))), 9.0);

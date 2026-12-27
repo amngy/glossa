@@ -53,6 +53,8 @@ export interface SpeechStatus {
   missingBytes: number;
   /** Bytes still to download for the second model. */
   secondMissingBytes: number;
+  /** The same for the one for Japanese. */
+  japaneseMissingBytes: number;
   /** Bytes still to download for taking music out of the sound. */
   cleanerMissingBytes: number;
   /** The graphics that can recognise speech. `other`: AMD or Intel. */
@@ -66,8 +68,8 @@ export interface SpeechStatus {
 }
 
 export const speechStatus = () => invoke<SpeechStatus>('speech_status');
-/** What can be downloaded: the engine with its model, the second model, or the one that takes music out of the sound. */
-export type SpeechPart = 'speech' | 'second' | 'cleaner';
+/** What can be downloaded: the engine with its model, the second model (Japanese has its own), or the one that takes music out of the sound. */
+export type SpeechPart = 'speech' | 'second' | 'japanese' | 'cleaner';
 export const downloadSpeech = (part: SpeechPart) => invoke<void>('speech_download', { part });
 /** Has the next start try the AMD or Intel graphics again. */
 export const retryGraphics = () => invoke<void>('speech_retry_graphics');
