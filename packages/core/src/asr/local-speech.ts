@@ -23,6 +23,18 @@ export function localSpeechTag(language: string): string | undefined {
   return LOCAL_TAGS[language.split('-')[0]?.toLowerCase() ?? ''];
 }
 
+const JA_ZH = '[\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}ー、。！？「」『』（）]';
+const SPACE_BY_JA_ZH = new RegExp(`(?<=${JA_ZH})\\s+|\\s+(?=${JA_ZH})`, 'gu');
+
+/**
+ * A recognised text as it's written: Chrome puts spaces between the words of its final Japanese results
+ * ("当初 の 装い は 東方 の"). Spaces between Latin words stay.
+ */
+export function spokenText(transcript: string, language: string): string {
+  const text = transcript.trim();
+  return ['ja', 'zh'].includes(language.split('-')[0]?.toLowerCase() ?? '') ? text.replace(SPACE_BY_JA_ZH, '') : text;
+}
+
 /**
  * Words and names to bias recognition toward: the video title, then the viewer's saved words in
  * `language`, deduplicated and capped (Chrome reads a short list). Saved words come last-saved first.
