@@ -15,6 +15,7 @@ Before opening a pull request, run:
 pnpm test
 pnpm typecheck
 pnpm build
+pnpm sizes
 ```
 
 ## Where things go

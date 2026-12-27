@@ -59,7 +59,7 @@ Several Claude sessions may run at once in this folder.
 
 ## Gates (the same commands CI runs)
 ```bash
-pnpm test && pnpm typecheck && pnpm build
+pnpm test && pnpm typecheck && pnpm build && pnpm sizes
 ```
 A green run in a shared checkout includes other sessions' uncommitted edits: evidence, not proof. Say so.
 Overlay changes aren't covered by tests; check them in the browser (`pnpm dev`) or say they weren't.
