@@ -35,6 +35,10 @@ export default defineConfig({
     content_security_policy: {
       extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';",
     },
+    // Lets speech recognition use several processor threads (lib/pack-env.ts).
+    ...(browser === 'firefox'
+      ? {}
+      : { cross_origin_embedder_policy: { value: 'require-corp' }, cross_origin_opener_policy: { value: 'same-origin' } }),
     // Free dictionary lookups. Everything else (translation/AI servers you
     // configure) is requested at runtime for just that server.
     host_permissions: ['https://en.wiktionary.org/*'],
@@ -69,12 +73,12 @@ export default defineConfig({
     },
   }),
   hooks: {
-    // The on-device model is Chrome-only for now, so Firefox builds skip its GPU code.
+    // The on-device model is Chrome-only for now, as is speech recognition, so Firefox builds skip their files.
     'build:publicAssets': (wxt, files) => {
       if (wxt.config.browser !== 'firefox') return;
       for (let i = files.length - 1; i >= 0; i--) {
         // Paths use the OS separator.
-        if (/^(webllm|ort)[\\/]/.test(files[i]!.relativeDest)) files.splice(i, 1);
+        if (/^(webllm|ort|vad)[\\/]/.test(files[i]!.relativeDest)) files.splice(i, 1);
       }
     },
   },
