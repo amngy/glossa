@@ -79,6 +79,13 @@ describe('prompts with nearby lines', () => {
     expect(complete.mock.calls[2]?.[0]).toContain('professional subtitle translator');
   });
 
+  it('uses the newer format of Hy-MT 2 and 3 for them', async () => {
+    const complete = vi.fn<ChatModel['complete']>().mockResolvedValue('Goal!');
+    const translator = new LlmTranslator({ name: 'hf.co/tencent/Hy-MT3-1.8B-GGUF:Q4_K_M', complete });
+    await translator.translate({ text: '¡Gol!', from: 'es', to: 'en', context: { before: ['Tira…'], after: [] } });
+    expect(complete.mock.calls[0]?.slice(0, 2)).toEqual(['', expect.stringMatching(/^\[Background Information\]\nTira…\n[^]*\[Source Text\]\n¡Gol!$/)]);
+  });
+
   it('removes a reasoning block from the reply', async () => {
     const complete = vi.fn<ChatModel['complete']>().mockResolvedValue('<think>\n\n</think>\n\nBank');
     expect(await new LlmTranslator({ name: 'fake', complete }).translate({ text: 'banco', from: 'es', to: 'en' })).toBe('Bank');

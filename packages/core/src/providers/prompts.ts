@@ -208,11 +208,21 @@ function buildHyMtPrompt({ text, to, sentence, context }: TranslationRequest): s
     : `Translate the following segment into ${languageName(to)}, without additional explanation.\n\n${text}`;
 }
 
+/** Hy-MT 2 and 3 have an English format with context, also from the model card. */
+function buildHyMt2Prompt({ text, to, sentence, context }: TranslationRequest): string {
+  const target = languageName(to);
+  const nearby = sentence ? [sentence] : [...(context?.before ?? []), ...(context?.after ?? [])];
+  return nearby.length
+    ? `[Background Information]\n${nearby.join('\n')}\n\nPlease translate the following text into ${target}, taking the provided background information into consideration.\n\n[Source Text]\n${text}`
+    : `Translate the following text into ${target}. Note that you should **only output the translated result without any additional explanation**:\n\n${text}`;
+}
+
 /**
  * The system and user prompt for a translation by `model`. Dedicated translation models follow only
  * the format they were trained on, without a system prompt.
  */
 export function translationPrompt(model: string, request: TranslationRequest): { system: string; prompt: string } {
+  if (/hy-?mt-?[23]/i.test(model)) return { system: '', prompt: buildHyMt2Prompt(request) };
   if (/hy-?mt/i.test(model)) return { system: '', prompt: buildHyMtPrompt(request) };
   return { system: TRANSLATOR_SYSTEM_PROMPT, prompt: buildTranslatePrompt(request) };
 }
