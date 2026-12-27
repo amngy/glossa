@@ -572,8 +572,10 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
         ref={subsRef}
         class={`glossa-subs${state.hovering || state.controlsVisible || state.picking ? ' glossa-show-toolbar' : ''}${state.card ? ' glossa-has-card' : ''}${showsMeaning(state) ? (state.card!.cueIndex === cueIndex ? ' glossa-has-meaning' : ' glossa-has-meaning-above') : ''}${growing ? ' glossa-growing' : ''}`}
         style={{ bottom: `calc(${state.controlsHeight > 0 ? `${state.controlsHeight}px` : '3.5%'} + ${raise}%)` }}
-        onMouseEnter={() => controller.hoverStart()}
-        onMouseLeave={() => controller.hoverEnd()}
+        // Not for touch: a tap would count as hovering until the next tap somewhere else, and keep the video
+        // paused after a word card closes (pause while hovering). Phones show the toolbar while paused instead.
+        onPointerEnter={(event) => event.pointerType !== 'touch' && controller.hoverStart()}
+        onPointerLeave={(event) => event.pointerType !== 'touch' && controller.hoverEnd()}
       >
         <Toolbar
           state={state}
