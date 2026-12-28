@@ -15,6 +15,15 @@ const HIDDEN = 128;
 /** After this many frames without any sound (1 s: a paused video) it stops working until there is some. */
 const SILENT = 31;
 
+/**
+ * Quiet sound is raised to this loudness (root mean square) before the network hears it, by at most `MOST_GAIN`.
+ * The loudness it goes by falls by `FADE` per frame, to a third in about 0.7 s: without this, the network
+ * misses quiet voices, most of all for many seconds after loud ones.
+ */
+const LOUDNESS = 0.05;
+const MOST_GAIN = 30;
+const FADE = 0.95;
+
 type Weights = Record<string, Float32Array>;
 
 function readSafetensors(file: ArrayBuffer): Weights {
@@ -119,6 +128,8 @@ export class VoiceDetector {
   private hidden = new Float32Array(HIDDEN);
   private cell = new Float32Array(HIDDEN);
   private silent = 0;
+  /** How loud it was lately. */
+  private level = 0;
 
   constructor(safetensors: ArrayBuffer) {
     this.weights = readSafetensors(safetensors);
@@ -134,7 +145,9 @@ export class VoiceDetector {
     }
     const w = this.weights;
     const { sound } = this;
-    sound.set(frame, CONTEXT);
+    this.level = Math.max(Math.sqrt(frame.reduce((sum, sample) => sum + sample * sample, 0) / frame.length), this.level * FADE);
+    const gain = Math.min(MOST_GAIN, Math.max(1, LOUDNESS / this.level));
+    for (let i = 0; i < VOICE_FRAME; i++) sound[CONTEXT + i] = frame[i]! * gain;
     // The end is mirrored, as in training.
     const end = CONTEXT + VOICE_FRAME;
     for (let i = 0; i < CONTEXT; i++) sound[end + i] = sound[end - 2 - i]!;
@@ -162,5 +175,6 @@ export class VoiceDetector {
     this.sound.fill(0);
     this.hidden.fill(0);
     this.cell.fill(0);
+    this.level = 0;
   }
 }

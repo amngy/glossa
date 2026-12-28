@@ -3,11 +3,11 @@ import type { AsrEvent } from './asr';
 
 /**
  * Speech recognition with Chrome's own on-device engine (Chrome 139+), for people who don't want to
- * install a Whisper pack. The language pack (about 60 MB) comes from Google once, when the viewer asks
+ * install a speech pack. The language pack (about 60 MB) comes from Google once, when the viewer asks
  * for it in Settings. Recognition never runs in the cloud: see `startLocalOnly` in @glossa/core.
  */
 
-/** The `pack` value that asks the offscreen document for this engine instead of a Whisper pack. */
+/** The `pack` value that asks the offscreen document for this engine instead of a speech pack. */
 export const CHROME_SPEECH = 'chrome';
 
 type Availability = 'unavailable' | 'downloadable' | 'downloading' | 'available';

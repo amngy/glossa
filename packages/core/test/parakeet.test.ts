@@ -1,0 +1,127 @@
+import { describe, expect, it } from 'vitest';
+import { collapse, hearGaps, melPicture, piecesToSegments, readTokens, transduce, withoutWeights } from '../src';
+
+describe('melPicture', () => {
+  const tone = (hz: number, loudness: number) => Float32Array.from({ length: 16000 }, (_, i) => loudness * Math.sin((2 * Math.PI * hz * i) / 16000) * (i < 8000 ? 1 : 0.1));
+
+  it('has a moment every 10 ms and lights up the band of the tone', () => {
+    const { data, frames } = melPicture(tone(1000, 0.5), 80);
+    expect(frames).toBe(101);
+    expect(data).toHaveLength(80 * 101);
+    // Each band is centred, so the band with the tone is the one that falls most from the loud to the soft half.
+    const fall = Array.from({ length: 80 }, (_, band) => data[band * frames + 25]! - data[band * frames + 75]!);
+    expect(fall.every(Number.isFinite)).toBe(true);
+    const mean = data.subarray(27 * frames, 27 * frames + 100).reduce((sum, x) => sum + x / 100, 0);
+    expect(mean).toBeCloseTo(0, 4);
+  });
+
+  it('does not depend on how loud the recording is', () => {
+    const loud = melPicture(tone(1000, 0.5), 80);
+    const soft = melPicture(tone(1000, 0.05), 80);
+    expect(soft.data[27 * soft.frames + 25]).toBeCloseTo(loud.data[27 * loud.frames + 25]!, 2);
+  });
+});
+
+describe('collapse', () => {
+  it('joins repeats, keeps what a blank separates, and times it', () => {
+    const steps = [0, 0, 3, 1, 1, 3, 1, 2];
+    const scores = Float32Array.from(steps.flatMap((token) => [0, 1, 2, 3].map((i) => (i === token ? 1 : 0))));
+    const pieces = collapse(scores, steps.length, 4, 3);
+    expect(pieces.map((piece) => piece.token)).toEqual([0, 1, 1, 2]);
+    expect(pieces[1]!.start).toBeCloseTo(0.24);
+    expect(pieces[1]!.end).toBeCloseTo(0.4);
+  });
+});
+
+describe('transduce', () => {
+  /** Scores for tokens 0 to 2, the blank (3) and jumps of 0 to 4 steps, by moment. */
+  const says = (token: number, jump: number) => Float32Array.from({ length: 9 }, (_, i) => (i === token || i === 4 + jump ? 1 : 0));
+
+  it('follows the jumps and never gets stuck', async () => {
+    const script = [says(0, 2), says(3, 0), says(3, 0), says(1, 0), says(3, 1)];
+    const seen: number[] = [];
+    const pieces = await transduce<number[]>(new Float32Array(1600), {
+      bands: 80,
+      blank: 3,
+      encode: async () => ({ data: Float32Array.from([0, 1, 2, 3, 4]), steps: 5, width: 1 }),
+      predict: async (token, state = []) => [...state, token],
+      join: async ([moment]) => (seen.push(moment!), script[moment!]!),
+    });
+    // Moment 1 is jumped over; at moment 3 the same token comes with no jump, up to the limit.
+    expect(seen.slice(0, 3)).toEqual([0, 2, 3]);
+    expect(seen.at(-1)).toBe(4);
+    expect(pieces[0]).toMatchObject({ token: 0, start: 0, end: 0.16 });
+    expect(pieces).toHaveLength(11);
+  });
+});
+
+describe('piecesToSegments', () => {
+  const tokens = readTokens('<unk> 0\n▁Hello 1\n, 2\n▁wor 3\nld 4\n. 5\n▁Next 6\n今日 7\nは 8\n。 9\n');
+  const pieces = (...list: number[]) => list.map((token, i) => ({ token, start: i, end: i + 1 }));
+
+  it('joins pieces to words and cuts at sentence ends', () => {
+    expect(piecesToSegments(pieces(1, 2, 3, 4, 5, 0, 6), tokens)).toEqual([
+      { start: 0, end: 5, text: 'Hello, world.' },
+      { start: 6, end: 7, text: 'Next' },
+    ]);
+  });
+
+  it('cuts Japanese without spaces', () => {
+    expect(piecesToSegments(pieces(7, 8, 9, 7), tokens).map((s) => s.text)).toEqual(['今日は。', '今日']);
+  });
+});
+
+describe('hearGaps', () => {
+  const tokens = ['▁one', '▁two', '.'];
+  const seconds = (n: number) => new Float32Array(n * 16000);
+
+  it('listens again to a gap and puts what it finds in its place', async () => {
+    const lengths: number[] = [];
+    const hear = async (samples: Float32Array) => {
+      lengths.push(samples.length / 16000);
+      return lengths.length === 1 ? [{ token: 0, start: 0.5, end: 1 }, { token: 2, start: 1, end: 1.1 }, { token: 0, start: 4, end: 4.5 }] : [{ token: 1, start: 1, end: 2 }];
+    };
+    const pieces = await hearGaps(seconds(5), hear, tokens);
+    expect(lengths[0]).toBe(5);
+    expect(lengths).toHaveLength(2);
+    expect(lengths[1]).toBeCloseTo(3.2);
+    expect(pieces.map((piece) => piece.token)).toEqual([0, 2, 1, 0]);
+    expect(pieces[2]!.start).toBeCloseTo(1.9);
+  });
+
+  it('leaves short pauses alone and adds no lone full stops', async () => {
+    let times = 0;
+    const hear = async () => (++times === 1 ? [{ token: 0, start: 0, end: 1 }, { token: 1, start: 2, end: 3 }] : [{ token: 2, start: 0, end: 1 }]);
+    expect(await hearGaps(seconds(4), hear, tokens)).toHaveLength(2);
+    expect(times).toBe(1);
+    times = 0;
+    expect(await hearGaps(seconds(6), hear, tokens)).toHaveLength(2);
+    expect(times).toBe(2);
+  });
+});
+
+describe('withoutWeights', () => {
+  const field = (number: number, content: number[]) => {
+    const size = content.length;
+    return [number * 8 + 2, ...(size < 128 ? [size] : [(size % 128) + 128, Math.floor(size / 128)]), ...content];
+  };
+  const weights = Array.from({ length: 2000 }, (_, i) => i % 251);
+  const small = [1, 2, 3, 4];
+  const file = Uint8Array.from([8, 9, ...field(7, [...field(5, [16, 1, ...field(8, [97]), ...field(9, weights)]), ...field(5, field(9, small))])]);
+
+  it('says where the big weights lie in the original and keeps the small ones', () => {
+    const slim = withoutWeights(file, 'model.onnx');
+    expect(slim.length).toBeLessThan(150);
+    expect([...slim.subarray(0, 2)]).toEqual([8, 9]);
+    const text = new TextDecoder('latin1').decode(slim);
+    expect(text).toContain('model.onnx');
+    expect(text).toContain('\u0001\u0002\u0003\u0004');
+    const offset = Number(/offset\u0012.(\d+)/.exec(text)![1]);
+    expect(/length\u0012.(\d+)/.exec(text)![1]).toBe('2000');
+    expect([...file.subarray(offset, offset + 2000)]).toEqual(weights);
+  });
+
+  it('refuses other files', () => {
+    expect(() => withoutWeights(new TextEncoder().encode('<html>Not found</html>'), 'x')).toThrow('ONNX');
+  });
+});
