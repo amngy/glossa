@@ -10,6 +10,22 @@ import { getVocab } from './vocab-store';
 
 export const TAB_CAPTURE = { permissions: ['tabCapture'] as Browser.runtime.ManifestPermission[] };
 
+/**
+ * Chrome lets an extension hear a tab only if it already had the listening permission when the viewer first used
+ * it on that tab. Given later (in Settings while installing a speech pack, or from the popup), the tab stays
+ * refused, through reloads and the shortcut, until it is opened again.
+ */
+export const REOPEN_TAB = 'Chrome needs this tab opened again before Glossa can listen to it. Close the tab, reopen it (Ctrl+Shift+T, or ⌘⇧T on a Mac), then press Transcribe again.';
+
+async function tabStream(tabId: number): Promise<string> {
+  try {
+    return await browser.tabCapture.getMediaStreamId({ targetTabId: tabId });
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('has not been invoked')) throw new Error(REOPEN_TAB);
+    throw error;
+  }
+}
+
 export function isYouTube(url: string | undefined): boolean {
   try {
     return !!url && /(^|\.)youtube\.com$/.test(new URL(url).hostname);
@@ -85,7 +101,7 @@ export async function startTranscribing(
     await asrStart({ tabId, fromTab: true, language, pack: pack ?? '' });
     return;
   }
-  const streamId = await browser.tabCapture.getMediaStreamId({ targetTabId: tabId });
+  const streamId = await tabStream(tabId);
   // Other sites need Glossa's overlay started first; YouTube's is always there.
   if (!isYouTube(tab.url)) await startOnTab(tabId);
   const phrases = settings.chromeSpeech ? speechPhrases(tab.title, await getVocab(), language) : undefined;
