@@ -1,0 +1,280 @@
+/* The Marble look. Colours follow apps/extension/assets/page.css. */
+@font-face {
+  font-family: 'Glossa Commissioner';
+  src: url('fonts/commissioner.woff2') format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light dark;
+  --bg: #f4f6f7;
+  --marble: url('media/marble-light.webp');
+  --card: rgb(255 255 255 / 0.82);
+  --border: #b6c0d3;
+  --text: #0b1a3d;
+  --muted: #4c587a;
+  --accent: #1746b0;
+  --accent-text: #ffffff;
+  --dot: #c22f19;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b1a3d;
+    --marble: url('media/marble-dark.webp');
+    --card: rgb(16 31 71 / 0.85);
+    --border: #3a4f80;
+    --text: #eef2f8;
+    --muted: #aab8d6;
+    --accent: #9dbcff;
+    --accent-text: #0b1a3d;
+    --dot: #ff8d78;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --marble: none;
+    --border: var(--text);
+    --muted: var(--text);
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--bg);
+}
+
+/* A fixed layer, because phones don't keep a fixed background still. */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: var(--marble) center / cover;
+}
+
+body {
+  margin: 0;
+  color: var(--text);
+  font-family: 'Glossa Commissioner', system-ui, sans-serif;
+  font-size: 1.0625rem;
+  line-height: 1.55;
+}
+
+header,
+main,
+footer {
+  width: min(100% - 2.5rem, 62rem);
+  margin-inline: auto;
+}
+
+a {
+  color: var(--accent);
+  text-underline-offset: 0.15em;
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.15;
+  margin: 0;
+  text-wrap: balance;
+}
+
+.top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-block: 1.25rem;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 1.4rem;
+  font-weight: 700;
+}
+
+.hero {
+  text-align: center;
+  padding-block: clamp(1.5rem, 5vw, 3.5rem) 2rem;
+}
+
+.hero h1 {
+  font-size: clamp(2.3rem, 7vw, 4rem);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.hero h1 span {
+  display: inline-block;
+  color: var(--accent);
+}
+
+.hero p {
+  font-size: clamp(1.1rem, 2.5vw, 1.35rem);
+  color: var(--muted);
+  margin: 1rem 0 1.75rem;
+  text-wrap: balance;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+.button,
+button {
+  font: inherit;
+  font-weight: 600;
+  border: 2px solid var(--accent);
+  border-radius: 6px;
+  cursor: pointer;
+  color: var(--accent);
+  background: var(--card);
+}
+
+.button {
+  padding: 0.75rem 1.4rem;
+  text-decoration: none;
+}
+
+.button.primary {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.film {
+  margin: 0;
+}
+
+.film video {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  background: #0b1a3d;
+  box-shadow: 0 18px 50px rgb(11 26 61 / 0.3);
+}
+
+.film figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.film button {
+  padding: 0.45rem 1rem;
+  font-size: 0.95rem;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.facts {
+  list-style: none;
+  padding: 0;
+  margin: 3.5rem 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 2rem;
+}
+
+/* The two red dots of the logo. */
+.facts h2::before {
+  content: '';
+  display: block;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--dot);
+  box-shadow: 0.85rem 0 var(--dot);
+  margin-bottom: 0.9rem;
+}
+
+.facts h2 {
+  font-size: 1.3rem;
+}
+
+.facts p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+
+.get > h2 {
+  font-size: 2rem;
+  text-align: center;
+  margin-bottom: 1.5rem;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 1.25rem;
+}
+
+article {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 1.5rem;
+}
+
+article h3 {
+  font-size: 1.35rem;
+}
+
+ol {
+  padding-left: 1.25rem;
+}
+
+li + li {
+  margin-top: 0.4rem;
+}
+
+li::marker {
+  font-weight: 700;
+  color: var(--accent);
+}
+
+code {
+  font-size: 0.95em;
+  white-space: nowrap;
+}
+
+.note {
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.get > .note {
+  text-align: center;
+  max-width: 40rem;
+  margin: 1.5rem auto 0;
+}
+
+footer {
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.9rem;
+  border-top: 1px solid var(--border);
+  margin-top: 3rem;
+  padding-block: 1.5rem 2.5rem;
+}

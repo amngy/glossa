@@ -18,6 +18,8 @@ Manifest V3) on top of YouTube and other video sites. Public repo: https://githu
 - `apps/desktop`: Tauri app (#58) that imports that overlay and `lib/` unchanged; `#imports` resolves to
   `src/shim/imports.ts` there. A new `#imports` use in the overlay's import graph needs a stand-in there.
   Rust needs `libwebkit2gtk-4.1-dev` to build on Linux; `pnpm build` only builds its pages.
+- `site/`: the public website (plain HTML, no build), published to GitHub Pages by `pages.yml`. No requests to other
+  hosts, no tracking. It describes the latest release only, not what is merged but unreleased.
 - `packages/translator`: the built-in translator (Rust, Mozilla's Firefox models), a dependency of the Windows app and
   WebAssembly in the extension's Firefox build, which therefore needs Rust. Chrome uses its own translator.
 - `apps/player`: the web player (PWA). It builds the overlay and `lib/settings`, `lib/messages`, `lib/vocab-store`
