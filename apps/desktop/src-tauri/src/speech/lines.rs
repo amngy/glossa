@@ -25,6 +25,8 @@ const SHORT_WIDE: usize = 28;
 const LEAST_WIDE: usize = 10;
 /// Their lines also end at a comma, once they have this many letters.
 const COMMA_WIDE: usize = 24;
+/// With no place to cut between words, they grow up to this long before one is cut wherever it can be.
+const HARD_WIDE: usize = 90;
 /// This many words have to follow before the end of a sentence is believed.
 const FOLLOWING: usize = 3;
 /// Seconds of silence that end a line after the end of a sentence, and anywhere.
@@ -84,11 +86,11 @@ fn japanese(char: char) -> bool {
 }
 
 /// Whether a line in Japanese can begin with `next`. Its words mostly start with a Chinese character or katakana and
-/// end in hiragana. Other scripts have their spaces, or nothing to go by.
+/// end in hiragana, so this also keeps particles with their word. "お" and "ご" begin the word after them. Other scripts have their spaces, or nothing to go by.
 fn between_words(before: &Unit, next: &Unit) -> bool {
     let hiragana = |char: char| matches!(char, 'ぁ'..='ゟ');
     let (Some(before), Some(first)) = (before.text.chars().last(), next.text.chars().next()) else { return true };
-    next.spaced || !japanese(before) || !before.is_alphanumeric() || (hiragana(before) && !hiragana(first) && first != 'ー')
+    next.spaced || !japanese(before) || !before.is_alphanumeric() || (hiragana(before) && !matches!(before, 'お' | 'ご') && !hiragana(first) && first != 'ー')
 }
 
 fn units(text: &str, start: f32, end: f32) -> Vec<Unit> {
@@ -188,7 +190,7 @@ fn cut(units: &[Unit], quiet: f32, more: usize) -> Option<usize> {
         return over;
     }
     // Too long for a line: best after a comma, or else where the speaker took a breath. What's left for the next
-    // line should be more than a word or two.
+    // line should be more than a word or two. Japanese is only cut between words: a little later, if need be.
     let total = over.map_or(letters + more, |at| lengths[at]);
     let fits = |longest: usize| -> Vec<usize> {
         let fits = |at: &usize| (short..=longest).contains(&lengths[*at]) && total - lengths[*at] >= least;
@@ -200,7 +202,14 @@ fn cut(units: &[Unit], quiet: f32, more: usize) -> Option<usize> {
         let breaths = places.iter().filter(|at| pause(**at) > 0.15);
         breaths.max_by(|a, b| pause(**a).total_cmp(&pause(**b))).or(places.last()).copied()
     };
-    let whole: Vec<usize> = shorter.iter().copied().filter(|at| between_words(&units[*at], &units[at + 1])).collect();
+    let between = |at: &usize| between_words(&units[*at], &units[at + 1]);
+    let whole: Vec<usize> = shorter.iter().copied().filter(between).collect();
+    if wide {
+        let later = || (0..last).filter(|at| (short..=HARD_WIDE).contains(&lengths[*at]) && total - lengths[*at] >= least).find(between);
+        let found = comma.or_else(|| best(&whole)).or_else(|| fits(long).into_iter().rev().find(between)).or_else(later);
+        // Rather wait for a place than cut a word in two.
+        return if found.is_some() || total < HARD_WIDE { found.or(over) } else { best(&shorter) };
+    }
     comma.or_else(|| best(&whole)).or_else(|| best(&shorter)).or(over)
 }
 
@@ -853,9 +862,31 @@ pub mod tests {
             super::text(&units[..=at])
         };
         let before = "ちょっと前に買ったばかりの新しい";
-        assert_eq!(of(&format!("{before}自転車がこわれてしまったので店の人に")), format!("{before}自転車がこわれて"));
-        // Nothing to go by.
+        assert_eq!(of(&format!("{before}自転車がこわれてしまったので店の人に")), before);
+        // Nothing to go by: only once it's far too long.
+        assert_eq!(cut(&units(&"あ".repeat(40), 0.0, 0.0), 0.0, 0), None);
         assert!(of(&"あ".repeat(60)).chars().count() <= LONG / 2);
+    }
+
+    /// Sentences from a video where lines began with "てお話し" and "ど、", heard one character at a time.
+    #[test]
+    fn japanese_is_not_cut_inside_a_word_or_before_a_particle() {
+        for (said, lines) in [
+            ("今日はね、私が最近思っていることについてお話していこうと思うんだけど、そう。", vec!["今日はね、私が最近思っていることについてお話していこうと", "思うんだけど、そう。"]),
+            ("ちょっと久しぶりに外で撮っているんだけれど、今日は晴れてたからお出かけ。", vec!["ちょっと久しぶりに外で撮っているんだけれど、", "今日は晴れてたからお出かけ。"]),
+        ] {
+            let mut heard = units(said, 0.0, 0.0);
+            let mut rest: Vec<Unit> = Vec::new();
+            let mut cuts = Vec::new();
+            for unit in heard.drain(..) {
+                rest.push(unit);
+                while let Some(at) = cut(&rest, 0.0, 0) {
+                    cuts.push(super::text(&rest.drain(..=at).collect::<Vec<_>>()));
+                }
+            }
+            cuts.push(super::text(&rest));
+            assert_eq!(cuts, lines);
+        }
     }
 
     #[test]
