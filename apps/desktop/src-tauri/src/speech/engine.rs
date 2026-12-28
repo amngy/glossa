@@ -1,5 +1,5 @@
-//! Nemotron 3.5 streaming, run by NVIDIA's NeMo-Speech.cpp inside this process: its library is loaded from
-//! the app's data folder (see setup.rs). The bindings match include/nemo_speech/asr.h of the pinned release
+//! Nemotron 3.5 streaming, run by NVIDIA's NeMo-Speech.cpp: its library is loaded from the app's data folder (see
+//! setup.rs), in a helper process (see graphics.rs). The bindings match include/nemo_speech/asr.h of the pinned release
 //! and apps/companion/glossa_companion.py, which uses the same engine.
 
 use super::parakeet::Word;
@@ -62,6 +62,17 @@ struct Endpointing {
     stop_history_eou_ms: i32,
 }
 #[repr(C)]
+struct Batching {
+    size: usize,
+    enable: bool,
+    // 0 stands for the default, in the delays -1.
+    max_batch_size: i32,
+    max_queue_delay_us: i32,
+    max_queue_depth: i32,
+    ingress_cohort_delay_us: i32,
+    state_arena_slots: i32,
+}
+#[repr(C)]
 struct Config {
     size: usize,
     backend: *const Backend,
@@ -72,7 +83,7 @@ struct Config {
     endpointing: *const Endpointing,
     postproc: *const c_void,
     diar: *const c_void,
-    batching: *const c_void,
+    batching: *const Batching,
 }
 #[repr(C)]
 struct Options {
@@ -168,7 +179,7 @@ impl Api {
         if status == 0 {
             return Ok(());
         }
-        Err(format!("Speech recognition failed: {}", unsafe { text((self.last_error)()) }))
+        Err(unsafe { text((self.last_error)()) })
     }
 }
 
@@ -179,48 +190,47 @@ unsafe fn text(pointer: *const c_char) -> String {
     CStr::from_ptr(pointer).to_string_lossy().trim().to_owned()
 }
 
-/// Loads a model on the first of `devices` that works: a graphics card's number, or -1 for the processor.
-fn create(api: &Api, model: &Path, streaming: Option<&Streaming>, endpointing: Option<&Endpointing>, devices: &[i32]) -> Result<(Handle, bool), String> {
+/// Loads a model on `device`: a graphics card's number, or -1 for the processor.
+fn create(api: &Api, model: &Path, streaming: Option<&Streaming>, endpointing: Option<&Endpointing>, device: i32) -> Result<Handle, String> {
     let path = CString::new(model.to_string_lossy().as_bytes()).map_err(|e| e.to_string())?;
     let model = Model { size: size_of::<Model>(), path: path.as_ptr(), name: null() };
-    let mut last = String::new();
-    for device in devices {
-        let backend = Backend { size: size_of::<Backend>(), gpu: *device };
-        let config = Config {
-            size: size_of::<Config>(),
-            backend: &backend,
-            model: &model,
-            streaming: streaming.map_or(null(), |streaming| streaming),
-            decoder: null(),
-            vad: null(),
-            endpointing: endpointing.map_or(null(), |endpointing| endpointing),
-            postproc: null(),
-            diar: null(),
-            batching: null(),
-        };
-        let mut recognizer = null_mut();
-        match api.check(unsafe { (api.create)(&config, &mut recognizer) }) {
-            Ok(()) => return Ok((recognizer, *device >= 0)),
-            Err(error) => last = error,
-        }
-    }
-    Err(last)
+    let backend = Backend { size: size_of::<Backend>(), gpu: device };
+    // The engine is made for servers and has room for 16 streams, unless it's told that there's only one.
+    let batching = Batching {
+        size: size_of::<Batching>(),
+        enable: false,
+        max_batch_size: 0,
+        max_queue_delay_us: -1,
+        max_queue_depth: 0,
+        ingress_cohort_delay_us: -1,
+        state_arena_slots: 1,
+    };
+    let config = Config {
+        size: size_of::<Config>(),
+        backend: &backend,
+        model: &model,
+        streaming: streaming.map_or(null(), |streaming| streaming),
+        decoder: null(),
+        vad: null(),
+        endpointing: endpointing.map_or(null(), |endpointing| endpointing),
+        postproc: null(),
+        diar: null(),
+        batching: &batching,
+    };
+    let mut recognizer = null_mut();
+    api.check(unsafe { (api.create)(&config, &mut recognizer) })?;
+    Ok(recognizer)
 }
 
-/// The loaded model. Kept for as long as the app runs, since loading takes seconds.
-/// Dropping it leaves the model in memory: destroying it before its library unloads crashed on Windows.
+/// The loaded model. Dropping it leaves it in memory until the process ends: destroying it before its library
+/// unloads crashed on Windows.
 pub struct Nemotron {
     api: Arc<Api>,
     recognizer: Handle,
-    pub on_gpu: bool,
 }
 
-// Used by one listening thread at a time (see mod.rs).
-unsafe impl Send for Nemotron {}
-unsafe impl Sync for Nemotron {}
-
 impl Nemotron {
-    pub fn load(library: &Path, model: &Path, devices: &[i32]) -> Result<Self, String> {
+    pub fn load(library: &Path, model: &Path, device: i32) -> Result<Self, String> {
         let api = Arc::new(unsafe { Api::load(library)? });
         // 320 ms steps, and a line ends after 800 ms without speech. Against the 80 ms and 500 ms before, on four
         // minutes each of read Japanese, German and English and six of a talk show: as many words right or a few
@@ -228,27 +238,22 @@ impl Nemotron {
         let streaming =
             Streaming { size: size_of::<Streaming>(), chunk_size: 0.16, ctc_left_padding: 1.92, ctc_right_padding: 1.92, rnnt_right_context: 3 };
         let endpointing = Endpointing { size: size_of::<Endpointing>(), enable: true, vad_based: false, stop_history_eou_ms: 800 };
-        let (recognizer, on_gpu) = create(&api, model, Some(&streaming), Some(&endpointing), devices)?;
-        Ok(Self { api, recognizer, on_gpu })
+        let recognizer = create(&api, model, Some(&streaming), Some(&endpointing), device)?;
+        Ok(Self { api, recognizer })
     }
 }
 
-/// The second model (parakeet.rs). Like the first, it stays in memory until Glossa quits.
+/// The second model (parakeet.rs). Like the first, it stays in memory until its process ends.
 pub struct Parakeet {
     api: Arc<Api>,
     recognizer: Handle,
-    pub on_gpu: bool,
 }
 
-// Used by one thread at a time, the second model's worker.
-unsafe impl Send for Parakeet {}
-unsafe impl Sync for Parakeet {}
-
 impl Parakeet {
-    pub fn load(library: &Path, model: &Path, devices: &[i32]) -> Result<Self, String> {
+    pub fn load(library: &Path, model: &Path, device: i32) -> Result<Self, String> {
         let api = Arc::new(unsafe { Api::load(library)? });
-        let (recognizer, on_gpu) = create(&api, model, None, None, devices)?;
-        let loaded = Self { api, recognizer, on_gpu };
+        let recognizer = create(&api, model, None, None, device)?;
+        let loaded = Self { api, recognizer };
         // The first time takes longer.
         loaded.listen(&vec![0.0; super::audio::RATE])?;
         Ok(loaded)
