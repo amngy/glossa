@@ -66,7 +66,7 @@ export function SpeechPage({ settings, change }: { settings: Settings; change: (
   const installed = SPEECH_PACKS.filter((pack) => usePackInstalled(pack));
   const used =
     others.some((pack) => installed.includes(pack)) ||
-    settings.lookAhead || settings.companion || settings.chromeSpeech || settings.showPreviousTranslation || settings.sourceGloss !== 'pending';
+    settings.lookAhead || settings.companion || settings.chromeSpeech || settings.showPreviousTranslation || (settings.translator === 'ai' && settings.sourceGloss !== 'pending');
   return (
     <>
       <Section title="Videos without subtitles" intro="Glossa can write the subtitles from the sound, on this computer. It needs one download for the language, and works offline afterwards.">
@@ -110,16 +110,19 @@ export function SpeechPage({ settings, change }: { settings: Settings; change: (
           checked={settings.showPreviousTranslation}
           onChange={(showPreviousTranslation) => change({ showPreviousTranslation })}
         />
-        <Field
-          label="Word-by-word translation for Japanese, Korean and Hindi"
-          hint="These languages put the verb last, so the full translation comes only when the sentence ends. With DeepL, this uses more of your free characters."
-        >
-          <select value={settings.sourceGloss} onChange={(event) => change({ sourceGloss: event.currentTarget.value as Settings['sourceGloss'] })}>
-            <option value="pending">Until the full translation is there</option>
-            <option value="always">Always</option>
-            <option value="off">Never</option>
-          </select>
-        </Field>
+        {/* Only an AI model translates the pieces well enough. */}
+        {settings.translator === 'ai' && (
+          <Field
+            label="Word-by-word translation for Japanese, Korean and Hindi"
+            hint="These languages put the verb last, so the full translation comes only when the sentence ends."
+          >
+            <select value={settings.sourceGloss} onChange={(event) => change({ sourceGloss: event.currentTarget.value as Settings['sourceGloss'] })}>
+              <option value="pending">Until the full translation is there</option>
+              <option value="always">Always</option>
+              <option value="off">Never</option>
+            </select>
+          </Field>
+        )}
 
         {browser.offscreen && (
           <>
