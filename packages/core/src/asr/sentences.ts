@@ -49,11 +49,12 @@ export const LONGEST_LINE = 110;
 /**
  * How long a line of recognised speech may be and still get the next words: at most `start(text)`, and `line`
  * with them. Japanese and Chinese are read a short line at a time, so a piece of theirs that ends a clause
- * stands on its own sooner. One that stops in the middle of a clause still gets the rest.
+ * stands on its own sooner. One that stops in the middle of a clause still gets the rest, up to about 40
+ * characters: with 30, two halves of a sentence rarely fitted together.
  */
 export function lineLimits(lang: string): { start: (text: string) => number; line: number } {
   if (!['ja', 'zh', 'yue'].includes(baseLanguage(lang))) return { start: () => LONGEST_LINE / 2, line: LONGEST_LINE };
-  return { start: (text) => (CLAUSE_PAUSE.test(text.trim()) ? 20 : 60), line: 60 };
+  return { start: (text) => (CLAUSE_PAUSE.test(text.trim()) ? 20 : 80), line: 80 };
 }
 
 export interface SentenceOptions {
