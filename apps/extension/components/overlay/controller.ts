@@ -15,7 +15,6 @@ import {
   findActiveCueIndex,
   findBestOverlap,
   findCueIndexAtOrBefore,
-  finishedClauses,
   formatWebVtt,
   isBrowserTranslatorSupported,
   isPartOfSentence,
@@ -32,6 +31,7 @@ import {
   rubySpans,
   settledGlossChunks,
   subtitleContext,
+  translatablePart,
   wantsSourceOrderGloss,
   type Cue,
   type ExplainRequest,
@@ -425,7 +425,7 @@ export abstract class SubtitleController {
     });
   }
 
-  /** A fresh guess at the line being spoken: settled words become clickable, and its finished clauses get translated. */
+  /** A fresh guess at the line being spoken: settled words become clickable, and get translated. */
   private onPartialText(text: string): void {
     const { trackKey, track } = this.store.get();
     if (trackKey !== TRANSCRIPT_KEY || !track) return;
@@ -459,11 +459,11 @@ export abstract class SubtitleController {
       wordByWord: true,
       live: { cue: { start: 0, end: 0, text: shown }, settledLength: offset + settled.length, previousIndex: this.livePrevious },
     });
-    const clauses = finishedClauses(joinText(before, settled), track.lang);
+    const part = translatablePart(settled, track.lang, this.store.get().settings.translator === 'ai');
     // The start of the sentence ended in a pause, so it's translated even without a comma.
-    const translatable = clauses.length > before.length ? clauses : before;
-    // A correction can take a comma away again; the translation doesn't go back with it.
-    if (translatable.length >= this.liveTranslated.length && translatable !== this.liveTranslated) {
+    const translatable = part ? joinText(before, part) : before;
+    // A correction can take a comma away again; the translation doesn't go back to less of the line.
+    if (!this.liveTranslated.startsWith(translatable)) {
       this.liveTranslated = translatable;
       this.requestLiveTranslation(translatable);
     }

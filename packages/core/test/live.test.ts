@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { finishedClauses, learnerDelayTarget, LiveLine } from '../src';
+import { learnerDelayTarget, LiveLine, translatablePart } from '../src';
 
 describe('learnerDelayTarget', () => {
   it('seeks back from the live edge, but never before the start of the window', () => {
@@ -53,22 +53,27 @@ describe('LiveLine', () => {
   });
 });
 
-describe('finishedClauses', () => {
+describe('translatablePart', () => {
+  const part = (settled: string, lang: string) => translatablePart(settled, lang, false);
   it('goes up to the last comma or full stop', () => {
-    expect(finishedClauses('私も今英語の', 'ja')).toBe('');
-    expect(finishedClauses('私も今英語の勉強頑張ってるんだけど、不自然な', 'ja')).toBe('私も今英語の勉強頑張ってるんだけど、');
-    expect(finishedClauses('Ha holnap is esni fog, inkább ', 'hu')).toBe('Ha holnap is esni fog,');
-    expect(finishedClauses('제가 말씀드린 자료는, 내일', 'ko')).toBe('제가 말씀드린 자료는,');
-    expect(finishedClauses('It costs 3.5 euros', 'en')).toBe('');
+    expect(part('私も今英語の', 'ja')).toBe('');
+    expect(part('私も今英語の勉強頑張ってるんだけど、不自然な', 'ja')).toBe('私も今英語の勉強頑張ってるんだけど、');
+    expect(part('Ha holnap is esni fog, inkább ', 'hu')).toBe('Ha holnap is esni fog,');
+    expect(part('It costs 3.5 euros', 'en')).toBe('');
   });
   it('waits for more than a word or two, unless they are a whole sentence', () => {
-    expect(finishedClauses('えー、間違えるのが', 'ja')).toBe('');
-    expect(finishedClauses('Also, ich glaube ', 'de')).toBe('');
-    expect(finishedClauses('Genau. Das sehe ', 'de')).toBe('Genau.');
+    expect(part('えー、間違えるのが', 'ja')).toBe('');
+    expect(part('Also, ich glaube ', 'de')).toBe('');
+    expect(part('Genau. Das sehe ', 'de')).toBe('Genau.');
   });
   it('translates long speech without punctuation, but not where the verb comes last', () => {
-    expect(finishedClauses('one two three four five six seven eight nine ', 'en')).toBe('');
-    expect(finishedClauses('one two three four five six seven eight nine ten ', 'en')).toBe('one two three four five six seven eight');
-    expect(finishedClauses('어제 회사에서 일이 너무 많아서 저녁도 못 먹고 집에 늦게 왔는데 오늘도 ', 'ko')).toBe('');
+    expect(part('one two three four five six seven eight nine ', 'en')).toBe('');
+    expect(part('one two three four five six seven eight nine ten ', 'en')).toBe('one two three four five six seven eight');
+    expect(part('今週末は友達と一緒に駅の近くの新しい店へ買い物に行こうと思っていて', 'ja')).toBe('');
+  });
+  it('holds back only the last two words for an AI model, and for Korean with any translator', () => {
+    expect(translatablePart('I went to the ', 'en', true)).toBe('I went');
+    expect(translatablePart('I went ', 'en', true)).toBe('');
+    expect(part('저는 어제 친구를 만나서 ', 'ko')).toBe('저는 어제');
   });
 });

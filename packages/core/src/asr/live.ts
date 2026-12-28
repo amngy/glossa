@@ -1,4 +1,5 @@
 import { isVerbFinal } from '../text/gloss';
+import { baseLanguage } from '../text/language';
 import { tokenize } from '../text/segment';
 
 /**
@@ -29,19 +30,29 @@ const LONG_CLAUSE_WORDS = 8;
 const HELD_BACK_WORDS = 2;
 
 /**
- * The part of a line still being spoken that's worth translating: its settled words up to the last comma or
- * full stop. Translators make up the rest of a scrap ("早く" → "Come on."). Speech without punctuation gets
- * translated once it's long, unless the verb comes last: before it, nothing is said yet.
+ * The part of a line still being spoken that goes to the translator. Without an AI model, its settled words up to
+ * the last comma or full stop: such translators make up the rest of a scrap ("早く" → "Come on."). An AI model
+ * copes with a scrap, so it gets everything settled but the last two words and translates sooner. So does every
+ * translator for Korean, where recognised speech has hardly any commas.
  */
-export function finishedClauses(settled: string, lang: string): string {
+export function translatablePart(settled: string, lang: string, ai: boolean): string {
+  return ai || baseLanguage(lang) === 'ko' ? withoutLastWords(settled, lang) : finishedClauses(settled, lang);
+}
+
+/** The settled words up to the last comma or full stop. Long speech without one is translated too, unless the verb comes last. */
+function finishedClauses(settled: string, lang: string): string {
   const end = [...settled.matchAll(CLAUSE_END)].at(-1);
   const upToEnd = end ? settled.slice(0, end.index + end[0].length) : '';
   const clauses = SENTENCE_END.test(upToEnd) || wordCount(upToEnd, lang) >= CLAUSE_WORDS ? upToEnd : '';
-  if (isVerbFinal(lang)) return clauses;
-  const tokens = tokenize(settled, lang);
+  if (isVerbFinal(lang) || wordCount(settled.slice(clauses.length), lang) < LONG_CLAUSE_WORDS + HELD_BACK_WORDS) return clauses;
+  return withoutLastWords(settled, lang);
+}
+
+/** `text` without its last two words, which the sentence may still change; nothing if it has no more than that. */
+function withoutLastWords(text: string, lang: string): string {
+  const tokens = tokenize(text, lang);
   const words = tokens.flatMap((token, i) => (token.isWord ? [i] : []));
-  if (words.length - wordCount(clauses, lang) < LONG_CLAUSE_WORDS + HELD_BACK_WORDS) return clauses;
-  return tokens.slice(0, words.at(-HELD_BACK_WORDS)).map((token) => token.text).join('').trimEnd();
+  return tokens.slice(0, words.at(-HELD_BACK_WORDS) ?? 0).map((token) => token.text).join('').trimEnd();
 }
 
 function wordCount(text: string, lang: string): number {
