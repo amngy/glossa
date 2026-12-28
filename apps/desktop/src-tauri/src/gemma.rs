@@ -36,6 +36,10 @@ const ROOM: usize = 4_500_000_000;
 
 /// Reading the model from a slow disk, and the driver's preparations the first time.
 const PATIENCE: Duration = Duration::from_secs(120);
+/// Timing a card that needs longer than this for the first line, driver's preparations included, or for one of the next
+/// is no use: the processor takes over. An old or emulated card can take minutes.
+const FIRST_LINE: Duration = Duration::from_secs(45);
+const NEXT_LINE: Duration = Duration::from_secs(10);
 /// Live lines come every few seconds, and speech recognition needs its share of the PC too.
 const SLOW_MS: u64 = 1000;
 /// On a card this quick, the processor can't win, so it isn't tried.
@@ -245,7 +249,7 @@ impl Server {
     }
 
     async fn ready(&mut self) -> Result<(), String> {
-        let client = reqwest::Client::new();
+        let client = local();
         let health = self.connection.url.replace("/v1", "/health");
         let started = Instant::now();
         while started.elapsed() < PATIENCE {
@@ -261,16 +265,16 @@ impl Server {
         Err("Gemma took too long to load.".into())
     }
 
-    async fn ask(&self, system: &str, line: &str) -> Result<String, String> {
+    async fn ask(&self, system: &str, line: &str, patience: Duration) -> Result<String, String> {
         let failed = |e: reqwest::Error| format!("Gemma didn’t answer: {e}");
         let body = json!({
             "messages": [{ "role": "system", "content": system }, { "role": "user", "content": line }],
             "temperature": 0,
             "max_tokens": 60,
         });
-        let request = reqwest::Client::new()
+        let request = local()
             .post(format!("{}/chat/completions", self.connection.url))
-            .timeout(PATIENCE)
+            .timeout(patience)
             .bearer_auth(&self.connection.key)
             .header("Content-Type", "application/json")
             .body(body.to_string());
@@ -283,16 +287,21 @@ impl Server {
     async fn time(&self) -> Result<u64, String> {
         const SYSTEM: &str = "You are a professional subtitle translator. Translate the way a native speaker would say it in this scene: natural and idiomatic, never word for word. Keep the meaning, tone and register. Reply with the translation only: no quotes, notes, explanations or alternatives.";
         const EARLIER: &str = "Earlier lines, for context only:\n\"I was going to call you yesterday, but then my sister came over.\"\n\"She stayed until midnight and told me everything about her new job.\"\n\nTranslate only this English subtitle line into German:\n";
-        self.ask(SYSTEM, &format!("{EARLIER}So, how are you?")).await?;
+        self.ask(SYSTEM, &format!("{EARLIER}So, how are you?"), FIRST_LINE).await?;
         let mut times = Vec::new();
         for line in ["Do you still want to go to the cinema with us tomorrow evening?", "I don't think he knows what he's doing.", "We should leave now, or we'll miss the last train."] {
             let started = Instant::now();
-            self.ask(SYSTEM, &format!("{EARLIER}{line}")).await?;
+            self.ask(SYSTEM, &format!("{EARLIER}{line}"), NEXT_LINE).await?;
             times.push(started.elapsed().as_millis() as u64);
         }
         times.sort_unstable();
         Ok(times[1])
     }
+}
+
+/// Never through a proxy set in Windows, which can't reach this PC's own addresses.
+fn local() -> reqwest::Client {
+    reqwest::Client::builder().no_proxy().build().unwrap_or_default()
 }
 
 async fn pause(time: Duration) {
@@ -490,19 +499,33 @@ mod tests {
             files.fetch(&AtomicBool::new(false), |_, _| {}).await.unwrap();
             assert_eq!(files.missing(), 0);
             let _ = fs::remove_file(files.folder.join("speed.json"));
-            for graphics in [false, true] {
-                let before = committed();
-                let (server, speed) = start_and_time(&files, graphics).await.unwrap();
-                println!("graphics {graphics}: {} ms a line, {} MB of memory reserved", speed.ms, committed().saturating_sub(before) / 1_000_000);
-                let said = server.ask("Translate subtitle lines into German. Reply with the translation only.", "Where is the library?").await.unwrap();
-                assert!(said.contains("Bibliothek"), "{said}");
-                // Another program on this PC has no key.
-                let stranger = reqwest::Client::new().post(format!("{}/chat/completions", server.connection.url)).body("{}").send().await.unwrap();
-                assert_eq!(stranger.status().as_u16(), 401);
-                let health = server.connection.url.replace("/v1", "/health");
-                drop(server);
-                assert!(reqwest::get(health).await.is_err(), "it still runs");
-                println!("{}", fs::read_to_string(files.folder.join("log.txt")).unwrap_or_default().lines().filter(|line| line.contains("buffer size") || line.contains("offloaded") || line.contains("using device")).collect::<Vec<_>>().join("\n"));
+            let print_log = || println!("{}", fs::read_to_string(files.folder.join("log.txt")).unwrap_or_default().lines().filter(|line| (line.contains("buffer size") && !line.contains(" 0.0")) || line.contains("offloaded") || line.contains("using device")).collect::<Vec<_>>().join("\n"));
+            let before = committed();
+            let (server, speed) = start_and_time(&files, false).await.unwrap();
+            println!("Processor: {} ms a line, {} MB of memory reserved", speed.ms, committed().saturating_sub(before) / 1_000_000);
+            print_log();
+            let said = server.ask("Translate subtitle lines into German. Reply with the translation only.", "Where is the library?", PATIENCE).await.unwrap();
+            assert!(said.contains("Bibliothek"), "{said}");
+            // Another program on this PC has no key.
+            let stranger = local().post(format!("{}/chat/completions", server.connection.url)).body("{}").send().await.unwrap();
+            assert_eq!(stranger.status().as_u16(), 401);
+            let health = server.connection.url.replace("/v1", "/health");
+            drop(server);
+            assert!(local().get(health).send().await.is_err(), "it still runs");
+
+            let before = committed();
+            let mut server = start(&files, true).unwrap();
+            server.ready().await.unwrap();
+            println!("Graphics card: {} MB of memory reserved", committed().saturating_sub(before) / 1_000_000);
+            print_log();
+            drop(server);
+
+            let started = Instant::now();
+            let (_server, speed) = load(&files, true, ROOM).await.unwrap();
+            println!("Chose {} in {} s", if speed.graphics { "the graphics card" } else { "the processor" }, started.elapsed().as_secs());
+            // The one that does it all on the processor is far slower than Gemma's own way of using it.
+            if std::env::var_os("GLOSSA_TEST_VULKAN").is_some() {
+                assert!(!speed.graphics);
             }
         });
     }
