@@ -230,6 +230,12 @@ export default defineBackground(() => {
     // Native messaging is only open to extension pages and this worker, not the offscreen document.
     companionTranscribe: ({ pcm, language }) => companion.transcribe(decodePcm(pcm), { language }),
     asrStatus: async () => ({ tabId: asrTab }),
+    async reopenTab({ tabId }) {
+      // A copy first, so that closing the only tab doesn't close the window.
+      await browser.tabs.duplicate(tabId);
+      await browser.tabs.remove(tabId);
+      return null;
+    },
   });
 
   // The shortcut starts or stops transcribing the current tab, like the popup's button.

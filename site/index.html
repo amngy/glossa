@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Glossa: click any word in the subtitles</title>
+  <meta name="description" content="Free subtitles that help you learn a language while you watch. Click any word to understand it.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Glossa: click any word in the subtitles">
+  <meta property="og:description" content="Free subtitles that help you learn a language while you watch. Click any word to understand it.">
+  <meta property="og:url" content="https://amngy.github.io/glossa/">
+  <meta property="og:image" content="https://amngy.github.io/glossa/media/social.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; form-action 'none'">
+  <link rel="icon" href="media/logo.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/commissioner.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script src="site.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="./"><img src="media/logo.svg" width="36" height="36" alt="">Glossa</a>
+    <nav>
+      <a href="windows.html">Windows app</a>
+      <a href="browser.html">Browser</a>
+      <a href="help.html">Help</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <h1>Click any word. <span>Understand it.</span></h1>
+      <p>Free subtitles that help you learn a language while you watch what you like.</p>
+      <div class="buttons">
+        <a class="button primary" href="windows.html">Get it for Windows</a>
+        <a class="button" href="browser.html">Add it to your browser</a>
+      </div>
+    </section>
+
+    <figure class="film">
+      <video id="film" src="media/loop.mp4" poster="media/poster.webp" width="1280" height="720" muted loop playsinline controls
+        aria-label="Animation: sound turns into a Japanese subtitle, a click on the word 海 shows that it means sea, and the same works for a show, a game and a podcast."></video>
+      <figcaption>
+        <button type="button" id="motion" hidden>Pause</button>
+        <button type="button" id="sound" hidden>▶ Watch with sound (47 s)</button>
+      </figcaption>
+    </figure>
+
+    <section aria-labelledby="how">
+      <h2 id="how">How it works</h2>
+      <ol class="three">
+        <li>
+          <figure class="shot">
+        <img src="media/help/watch.webp" width="1120" height="630" loading="lazy" alt="A video with a Japanese subtitle, its English translation and Glossa’s toolbar">
+      </figure>
+          <h3>Watch something</h3>
+          <p>Glossa shows subtitles in the language you’re learning, with a translation under each line.</p>
+        </li>
+        <li>
+          <figure class="shot">
+        <img src="media/help/card.webp" width="1100" height="633" loading="lazy" alt="A word card open over the subtitle, saying that 電車 means train">
+      </figure>
+          <h3>Click a word</h3>
+          <p>The video waits while you read what the word means.</p>
+        </li>
+        <li>
+          <figure class="shot">
+        <img src="media/help/words.webp" width="1100" height="619" loading="lazy" alt="Four saved words with their meanings, such as 海: sea and Mond: moon">
+      </figure>
+          <h3>Keep it</h3>
+          <p>Save the words you want. They stay marked when they come up again.</p>
+        </li>
+      </ol>
+    </section>
+
+    <section aria-labelledby="choose">
+      <h2 id="choose">Which one do you need?</h2>
+      <div class="cards">
+        <article>
+          <h3>Windows app</h3>
+          <p><b>For anything that plays on your PC:</b> films, games, calls, any website. It listens and writes the subtitles itself.</p>
+          <p class="note">Windows 11, with a fairly fast computer.</p>
+          <p><a class="button primary" href="windows.html">Get the Windows app</a></p>
+        </article>
+        <article>
+          <h3>Browser extension</h3>
+          <p><b>For YouTube and other video sites.</b> It uses the video’s own subtitles, so they are on time and you can jump back to any line.</p>
+          <p class="note">Chrome, Edge or Brave on a computer. No phones or tablets yet.</p>
+          <p><a class="button primary" href="browser.html">Add it to your browser</a></p>
+        </article>
+      </div>
+      <p class="after">Not sure? On Windows, start with the app. It can add the browser extension for you.</p>
+    </section>
+
+    <section class="promise" aria-labelledby="private">
+      <h2 id="private">Private and free</h2>
+      <p>No account, no ads, no tracking. Your PC’s sound is turned into text on your PC and never sent anywhere.
+        <a href="help.html#privacy">What does leave your computer</a></p>
+    </section>
+  </main>
+
+  <footer>
+    <p><a href="help.html">Help</a> · <a href="help.html#privacy">Privacy</a> · <a href="https://github.com/amngy/glossa">For developers: source code</a></p>
+    <p>Glossa is free and open source. This site sets no cookies and has no tracking. It’s hosted on GitHub Pages.</p>
+  </footer>
+</body>
+</html>
