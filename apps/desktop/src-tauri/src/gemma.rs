@@ -30,7 +30,7 @@ const MODEL_URL: &str = "https://huggingface.co/unsloth/gemma-4-E4B-it-qat-GGUF/
 const MODEL_SHA256: &str = "df0fd4ee07072c607c29a0a1cb4f98918426cca12f45a2776bdd6ee6d09a4de3";
 const MODEL_BYTES: u64 = 4_215_695_776;
 
-/// What Windows must still be able to hand out before Gemma is loaded: Gemma's own 3 GB, and enough for the other
+/// What Windows must still be able to hand out before Gemma is loaded: Gemma's own 3.5 GB, and enough for the other
 /// programs to go on. A program that asks for more than there is crashes, and it needn't be Glossa.
 const ROOM: usize = 4_500_000_000;
 
@@ -257,7 +257,7 @@ impl Server {
                 return Err("Gemma stopped while it was loading.".into());
             }
             // Refused until it listens, then 503 until the model is loaded.
-            if client.get(&health).send().await.is_ok_and(|answer| answer.status().is_success()) {
+            if client.get(&health).timeout(Duration::from_secs(5)).send().await.is_ok_and(|answer| answer.status().is_success()) {
                 return Ok(());
             }
             pause(Duration::from_millis(100)).await;
@@ -491,12 +491,15 @@ mod tests {
     }
 
     /// With the real model: GLOSSA_TEST_DIR=<a folder to keep it in> cargo test gemma -- --ignored --nocapture
+    /// LLAMA_ARG_LOG_VERBOSITY=4 adds where the model went.
     #[test]
     #[ignore = "downloads 4.2 GB"]
     fn translates_with_the_real_model() {
         let files = Files::new(PathBuf::from(std::env::var("GLOSSA_TEST_DIR").expect("GLOSSA_TEST_DIR")).join("gemma")).with_own_engine();
         tauri::async_runtime::block_on(async {
+            let started = Instant::now();
             files.fetch(&AtomicBool::new(false), |_, _| {}).await.unwrap();
+            println!("Downloaded in {} s", started.elapsed().as_secs());
             assert_eq!(files.missing(), 0);
             let _ = fs::remove_file(files.folder.join("speed.json"));
             let print_log = || println!("{}", fs::read_to_string(files.folder.join("log.txt")).unwrap_or_default().lines().filter(|line| (line.contains("buffer size") && !line.contains(" 0.0")) || line.contains("offloaded") || line.contains("using device")).collect::<Vec<_>>().join("\n"));
