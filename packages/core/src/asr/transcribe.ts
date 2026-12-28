@@ -1,5 +1,7 @@
 import type { Cue } from '../subtitles/types';
+import { splitCue, splitLine } from './long-lines';
 import { withoutLoops } from './loops';
+import { joinText } from './sentences';
 
 /** Pieces of live speech recognition that don't need a browser: splitting audio, timing and merging lines. */
 
@@ -263,15 +265,16 @@ function sameLines(cues: readonly Cue[], at: number): boolean {
 
 /**
  * Places a speech engine's segments, timed from the start of the audio it was given, at `offset` seconds.
- * Empty and noise-only segments are dropped. A missing end (Whisper's last chunk) becomes start + 2 s;
+ * Empty and noise-only segments are dropped, and overlong ones cut (long-lines.ts). A missing end (Whisper's last chunk) becomes start + 2 s;
  * the next line caps it anyway.
  */
-export function segmentsToCues(segments: readonly { start: number; end: number | null; text: string }[], offset: number): Cue[] {
+export function segmentsToCues(segments: readonly { start: number; end: number | null; text: string }[], offset: number, lang = ''): Cue[] {
   return segments
     .map((s) => ({ start: offset + s.start, end: offset + (s.end ?? s.start + 2), text: withoutLoops(s.text.trim()) }))
     .filter((cue) => cue.text && !NOT_SPEECH.test(cue.text))
     // The same line four times over is Whisper stuck in a loop: only the first of them was said.
-    .filter((cue, i, cues) => !sameLines(cues, i));
+    .filter((cue, i, cues) => !sameLines(cues, i))
+    .flatMap((cue) => splitCue(cue, lang));
 }
 
 /** Seconds of `cue` that `others` cover together. */
@@ -310,4 +313,13 @@ export function mixToMono(channels: readonly Float32Array[], fromRate: number, t
     out[i] = sum / ((to - from) * channels.length);
   }
   return out;
+}
+
+/**
+ * What's shown of speech that isn't finished, from the model's guess at it: its newest line. Speech without a pause
+ * can be longer than a line, and all of it comes as lines once it's finished.
+ */
+export function liveGuess(segments: Parameters<typeof segmentsToCues>[0], lang: string): string {
+  const text = segmentsToCues(segments, 0).reduce((line, cue) => joinText(line, cue.text), '');
+  return splitLine(text, lang).at(-1) ?? '';
 }

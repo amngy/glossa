@@ -1,4 +1,4 @@
-import { decodePcm, localSpeechTag, spokenText, startLocalOnly, type SpokenLine } from '@glossa/core';
+import { decodePcm, localSpeechTag, LongLine, spokenText, startLocalOnly, type SpokenLine } from '@glossa/core';
 import type { AsrEvent, PageAudio } from './asr';
 
 /**
@@ -74,6 +74,8 @@ export class ChromeSpeechSession {
   private fromPage: { context: AudioContext; track: MediaStreamAudioDestinationNode; next: number } | null = null;
   /** Wall-clock time of the first result seen at each result index; Chrome gives no audio times. */
   private readonly began = new Map<number, number>();
+  /** Chrome can go on for 50 words without finishing a result; these cut it into lines. */
+  private readonly long = new Map<number, LongLine>();
 
   constructor(
     readonly tabId: number,
@@ -125,6 +127,7 @@ export class ChromeSpeechSession {
     recognition.addEventListener('end', () => {
       if (this.stopped) return;
       this.began.clear();
+      this.long.clear();
       this.emit({ kind: 'partial', text: '' }); // an interim result that never became final would stay grey
       try {
         startLocalOnly(recognition, track);
@@ -205,10 +208,12 @@ export class ChromeSpeechSession {
       const result = results[i]!;
       const start = this.began.get(i) ?? now;
       this.began.set(i, start);
-      const text = spokenText(result[0].transcript, this.recognition?.lang ?? '');
-      if (result.isFinal) {
-        if (text) lines.push({ startWall: start, endWall: Math.max(now, start + 500), text });
-      } else partial = text;
+      const lang = this.recognition?.lang ?? '';
+      let long = this.long.get(i);
+      if (!long) this.long.set(i, (long = new LongLine(lang)));
+      const cut = long.feed(spokenText(result[0].transcript, lang), { now, started: start, final: result.isFinal });
+      lines.push(...cut.lines);
+      if (!result.isFinal) partial = cut.rest;
     }
     // Lines first: the overlay drops its live line on them, then starts a new one for the still-open result.
     if (lines.length > 0) this.emit({ kind: 'lines', lines });
