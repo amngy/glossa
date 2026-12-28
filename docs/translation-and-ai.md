@@ -23,10 +23,10 @@ word fits. AI translation gets up to eight lines before and three after, and Dee
 A subtitle in two rows is translated as one piece, unless the rows belong to two speakers.
 
 With a subtitle track, the lines of the next 20 seconds are translated while the video plays, so a translation is
-there when its line shows. An AI model gets up to eight of them in one request: that costs less, and it translates them better, since it sees
-the conversation as a whole (table below). The
-other translators get a sentence that runs over two or three subtitles as a whole, and Glossa divides the
-translation over them.
+there when its line shows. An AI model gets up to eight of them in one request:
+that costs less, and it translates them better, since it sees the conversation as a whole (table below). A line that is
+only part of a sentence is always translated by itself, by every translator. That sometimes reads less smoothly, but
+the translation then says what its own line says, not what comes in the next one.
 
 | Option | Cost | Notes |
 | --- | --- | --- |

@@ -7,7 +7,8 @@ export interface LineQueueOptions {
 
 /**
  * Lines waiting for the AI model, by their place in the track. The line on screen goes first and alone, since it's
- * waited for; the ones to come go in groups, which costs a fraction of one request per line.
+ * waited for; the ones to come go in groups, which costs a fraction of one request per line. A line that can't be
+ * grouped goes alone too.
  */
 export class LineQueue {
   private readonly waiting = new Set<number>();
@@ -20,6 +21,7 @@ export class LineQueue {
     private readonly current: () => number,
     /** Translates these lines. Must not fail. */
     private readonly run: (lines: number[]) => Promise<void>,
+    private readonly canGroup: (line: number) => boolean = () => true,
   ) {}
 
   /** Lines added in the same moment are grouped. */
@@ -60,7 +62,11 @@ export class LineQueue {
     const first = inOrder.find((line) => line >= current) ?? inOrder[0]!;
     const lines = [first];
     this.waiting.delete(first);
-    while (first !== current && lines.length < this.options.together && this.waiting.delete(first + lines.length)) lines.push(first + lines.length);
+    if (first === current || !this.canGroup(first)) return lines;
+    for (let next = first + 1; lines.length < this.options.together && this.waiting.has(next) && this.canGroup(next); next++) {
+      this.waiting.delete(next);
+      lines.push(next);
+    }
     return lines;
   }
 }
