@@ -1,4 +1,5 @@
 import type { Cue } from '../subtitles/types';
+import { splitCue } from './long-lines';
 import { withoutLoops } from './loops';
 
 /** Pieces of live speech recognition that don't need a browser: splitting audio, timing and merging lines. */
@@ -244,15 +245,16 @@ function sameLines(cues: readonly Cue[], at: number): boolean {
 
 /**
  * Places a speech engine's segments, timed from the start of the audio it was given, at `offset` seconds.
- * Empty and noise-only segments are dropped. A missing end (Whisper's last chunk) becomes start + 2 s;
+ * Empty and noise-only segments are dropped, and overlong ones cut (long-lines.ts). A missing end (Whisper's last chunk) becomes start + 2 s;
  * the next line caps it anyway.
  */
-export function segmentsToCues(segments: readonly { start: number; end: number | null; text: string }[], offset: number): Cue[] {
+export function segmentsToCues(segments: readonly { start: number; end: number | null; text: string }[], offset: number, lang = ''): Cue[] {
   return segments
     .map((s) => ({ start: offset + s.start, end: offset + (s.end ?? s.start + 2), text: withoutLoops(s.text.trim()) }))
     .filter((cue) => cue.text && !NOT_SPEECH.test(cue.text))
     // The same line four times over is Whisper stuck in a loop: only the first of them was said.
-    .filter((cue, i, cues) => !sameLines(cues, i));
+    .filter((cue, i, cues) => !sameLines(cues, i))
+    .flatMap((cue) => splitCue(cue, lang));
 }
 
 /** Seconds of `cue` that `others` cover together. */

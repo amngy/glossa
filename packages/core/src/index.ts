@@ -39,6 +39,7 @@ export {
   type SpokenLine,
   type Utterance,
 } from './asr/transcribe';
+export { LongLine, splitCue, splitLine } from './asr/long-lines';
 export { loopingRound, quietestSplit, withoutLoops } from './asr/loops';
 export { withoutWeights } from './asr/onnx-weights';
 export { collapse, hearGaps, piecesToSegments, readTokens, transduce, type SpeechPiece, type TransducerNetworks } from './asr/parakeet';

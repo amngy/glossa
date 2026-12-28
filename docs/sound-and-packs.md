@@ -19,6 +19,8 @@ while Glossa was installed or updated is reloaded once before it starts.
 
 - Lines appear a few seconds after they're spoken. Press <kbd>A</kbd> to go back, or turn on
   **Pause after every line**.
+- A line is about two rows at most. When someone talks on without a pause, it's cut at a full stop or comma, or else
+  before a word such as "and" or "but".
 - It makes mistakes. Use the pack made for your language if there is one.
 - It runs on your computer. Nothing is sent anywhere and the sound isn't saved. A slow computer may fall behind
   and skip parts.
