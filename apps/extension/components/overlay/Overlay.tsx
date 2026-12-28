@@ -1,4 +1,4 @@
-import { baseLanguage, languageName, rubyIn, tokenize, type Cue, type RubySpan } from '@glossa/core';
+import { baseLanguage, glossAfter, languageName, rubyIn, tokenize, type Cue, type RubySpan } from '@glossa/core';
 import type { RefObject } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Logo } from '@/components/Logo';
@@ -11,7 +11,7 @@ import { LIVE_INDEX, PREVIOUS_LINE_SECONDS, TRANSCRIPT_KEY, type SubtitleControl
 import { DownloadIcon, FileIcon, HistoryIcon, ListIcon, MouseIcon, NextIcon, PauseLineIcon, PreviousIcon, ReplayIcon, SettingsIcon, SparkleIcon, TranslateIcon } from './icons';
 import { LineList } from './LineList';
 import { useLook } from './look';
-import type { CardAnchor, CardState, LineTranslation, OverlayState } from './state';
+import type { CardAnchor, CardState, GlossPiece, LineTranslation, OverlayState } from './state';
 import { WordCard } from './WordCard';
 import { findWord, positionOf } from './word-focus';
 
@@ -307,16 +307,29 @@ export function Translation({ index, state, controller }: { index: number; state
 
   const line = lineTranslation(index, state, controller);
   const blurred = settings.translationDisplay === 'blur' ? ' glossa-blurred' : '';
+  const text = line?.state === 'done' ? line.value : line?.state === 'loading' ? line.draft : undefined;
+  // The rest of the line, piece by piece, goes on in the same row until the whole line is translated. A row of its
+  // own would push the translation down and let it jump back up at the end.
+  const whole = line?.state === 'done' && line.covers === undefined;
+  const covers = line && 'covers' in line ? line.covers : undefined;
+  const rest = whole || settings.sourceGloss !== 'pending' ? [] : glossAfter(state.glosses.get(index) ?? [], text ? (covers ?? '') : '');
+  if (text || rest.length > 0) {
+    return (
+      <div class={`glossa-translation${blurred}`}>
+        {text}
+        {rest.length > 0 && (
+          <span class="glossa-rest">
+            {text && ' · '}
+            <GlossPieces pieces={rest} />
+          </span>
+        )}
+      </div>
+    );
+  }
 
   switch (line?.state) {
-    case 'done':
-      return <div class={`glossa-translation${blurred}`}>{line.value}</div>;
     case 'loading':
-      return line.draft ? (
-        <div class={`glossa-translation${blurred}`}>{line.draft}</div>
-      ) : (
-        <div class="glossa-translation glossa-muted">…</div>
-      );
+      return <div class="glossa-translation glossa-muted">…</div>;
     case 'needs-click':
       return (
         <button class="glossa-translation glossa-translation-action" onMouseDown={keepFocus} onClick={() => controller.translateLineNow(index)}>
@@ -368,23 +381,31 @@ function LanguageOptions({ current }: { current: string }) {
   );
 }
 
-/**
- * The line glossed piece by piece in the speaker's order (#46), for verb-final speech whose fluent
- * translation has to wait for the end of the sentence. By default only until that translation is there.
- */
-function Gloss({ index, state }: { index: number; state: OverlayState }) {
-  const { settings } = state;
-  const pieces = state.glosses.get(index);
-  if (!pieces?.length || settings.sourceGloss === 'off' || settings.translationDisplay === 'hide') return null;
-  if (settings.sourceGloss === 'pending' && index !== LIVE_INDEX && state.lineTranslations.get(index)?.state === 'done') return null;
-  const blurred = settings.translationDisplay === 'blur' ? ' glossa-blurred' : '';
+function GlossPieces({ pieces }: { pieces: readonly GlossPiece[] }) {
   return (
-    <div class={`glossa-gloss${blurred}`} aria-label="Word-order gloss">
+    <>
       {pieces.map((piece, i) => (
         <span key={i} class="glossa-gloss-piece" title={piece.source}>
           {piece.gloss || '…'}
         </span>
       ))}
+    </>
+  );
+}
+
+/**
+ * The line glossed piece by piece in the speaker's order (#46), for verb-final speech whose fluent
+ * translation has to wait for the end of the sentence. This row is for viewers who always want it; by default
+ * the pieces fill in the translation's row until the line is translated (`Translation`).
+ */
+function Gloss({ index, state }: { index: number; state: OverlayState }) {
+  const { settings } = state;
+  const pieces = state.glosses.get(index);
+  if (!pieces?.length || settings.sourceGloss !== 'always' || settings.translationDisplay === 'hide') return null;
+  const blurred = settings.translationDisplay === 'blur' ? ' glossa-blurred' : '';
+  return (
+    <div class={`glossa-gloss${blurred}`} aria-label="Word-order gloss">
+      <GlossPieces pieces={pieces} />
     </div>
   );
 }
@@ -655,7 +676,8 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
           maxRaise={maxRaise}
         />
         {previous && previousIndex !== undefined && (
-          <div class="glossa-previous">
+          // Another line moves up there, rather than this one changing.
+          <div key={`previous-${previousIndex}`} class="glossa-previous">
             <Line cue={previous} index={previousIndex} state={state} controller={controller} anchorFor={anchorFor} />
             {settings.translatePrevious && <Translation index={previousIndex} state={state} controller={controller} />}
           </div>

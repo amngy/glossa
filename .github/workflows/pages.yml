@@ -4,7 +4,7 @@ name: Website
 on:
   push:
     branches: [main]
-    paths: [site/**, scripts/site-downloads.mjs, .github/workflows/pages.yml]
+    paths: [site/**, scripts/site-downloads.mjs, scripts/site-versions.mjs, .github/workflows/pages.yml]
   # A new release's files: point the download buttons at them.
   workflow_run:
     workflows: [Release]
@@ -31,6 +31,7 @@ jobs:
       - run: |
           gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" > "$RUNNER_TEMP/releases.json"
           node scripts/site-downloads.mjs site "$RUNNER_TEMP/releases.json"
+          node scripts/site-versions.mjs site
         env:
           GH_TOKEN: ${{ github.token }}
       - uses: actions/upload-pages-artifact@v5

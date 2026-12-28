@@ -14,8 +14,9 @@ export type Async<T> =
  * translator must download a language pack first, which browsers only
  * allow after a click. "needs-download" means the viewer downloads the
  * language in Glossa's settings (Firefox).
+ * `covers`: the start of the line that the translation (or draft) is of, if it isn't the whole line.
  */
-export type LineTranslation = Async<string> | { state: 'needs-click' } | { state: 'needs-download'; lang: string };
+export type LineTranslation = (Async<string> & { covers?: string }) | { state: 'needs-click' } | { state: 'needs-download'; lang: string };
 
 /** One piece of a line, as spoken, and what it means. */
 export interface GlossPiece {

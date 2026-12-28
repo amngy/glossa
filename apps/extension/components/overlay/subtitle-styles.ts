@@ -41,9 +41,9 @@ export function ownColors({ subtitleStyle, textColor, panelColor, panelOpacity }
   const fainter = (share: number) => readable(mixColors(text, panel, share));
   const colors: Record<string, string> = {
     '--glossa-text': text,
-    '--glossa-text-previous': fainter(0.88),
+    '--glossa-text-previous': fainter(0.66),
     '--glossa-translation': fainter(0.82),
-    '--glossa-translation-previous': fainter(0.74),
+    '--glossa-translation-previous': fainter(0.64),
     '--glossa-gloss': fainter(0.74),
     '--glossa-provisional': fainter(0.7),
   };
