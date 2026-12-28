@@ -89,11 +89,10 @@ never starts listening by itself.
   is spoken and until its translation is there; Settings → Videos without subtitles → More options can show it always or turn it off. It needs an
   AI model as your translator, which sees the whole sentence so far. The others got each piece alone and made
   things up ("me too, too, too, too"), so with them there's no gloss.
-- **Translation while a line is spoken.** An AI model gets everything that has settled but the last two words.
-  Other translators make up the rest of a scrap (早く, "quickly", came out as "Come on."), so for them it goes up to
-  the last comma or full stop: one or two words wait for more, and speech without punctuation is translated from ten
-  words on (in Japanese and Hindi only when the line ends). Korean is translated as with an AI model, because the
-  recogniser writes hardly any commas in it.
+- **Translation while a line is spoken.** It covers the line up to the last two words, which may still change. Other
+  translators than an AI model take the newest guess, once it has three words (in Korean, any); an AI model takes only
+  words that have settled, about one update later. The finished line moves up with its translation as soon as the next
+  one starts, so you can still read it (Settings → Videos without subtitles → More options can turn that off).
 - **In Firefox and LibreWolf**, extensions can't listen to a tab, so Glossa takes the sound from the video itself. That
   means only the video's sound, not the rest of the page. A video whose sound comes from another server that doesn't
   allow it, or is protected (DRM), gives silence there, and Glossa says so. Transcribing ahead on YouTube works the same way as in

@@ -66,7 +66,7 @@ export function SpeechPage({ settings, change }: { settings: Settings; change: (
   const installed = SPEECH_PACKS.filter((pack) => usePackInstalled(pack));
   const used =
     others.some((pack) => installed.includes(pack)) ||
-    settings.lookAhead || settings.companion || settings.chromeSpeech || settings.showPreviousTranslation || (settings.translator === 'ai' && settings.sourceGloss !== 'pending');
+    settings.lookAhead || settings.companion || settings.chromeSpeech || !settings.translatePrevious || (settings.translator === 'ai' && settings.sourceGloss !== 'pending');
   return (
     <>
       <Section title="Videos without subtitles" intro="Glossa can write the subtitles from the sound, on this computer. It needs one download for the language, and works offline afterwards.">
@@ -107,8 +107,8 @@ export function SpeechPage({ settings, change }: { settings: Settings; change: (
         <Switch
           label="Translate the line before too"
           hint="It stays above the current line."
-          checked={settings.showPreviousTranslation}
-          onChange={(showPreviousTranslation) => change({ showPreviousTranslation })}
+          checked={settings.translatePrevious}
+          onChange={(translatePrevious) => change({ translatePrevious })}
         />
         {/* Only an AI model translates the pieces well enough. */}
         {settings.translator === 'ai' && (
