@@ -452,17 +452,18 @@ export abstract class SubtitleController {
       this.dropLiveTranslation();
     }
     const before = this.liveBefore;
-    const { settled } = this.liveLine.update(spoken);
+    const heard = this.liveLine.update(spoken);
+    const { settled } = heard;
     const shown = joinText(before, spoken);
     const offset = shown.length - spoken.length;
     this.store.set({
       wordByWord: true,
       live: { cue: { start: 0, end: 0, text: shown }, settledLength: offset + settled.length, previousIndex: this.livePrevious },
     });
-    const part = translatablePart(settled, track.lang, this.store.get().settings.translator === 'ai');
+    const part = translatablePart(heard, track.lang, this.store.get().settings.translator === 'ai');
     // The start of the sentence ended in a pause, so it's translated even without a comma.
     const translatable = part ? joinText(before, part) : before;
-    // A correction can take a comma away again; the translation doesn't go back to less of the line.
+    // A correction can shorten the guess; the translation doesn't go back to less of the line.
     if (!this.liveTranslated.startsWith(translatable)) {
       this.liveTranslated = translatable;
       this.requestLiveTranslation(translatable);

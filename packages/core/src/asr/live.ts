@@ -1,4 +1,3 @@
-import { isVerbFinal } from '../text/gloss';
 import { baseLanguage } from '../text/language';
 import { tokenize } from '../text/segment';
 
@@ -20,32 +19,20 @@ export interface LiveText {
   settled: string;
 }
 
-/** Ends a clause: a comma, or a full stop and its like. The Latin ones only before a space, so "3.5" stays whole. */
-const CLAUSE_END = /[、，；：。．！？…]+|[,;:.!?]+(?=\s|$)/gu;
-const SENTENCE_END = /[。．！？….!?]$/u;
-/** A clause with fewer words than this waits for the next one: "well," or "え、" alone comes out as nonsense. */
-const CLAUSE_WORDS = 3;
-/** Without a comma for this many words, the line is translated anyway, up to its last two words. */
-const LONG_CLAUSE_WORDS = 8;
+const SENTENCE_END = /[。．.!?！？…]$/u;
+/** Without an AI model, fewer words than this wait: such translators make up the rest of a scrap ("早く" → "Come on."). */
+const LEAST_WORDS = 3;
 const HELD_BACK_WORDS = 2;
 
 /**
- * The part of a line still being spoken that goes to the translator. Without an AI model, its settled words up to
- * the last comma or full stop: such translators make up the rest of a scrap ("早く" → "Come on."). An AI model
- * copes with a scrap, so it gets everything settled but the last two words and translates sooner. So does every
- * translator for Korean, where recognised speech has hardly any commas.
+ * The part of a line still being spoken that goes to the translator, always without its last two words. An AI model
+ * gets the settled words. Other translators are free and fast, so they get the recogniser's newest guess, which is
+ * sooner by about one update, once it has three words or ends a sentence. Korean words carry more, so it never waits.
  */
-export function translatablePart(settled: string, lang: string, ai: boolean): string {
-  return ai || baseLanguage(lang) === 'ko' ? withoutLastWords(settled, lang) : finishedClauses(settled, lang);
-}
-
-/** The settled words up to the last comma or full stop. Long speech without one is translated too, unless the verb comes last. */
-function finishedClauses(settled: string, lang: string): string {
-  const end = [...settled.matchAll(CLAUSE_END)].at(-1);
-  const upToEnd = end ? settled.slice(0, end.index + end[0].length) : '';
-  const clauses = SENTENCE_END.test(upToEnd) || wordCount(upToEnd, lang) >= CLAUSE_WORDS ? upToEnd : '';
-  if (isVerbFinal(lang) || wordCount(settled.slice(clauses.length), lang) < LONG_CLAUSE_WORDS + HELD_BACK_WORDS) return clauses;
-  return withoutLastWords(settled, lang);
+export function translatablePart({ text, settled }: LiveText, lang: string, ai: boolean): string {
+  if (ai) return withoutLastWords(settled, lang);
+  const part = withoutLastWords(text, lang);
+  return baseLanguage(lang) === 'ko' || SENTENCE_END.test(part) || wordCount(part, lang) >= LEAST_WORDS ? part : '';
 }
 
 /** `text` without its last two words, which the sentence may still change; nothing if it has no more than that. */
