@@ -257,7 +257,7 @@ impl Server {
                 return Err("Gemma stopped while it was loading.".into());
             }
             // Refused until it listens, then 503 until the model is loaded.
-            if client.get(&health).send().await.is_ok_and(|answer| answer.status().is_success()) {
+            if client.get(&health).timeout(Duration::from_secs(5)).send().await.is_ok_and(|answer| answer.status().is_success()) {
                 return Ok(());
             }
             pause(Duration::from_millis(100)).await;
@@ -497,7 +497,9 @@ mod tests {
     fn translates_with_the_real_model() {
         let files = Files::new(PathBuf::from(std::env::var("GLOSSA_TEST_DIR").expect("GLOSSA_TEST_DIR")).join("gemma")).with_own_engine();
         tauri::async_runtime::block_on(async {
+            let started = Instant::now();
             files.fetch(&AtomicBool::new(false), |_, _| {}).await.unwrap();
+            println!("Downloaded in {} s", started.elapsed().as_secs());
             assert_eq!(files.missing(), 0);
             let _ = fs::remove_file(files.folder.join("speed.json"));
             let print_log = || println!("{}", fs::read_to_string(files.folder.join("log.txt")).unwrap_or_default().lines().filter(|line| (line.contains("buffer size") && !line.contains(" 0.0")) || line.contains("offloaded") || line.contains("using device")).collect::<Vec<_>>().join("\n"));

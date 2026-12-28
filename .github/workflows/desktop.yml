@@ -135,6 +135,7 @@ jobs:
   # Gemma in its real engine, on the processor and through Vulkan. Downloads 4.2 GB, so only when its code changed.
   gemma:
     runs-on: windows-latest
+    timeout-minutes: 25
     permissions:
       contents: read
       pull-requests: read
