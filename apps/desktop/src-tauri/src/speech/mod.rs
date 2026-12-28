@@ -608,6 +608,8 @@ mod tests {
             println!("SPEED {engine:?} second listened in {:?}", started.elapsed());
             let all = reserved(&format!("{engine:?} with both"));
             assert!(all < *most.get_or_insert(all) + 500.0, "it grew");
+            // It was 7 GB before the engine was told to plan smaller (engine.rs, `smaller`).
+            assert!(all < 4_000.0, "the engine reserves too much");
             drop(second);
             drop(loaded);
             assert!(reserved(&format!("{engine:?} ended")) < before + 100.0, "something was left behind");
