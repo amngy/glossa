@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Glossa help: common problems and privacy</title>
+  <meta name="description" content="Fixes for common problems with Glossa, how to update or remove it, and what leaves your computer.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Glossa help: common problems and privacy">
+  <meta property="og:description" content="Fixes for common problems with Glossa, how to update or remove it, and what leaves your computer.">
+  <meta property="og:url" content="https://amngy.github.io/glossa/help.html">
+  <meta property="og:image" content="https://amngy.github.io/glossa/media/social.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; form-action 'none'">
+  <link rel="icon" href="media/logo.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/commissioner.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="./"><img src="media/logo.svg" width="36" height="36" alt="">Glossa</a>
+    <nav>
+      <a href="windows.html">Windows app</a>
+      <a href="browser.html">Browser</a>
+      <a href="help.html" aria-current="page">Help</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <h1>Help</h1>
+      <p>Pick what’s wrong.</p>
+    </section>
+
+    <section aria-labelledby="h-app">
+      <h2 id="h-app">Windows app</h2>
+      <details>
+        <summary>Windows says “Windows protected your PC”</summary>
+        <p>Click <b>More info</b>, then <b>Run anyway</b>. <a href="windows.html">See the drawing</a>.</p>
+      </details>
+      <details>
+        <summary>I opened it and nothing happened</summary>
+        <p>Glossa has no window of its own. Look for its icon by the clock, maybe behind the <b>^</b> arrow. Click it and choose <b>Settings</b>.</p>
+      </details>
+      <details>
+        <summary>No subtitles appear</summary>
+        <ul><li>In Settings, check that the language you listen to is chosen and the download finished.</li><li>Press <b>Start listening</b>, then play something.</li><li>If one program stays silent (Microsoft Teams can), set <b>Listen to</b> to <b>Everything on the output device</b>.</li></ul>
+      </details>
+      <details>
+        <summary>There’s no translation</summary>
+        <p>In Settings, under <b>Translation</b>, press <b>Download</b>. The built-in translator needs a processor from about 2013 or later.</p>
+      </details>
+      <details>
+        <summary>I see every subtitle twice</summary>
+        <p>The browser extension and the app are both showing them. Stop listening in the app while you watch with the extension.</p>
+      </details>
+      <details>
+        <summary>The words are often wrong</summary>
+        <p>Subtitles written from sound make mistakes, more with music or noise. In Settings you can add <b>More accurate lines</b> (25 European languages) and <b>Speech over music</b>.</p>
+      </details>
+    </section>
+
+    <section aria-labelledby="h-browser">
+      <h2 id="h-browser">Browser extension</h2>
+      <details>
+        <summary>Nothing shows on YouTube</summary>
+        <ul><li>Reload the page.</li><li>Click Glossa’s button and check that it’s <b>On</b>.</li><li>The video needs subtitles. If it has none, you can add a subtitle file with the file button in Glossa’s toolbar.</li></ul>
+      </details>
+      <details>
+        <summary>Nothing shows on another video site</summary>
+        <p>Click Glossa’s button and choose <b>Subtitles for the video on this page</b>.</p>
+      </details>
+      <details>
+        <summary>The extension switched itself off or disappeared</summary>
+        <p>Keep <b>Developer mode</b> on, and don’t move or delete the folder you added. In Firefox it’s removed each time you close the browser.</p>
+      </details>
+      <details>
+        <summary>Netflix, Prime Video or Disney+</summary>
+        <p>These are experimental: they haven’t been tried with a real account in this version.</p>
+      </details>
+    </section>
+
+    <section aria-labelledby="h-update">
+      <h2 id="h-update">Update or remove Glossa</h2>
+      <details>
+        <summary>Update</summary>
+        <ul><li><b>Windows app:</b> quit it, <a href="windows.html">download the new file</a> and open that one.</li><li><b>Extension set up by the app:</b> it updates when you restart the browser.</li><li><b>Extension added by hand:</b> put the new files in the same folder, then press the round arrow on the extensions page.</li></ul>
+      </details>
+      <details>
+        <summary>Remove the Windows app</summary>
+        <p>Quit it and delete the file. To remove what it downloaded and your saved words too, delete the folder <code>%LOCALAPPDATA%\org.glossa.desktop</code> (paste that into the address bar of File Explorer).</p>
+      </details>
+      <details>
+        <summary>Remove the extension</summary>
+        <p>Open the extensions page and press <b>Remove</b>. Without the Windows app, your saved words go with it, so save a backup first: Settings → <b>Saved words</b> → <b>Back up</b>.</p>
+      </details>
+    </section>
+
+    <section aria-labelledby="privacy">
+      <h2 id="privacy">Privacy: what leaves your computer</h2>
+      <p>Glossa has no account and no server of its own, and collects nothing about you.</p>
+      <ul class="tips">
+        <li><b>Stays on your computer:</b> your PC’s sound and the videos’ sound, your saved words, and what the built-in translator translates.</li>
+        <li><b>Words you click</b> are looked up in the free dictionary Wiktionary.</li>
+        <li><b>If you choose an online translator or AI service</b> (DeepL, for example), it gets the words and lines it’s asked about. None is chosen unless you choose one.</li>
+        <li><b>Downloads</b> of speech and translation files come from GitHub, Hugging Face, jsDelivr, Google or Microsoft. They see that you downloaded, not what you watch.</li>
+      </ul>
+      <p class="note">The complete list, for the technically minded: <a href="https://github.com/amngy/glossa/blob/main/docs/privacy.md">privacy details</a>.</p>
+    </section>
+
+    <section aria-labelledby="stuck">
+      <h2 id="stuck">Still stuck?</h2>
+      <p><a href="https://github.com/amngy/glossa/issues">Report a problem</a>. You need a free GitHub account for that.</p>
+    </section>
+  </main>
+
+  <footer>
+    <p><a href="help.html">Help</a> · <a href="help.html#privacy">Privacy</a> · <a href="https://github.com/amngy/glossa">For developers: source code</a></p>
+    <p>Glossa is free and open source. This site sets no cookies and has no tracking. It’s hosted on GitHub Pages.</p>
+  </footer>
+</body>
+</html>

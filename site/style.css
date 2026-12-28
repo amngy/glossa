@@ -1,0 +1,484 @@
+/* The Marble look. Colours follow apps/extension/assets/page.css. */
+@font-face {
+  font-family: 'Glossa Commissioner';
+  src: url('fonts/commissioner.woff2') format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light dark;
+  --bg: #f4f6f7;
+  --marble: url('media/marble-light.webp');
+  --card: rgb(255 255 255 / 0.82);
+  --border: #b6c0d3;
+  --text: #0b1a3d;
+  --muted: #4c587a;
+  --accent: #1746b0;
+  --accent-text: #ffffff;
+  --dot: #c22f19;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b1a3d;
+    --marble: url('media/marble-dark.webp');
+    --card: rgb(16 31 71 / 0.85);
+    --border: #3a4f80;
+    --text: #eef2f8;
+    --muted: #aab8d6;
+    --accent: #9dbcff;
+    --accent-text: #0b1a3d;
+    --dot: #ff8d78;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --marble: none;
+    --border: var(--text);
+    --muted: var(--text);
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--bg);
+}
+
+/* A fixed layer, because phones don't keep a fixed background still. */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: var(--marble) center / cover;
+}
+
+body {
+  margin: 0;
+  color: var(--text);
+  font-family: 'Glossa Commissioner', system-ui, sans-serif;
+  font-size: 1.0625rem;
+  line-height: 1.55;
+}
+
+header,
+main,
+footer {
+  width: min(100% - 2.5rem, 62rem);
+  margin-inline: auto;
+}
+
+a {
+  color: var(--accent);
+  text-underline-offset: 0.15em;
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.15;
+  margin: 0;
+  text-wrap: balance;
+}
+
+.top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-block: 1.25rem;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 1.4rem;
+  font-weight: 700;
+}
+
+.hero {
+  text-align: center;
+  padding-block: clamp(1.5rem, 5vw, 3.5rem) 2rem;
+}
+
+.hero h1 {
+  font-size: clamp(2.3rem, 7vw, 4rem);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.hero h1 span {
+  display: inline-block;
+  color: var(--accent);
+}
+
+.hero p {
+  font-size: clamp(1.1rem, 2.5vw, 1.35rem);
+  color: var(--muted);
+  margin: 1rem 0 1.75rem;
+  text-wrap: balance;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+.button,
+button {
+  font: inherit;
+  font-weight: 600;
+  border: 2px solid var(--accent);
+  border-radius: 6px;
+  cursor: pointer;
+  color: var(--accent);
+  background: var(--card);
+}
+
+.button {
+  padding: 0.75rem 1.4rem;
+  text-decoration: none;
+}
+
+.button.primary {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.film {
+  margin: 0;
+}
+
+.film video {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  background: #0b1a3d;
+  box-shadow: 0 18px 50px rgb(11 26 61 / 0.3);
+}
+
+.film figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.film button {
+  padding: 0.45rem 1rem;
+  font-size: 0.95rem;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 1.25rem;
+}
+
+article {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 1.5rem;
+}
+
+article h3 {
+  font-size: 1.35rem;
+}
+
+ol {
+  padding-left: 1.25rem;
+}
+
+li + li {
+  margin-top: 0.4rem;
+}
+
+li::marker {
+  font-weight: 700;
+  color: var(--accent);
+}
+
+code {
+  font-size: 0.95em;
+}
+
+.note {
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+footer {
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.9rem;
+  border-top: 1px solid var(--border);
+  margin-top: 3rem;
+  padding-block: 1.5rem 2.5rem;
+}
+
+/* Pages with more on them: the menu, pictures, numbered steps and questions. */
+.top {
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+a.brand {
+  color: var(--text);
+  text-decoration: none;
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+}
+
+nav a {
+  text-decoration: none;
+  font-weight: 600;
+}
+
+nav a[aria-current] {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+}
+
+main > section,
+main > .steps,
+main > .box {
+  margin-block: 3rem;
+}
+
+main > section > h2 {
+  font-size: 1.8rem;
+  margin-bottom: 1.25rem;
+}
+
+#how,
+#choose,
+#private {
+  text-align: center;
+}
+
+.button {
+  display: inline-block;
+}
+
+.buttons.start {
+  justify-content: flex-start;
+}
+
+.meta {
+  font-size: 0.95rem !important;
+  margin-bottom: 0 !important;
+}
+
+.lead,
+.after,
+.promise p {
+  text-align: center;
+}
+
+.three {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 1.5rem;
+  text-align: center;
+}
+
+.three li {
+  margin: 0;
+}
+
+.three .shot img {
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+}
+
+.three h3 {
+  font-size: 1.25rem;
+  margin-top: 0.75rem;
+}
+
+.three p {
+  margin: 0.4rem 0 0;
+  color: var(--muted);
+}
+
+.shot {
+  margin: 1.25rem 0 0;
+}
+
+.shot img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin-inline: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #f4f6f7;
+}
+
+.shot.narrow img {
+  width: 17.5rem;
+}
+
+.shot figcaption {
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.9rem;
+  margin-top: 0.5rem;
+}
+
+.box {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 1.25rem 1.5rem;
+}
+
+.box h2 {
+  font-size: 1.2rem;
+}
+
+.box ul {
+  margin-bottom: 0;
+}
+
+.steps {
+  list-style: none;
+  padding: 0;
+  counter-reset: step;
+}
+
+.steps > li {
+  counter-increment: step;
+  position: relative;
+  padding-left: 3.25rem;
+  margin: 0 0 2.5rem;
+}
+
+.steps > li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: -0.15rem;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.steps h2,
+.steps h3 {
+  font-size: 1.3rem;
+}
+
+.steps p {
+  margin: 0.5rem 0 0;
+}
+
+.steps .buttons {
+  margin-top: 0.75rem;
+}
+
+.tips li {
+  margin-bottom: 0.6rem;
+}
+
+code {
+  overflow-wrap: anywhere;
+}
+
+/* A drawing of the Windows warning, not a picture of it. */
+.warnings {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1rem;
+}
+
+.warning {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: min(100%, 20rem);
+  padding: 1.25rem;
+  border-radius: 6px;
+  background: #0a5ea8;
+  color: #fff;
+  font-size: 0.95rem;
+}
+
+.warning strong {
+  font-size: 1.2rem;
+}
+
+.warning .row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: auto;
+}
+
+.fake {
+  border: 2px solid #fff;
+  padding: 0.3rem 0.9rem;
+}
+
+.warning .link {
+  text-decoration: underline;
+  align-self: flex-start;
+}
+
+.press {
+  outline: 3px solid #ffd23f;
+  outline-offset: 4px;
+}
+
+details {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.75rem 1.1rem;
+  margin-bottom: 0.6rem;
+}
+
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+details[open] summary {
+  margin-bottom: 0.5rem;
+}
+
+details > :last-child {
+  margin-bottom: 0;
+}

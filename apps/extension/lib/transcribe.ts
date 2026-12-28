@@ -10,12 +10,46 @@ import { getVocab } from './vocab-store';
 
 export const TAB_CAPTURE = { permissions: ['tabCapture'] as Browser.runtime.ManifestPermission[] };
 
+/**
+ * Chrome lets an extension hear a tab only if it already had the listening permission when the viewer first used
+ * it on that tab. Given later (in Settings while installing a speech pack, or from the popup), the tab stays
+ * refused, through reloads and the shortcut, until it is opened again.
+ */
+export const REOPEN_TAB = 'Chrome needs this tab opened again before Glossa can listen to it. Close the tab, reopen it (Ctrl+Shift+T, or ⌘⇧T on a Mac), then press Transcribe again.';
+
+async function tabStream(tabId: number): Promise<string> {
+  try {
+    return await browser.tabCapture.getMediaStreamId({ targetTabId: tabId });
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('has not been invoked')) throw new Error(REOPEN_TAB);
+    throw error;
+  }
+}
+
 export function isYouTube(url: string | undefined): boolean {
   try {
     return !!url && /(^|\.)youtube\.com$/.test(new URL(url).hostname);
   } catch {
     return false;
   }
+}
+
+/** Answered by Glossa on a YouTube page, so that one without it can be told apart. */
+export const PING = { glossaPing: true } as const;
+
+/**
+ * A YouTube tab that was open while Glossa was installed, updated or reloaded has none of it, and what is sent
+ * there is dropped without a word. Reloading the tab once brings it back.
+ */
+async function ensureOnYouTube(tabId: number): Promise<void> {
+  const answers = () => browser.tabs.sendMessage(tabId, PING).then((answer) => answer === true, () => false);
+  if (await answers()) return;
+  await browser.tabs.reload(tabId);
+  for (let tries = 0; tries < 200; tries++) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    if (await answers()) return;
+  }
+  throw new Error('Glossa couldn’t start on this page. Reload the tab and try again.');
 }
 
 /**
@@ -72,6 +106,7 @@ export async function startTranscribing(
   const pack = (await installedSpeechPack(language))?.id;
   void rememberSpokenLanguage(tab.url, language);
   if (language !== settings.spokenLanguage) void updateSettings({ spokenLanguage: language });
+  if (isYouTube(tab.url)) await ensureOnYouTube(tabId);
   if (usesLookAhead(tab, settings, directSrc) && (pack || settings.companion)) {
     if (directSrc) {
       await startOnTab(tabId);
@@ -85,8 +120,8 @@ export async function startTranscribing(
     await asrStart({ tabId, fromTab: true, language, pack: pack ?? '' });
     return;
   }
-  const streamId = await browser.tabCapture.getMediaStreamId({ targetTabId: tabId });
-  // Other sites need Glossa's overlay started first; YouTube's is always there.
+  const streamId = await tabStream(tabId);
+  // Other sites need Glossa's overlay started first.
   if (!isYouTube(tab.url)) await startOnTab(tabId);
   const phrases = settings.chromeSpeech ? speechPhrases(tab.title, await getVocab(), language) : undefined;
   await asrStart({ tabId, streamId, language, pack: (settings.chromeSpeech ? CHROME_SPEECH : pack) ?? '', phrases });

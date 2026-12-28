@@ -68,6 +68,8 @@ with Glossa's file button instead.
 create `apps/extension/web-ext.config.ts`; it's ignored by git. See
 [WXT's docs](https://wxt.dev/guide/essentials/config/browser-startup.html).
 
+What the model recommendations are based on: [model tests](model-tests.md).
+
 ## Layout
 
 ```
@@ -94,7 +96,7 @@ apps/extension       Browser extension (WXT + Preact, Manifest V3)
   components/overlay/                   The overlay shared by both: subtitles, toolbar, word card, base controller
   entrypoints/background.ts             Provider calls, cache, API keys
   entrypoints/offscreen, llm-worker.ts  Glossa's on-device model: a hidden page running WebLLM in a worker
-  entrypoints/*-worker.ts               Speech recognition, the offline voice and Firefox's translator, each in a worker. In
+  entrypoints/*-worker.ts               Speech recognition, the extra voice and Firefox's translator, each in a worker. In
                                         Firefox they're started by the background page, which has no offscreen document
   entrypoints/popup, options            Toolbar popup and settings page
   lib/                                  Settings, messaging, vocabulary storage, the on-device model list, video sites
