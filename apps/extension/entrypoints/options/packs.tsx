@@ -34,10 +34,10 @@ function PackRow({ pack }: { pack: Pack }) {
   const { download, error } = useDownload(key);
   const percent = Math.round((download?.done ?? 0) * 100);
 
-  const install = (picked?: File[]) => {
+  const install = () => {
     // Asked alongside the download; if declined, the popup asks again when it's needed.
     if (pack.permission && !import.meta.env.FIREFOX) void browser.permissions.request({ permissions: [pack.permission] }).catch(() => {});
-    startDownload(key, (onProgress) => installPack(pack, (fraction) => onProgress(fraction, 1), picked));
+    startDownload(key, (onProgress) => installPack(pack, (fraction) => onProgress(fraction, 1)));
   };
   const remove = () => {
     if (!confirm(`Remove ${pack.name} from this computer? You can install it again later.`)) return;
@@ -49,7 +49,7 @@ function PackRow({ pack }: { pack: Pack }) {
       <div>
         <strong>{pack.name}</strong> <span class="muted">· {pack.sizeMB} MB</span>
         <span class="muted small block">
-          {pack.description} {pack.fromDisk ? 'Nothing is downloaded.' : `Downloads once from ${pack.host}, then works offline.`}
+          {pack.description} Downloads once from {pack.host}, then works offline.
           {pack.license && (
             <>
               {' '}
@@ -65,7 +65,7 @@ function PackRow({ pack }: { pack: Pack }) {
       {download && (
         <div class="progress">
           <progress max={100} value={percent} />
-          <span class="muted">{pack.fromDisk ? 'Copying' : 'Downloading'}… {percent}%. Keep the settings open.</span>
+          <span class="muted">Downloading… {percent}%. Keep the settings open.</span>
         </div>
       )}
       {!download && installed === true && (
@@ -76,14 +76,9 @@ function PackRow({ pack }: { pack: Pack }) {
           </button>
         </div>
       )}
-      {!download && installed === false && pack.fromDisk && (
+      {!download && installed === false && (
         <div class="row">
-          <input type="file" multiple onChange={(event) => install([...(event.currentTarget.files ?? [])])} />
-        </div>
-      )}
-      {!download && installed === false && !pack.fromDisk && (
-        <div class="row">
-          <button class="button" onClick={() => install()}>
+          <button class="button" onClick={install}>
             Install ({pack.sizeMB} MB)
           </button>
         </div>

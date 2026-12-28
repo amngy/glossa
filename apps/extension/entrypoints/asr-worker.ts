@@ -3,7 +3,7 @@ import { LogitsProcessor, LogitsProcessorList, pipeline, type Tensor } from '@hu
 import { loopingRound, quietestSplit } from '@glossa/core';
 import type { AsrWorkerReply, AsrWorkerRequest } from '@/lib/asr';
 import { usePacksForModels } from '@/lib/pack-env';
-import { PARAKEET_EUROPEAN, PARAKEET_JAPANESE, PARAKEET_ULTRA_TEST } from '@/lib/packs';
+import { PARAKEET_EUROPEAN, PARAKEET_JAPANESE } from '@/lib/packs';
 import { openParakeet, type Hear } from '@/lib/parakeet';
 
 /**
@@ -94,7 +94,7 @@ export default defineUnlistedScript({
     scope.onmessage = async (event) => {
       const request = event.data;
       if (request.type === 'load') {
-        const parakeet = [PARAKEET_ULTRA_TEST, PARAKEET_EUROPEAN, PARAKEET_JAPANESE].find((pack) => pack.id === request.pack);
+        const parakeet = [PARAKEET_EUROPEAN, PARAKEET_JAPANESE].find((pack) => pack.id === request.pack);
         const opening = parakeet ? openParakeet(parakeet) : openWhisper(request.pack);
         engine = opening;
         opening.then(() => scope.postMessage({ type: 'ready' }), (error: unknown) => fail(error));
