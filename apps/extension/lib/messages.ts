@@ -64,6 +64,8 @@ export interface MessageMap {
   /** From the offscreen document: one utterance for the companion, `pcm` as from `encodePcm`. */
   companionTranscribe: { request: { pcm: string; language: string }; response: { language: string; segments: SpeechSegment[] } };
   asrStatus: { request: null; response: AsrStatus };
+  /** Opens the tab again, which tab capture sometimes needs (see lib/transcribe.ts). */
+  reopenTab: { request: { tabId: number }; response: null };
 }
 
 export type MessageType = keyof MessageMap;
