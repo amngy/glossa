@@ -96,7 +96,7 @@ export { LlmExplainer, LlmGlosser, LlmTranslator, cleanTranslation, parseGlossRe
 export {
   TRANSLATOR_SYSTEM_PROMPT,
   DICTIONARY_SYSTEM_PROMPT,
-  GLOSS_SYSTEM_PROMPT,
+  glossSystemPrompt,
   TUTOR_SYSTEM_PROMPT,
   buildDictionaryPrompt,
   buildExplainPrompt,

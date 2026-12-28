@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildGlossPrompt, glossAfter, glossChunks, LlmGlosser, parseGlossReply, settledGlossChunks, wantsSourceOrderGloss, type ChatModel } from '../src';
+import { buildGlossPrompt, glossAfter, glossChunks, glossSystemPrompt, LlmGlosser, parseGlossReply, settledGlossChunks, wantsSourceOrderGloss, type ChatModel } from '../src';
 
 describe('glossChunks', () => {
   it('splits Japanese into phrases, punctuation with the phrase before', () => {
@@ -68,6 +68,16 @@ describe('gloss prompt and reply', () => {
     ]);
     expect(parseGlossReply('1. "at the station"', chunks)).toEqual(['at the station', '', '']);
     expect(parseGlossReply('1. time: 3 o’clock', ['三時'])).toEqual(['time: 3 o’clock']);
+    expect(parseGlossReply('1. das\n2. gloss: glücklich sein', ['これが', '幸せだっていう'])).toEqual(['das', 'glücklich sein']);
+    expect(parseGlossReply('Gloss: met', ['会いました'])).toEqual(['met']);
+    expect(parseGlossReply('1. Video (object)\n2. (at the station)', ['動画を', '駅で'])).toEqual(['Video', '(at the station)']);
+  });
+
+  it('insists on the language of the glosses unless it is English', () => {
+    expect(glossSystemPrompt('en')).not.toContain('Every gloss is in');
+    expect(glossSystemPrompt('de')).toContain('Every gloss is in German');
+    expect(buildGlossPrompt({ chunks: ['友達に'], from: 'ja', to: 'de' })).toContain('Antworte auf Deutsch.');
+    expect(buildGlossPrompt({ chunks: ['友達に'], from: 'ja', to: 'en' })).not.toContain('Write the');
   });
 
   it('takes an unnumbered reply for a single piece', () => {

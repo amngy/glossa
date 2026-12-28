@@ -61,18 +61,29 @@ export const TRANSLATOR_SYSTEM_PROMPT = `You are a professional subtitle transla
 - Keep people's names, written in the target language's script.
 Reply with the translation only: no quotes, notes, explanations or alternatives.`;
 
-export const GLOSS_SYSTEM_PROMPT = `You help a learner follow speech as it is spoken, the way a simultaneous interpreter works: piece by piece, in the speaker's order, without waiting for the end of the sentence.
+const GLOSS_SYSTEM_PROMPT = `You help a learner follow speech as it is spoken, the way a simultaneous interpreter works: piece by piece, in the speaker's order, without waiting for the end of the sentence.
 You get numbered pieces of a sentence. Gloss each one on its own line, numbered like the input.
 - Keep the speaker's order. Never move meaning from one piece to another, even if the result isn't fluent.
 - Each gloss is a few words: what that piece means here. Give particles and endings only the meaning they add ("at the station", "to a friend", "met").
 - Use the earlier part of the sentence only to pick the right meaning.
+- Never name the grammar ("object", "particle"). If a piece adds nothing by itself, give the nearest word.
 Reply with the numbered lines only: no notes, no full translation.`;
+
+/** The gloss prompt for glosses in `to`. A small model otherwise takes over words from the English instructions. */
+export function glossSystemPrompt(to: string): string {
+  if (baseLanguage(to) === 'en') return GLOSS_SYSTEM_PROMPT;
+  return GLOSS_SYSTEM_PROMPT.replace(
+    'Reply with the numbered lines only',
+    `- Every gloss is in ${languageName(to)}, also for a single small word. The examples above are in English only to explain the idea.\n$&`,
+  );
+}
 
 export function buildGlossPrompt({ chunks, from, to, before }: GlossRequest): string {
   return [
     ...(before ? [`Earlier in the sentence, already glossed: "${before}"`, ''] : []),
     `Gloss these ${languageName(from)} pieces into ${languageName(to)}, in this order:`,
     ...chunks.map((chunk, i) => `${i + 1}. ${chunk}`),
+    ...(baseLanguage(to) === 'en' ? [] : [answerIn(to, 'glosses')]),
   ].join('\n');
 }
 
