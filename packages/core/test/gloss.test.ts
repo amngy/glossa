@@ -51,6 +51,8 @@ describe('gloss prompt and reply', () => {
     ]);
     expect(parseGlossReply('1. "at the station"', chunks)).toEqual(['at the station', '', '']);
     expect(parseGlossReply('1. time: 3 o’clock', ['三時'])).toEqual(['time: 3 o’clock']);
+    expect(parseGlossReply('1. das\n2. gloss: glücklich sein', ['これが', '幸せだっていう'])).toEqual(['das', 'glücklich sein']);
+    expect(parseGlossReply('Gloss: met', ['会いました'])).toEqual(['met']);
   });
 
   it('takes an unnumbered reply for a single piece', () => {
