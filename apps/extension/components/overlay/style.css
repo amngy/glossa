@@ -569,7 +569,7 @@ rt {
   white-space: pre-line;
 }
 
-.glossa-row-word:not(.glossa-word-selected):hover {
+.glossa-row-current .glossa-row-word:not(.glossa-word-selected):hover {
   background: var(--glossa-hover, rgb(255 255 255 / 0.24));
 }
 

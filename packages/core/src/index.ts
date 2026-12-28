@@ -23,8 +23,8 @@ export { chineseReadings } from './text/pinyin';
 export { romajiSpans } from './text/romaji';
 
 export { LineQueue, type LineQueueOptions } from './subtitles/line-queue';
-export { divideTranslation, joinLines, sentenceLines } from './subtitles/split-sentence';
-export { learnerDelayTarget, LiveLine, type LiveText } from './asr/live';
+export { isPartOfSentence } from './subtitles/split-sentence';
+export { learnerDelayTarget, LiveLine, translatablePart, type LiveText } from './asr/live';
 export { endsSentence, joinRows, joinSentences, joinText, lineLength, LONGEST_LINE, startsSpeaker, type SentenceOptions } from './asr/sentences';
 export {
   addTranscribedCues,

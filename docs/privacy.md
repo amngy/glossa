@@ -10,7 +10,7 @@ browser:
   entry or you translate into English.
 - **The translator you chose**: words and lines you look at, the lines around them, the lines of about the next
   minute while a video plays, and, for transcribed Japanese, Korean or Hindi
-  with the word-order gloss on, the pieces of each line. The built-in translator runs on your
+  with an AI model and the word-order gloss on, the pieces of each line. The built-in translator runs on your
   device and sends nothing.
 - **The AI model you chose**, if any: the word or line you ask about, with the lines around it, or the
   word when you press "Look up with AI". The two on-device options send nothing.

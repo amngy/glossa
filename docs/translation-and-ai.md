@@ -24,10 +24,10 @@ word fits. AI translation gets up to eight lines before and three after, and Dee
 A subtitle in two rows is translated as one piece, unless the rows belong to two speakers.
 
 With a subtitle track, the lines of the next 20 seconds are translated while the video plays, so a translation is
-there when its line shows. An AI model gets up to eight of them in one request: that costs less, and it translates them better, since it sees
-the conversation as a whole (table below). The
-other translators get a sentence that runs over two or three subtitles as a whole, and Glossa divides the
-translation over them.
+there when its line shows. An AI model gets up to eight of them in one request:
+that costs less, and it translates them better, since it sees the conversation as a whole (table below). A line that is
+only part of a sentence is always translated by itself, by every translator. That sometimes reads less smoothly, but
+the translation then says what its own line says, not what comes in the next one.
 
 In the settings, choose **On this computer** or **With an online service**, then the model or the service.
 
@@ -76,7 +76,7 @@ How much context helps (67 lines nobody can translate right alone: he or she, du
 
 | Model | Up to 0.5.0 (3 lines before, 2 after) | 8 before, 3 after | Up to eight lines in one request |
 | --- | --- | --- | --- |
-| `gemma4:e4b` | 43 | 48–51 | 57–60 |
+| `gemma4:e4b` | 43 | 48–51 | 60–61 |
 | `qwen3.5:9b` | 35 | 39–43 | 48–50 |
 | `qwen3.5:4b` | 34 | 38–41 | 49–51 |
 | `gemma4:e2b-it-qat` | 31–32 | 35–37 | 47–49 |
@@ -85,7 +85,7 @@ How much context helps (67 lines nobody can translate right alone: he or she, du
 | `Hy-MT3-1.8B` (Q4_K_M) | 32–33 | 40–43 | Takes single lines only |
 
 The Claude rows are corrected by hand: the check failed nine right answers such as "I wonder why she…", which it now
-lets through. The rows above them weren't recounted.
+lets through. Only `gemma4:e4b` was measured again after that, and with parts of sentences sent one by one.
 
 Tencent's [Hy-MT3 1.8B](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF) is the fastest of them (0.08 s a line, 1.7 GB of
 graphics memory), but its Hungarian is poor. Pulled into Ollama 0.40.3 it gets a broken template and answers

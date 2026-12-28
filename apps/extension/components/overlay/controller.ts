@@ -4,7 +4,6 @@ import {
   BrowserTranslator,
   endsSentence,
   HeardSpans,
-  joinLines,
   joinRows,
   joinSentences,
   joinText,
@@ -13,12 +12,12 @@ import {
   MediaClock,
   placeSpokenLines,
   baseLanguage,
-  divideTranslation,
   findActiveCueIndex,
   findBestOverlap,
   findCueIndexAtOrBefore,
   formatWebVtt,
   isBrowserTranslatorSupported,
+  isPartOfSentence,
   LineQueue,
   LiveLine,
   languageFromFileName,
@@ -31,8 +30,8 @@ import {
   romajiSpans,
   rubySpans,
   settledGlossChunks,
-  sentenceLines,
   subtitleContext,
+  translatablePart,
   wantsSourceOrderGloss,
   type Cue,
   type ExplainRequest,
@@ -186,10 +185,8 @@ export abstract class SubtitleController {
   private liveEndTimer: number | undefined;
   /** Translations shown while a line's own translation loads, by cue index. */
   private readonly drafts = new Map<number, string>();
-  /** Translations of sentences that run over several lines, by their text. */
-  private readonly sentences = new Map<string, Promise<string>>();
   /** Lines waiting for the AI model. */
-  private readonly lineQueue = new LineQueue({ together: LINES_TOGETHER, parallel: 2 }, () => this.currentLine(), (lines) => this.translateTogether(lines));
+  private readonly lineQueue = new LineQueue({ together: LINES_TOGETHER, parallel: 2 }, () => this.currentLine(), (lines) => this.translateTogether(lines), (line) => !isPartOfSentence(this.store.get().track?.cues ?? [], line));
   /** Where the video was when the lines ahead were last looked at. */
   private lookedAheadAt = -Infinity;
   private aheadRetryAt = 0;
@@ -416,7 +413,19 @@ export abstract class SubtitleController {
     }
   }
 
-  /** A fresh guess at the line being spoken: settled words become clickable, and only they get translated. */
+  /** Forgets the live line's translation, and one still on its way. */
+  private dropLiveTranslation(): void {
+    this.liveTranslated = '';
+    this.liveQueued = null;
+    this.liveGeneration++;
+    this.store.set((state) => {
+      const next = new Map(state.lineTranslations);
+      next.delete(LIVE_INDEX);
+      return { lineTranslations: next };
+    });
+  }
+
+  /** A fresh guess at the line being spoken: settled words become clickable, and get translated. */
   private onPartialText(text: string): void {
     const { trackKey, track } = this.store.get();
     if (trackKey !== TRANSCRIPT_KEY || !track) return;
@@ -439,19 +448,24 @@ export abstract class SubtitleController {
       this.liveBefore = '';
       this.livePrevious = track.cues.length - 1;
       this.ensureLineTranslation(this.livePrevious);
+      // Its translation moves up with it, instead of standing under the rest.
+      this.dropLiveTranslation();
     }
     const before = this.liveBefore;
-    const { settled, translatable } = this.liveLine.update(spoken);
+    const { settled } = this.liveLine.update(spoken);
     const shown = joinText(before, spoken);
     const offset = shown.length - spoken.length;
     this.store.set({
       wordByWord: true,
       live: { cue: { start: 0, end: 0, text: shown }, settledLength: offset + settled.length, previousIndex: this.livePrevious },
     });
-    const whole = translatable && joinText(before, translatable);
-    if (whole && whole !== this.liveTranslated) {
-      this.liveTranslated = whole;
-      this.requestLiveTranslation(whole);
+    const part = translatablePart(settled, track.lang, this.store.get().settings.translator === 'ai');
+    // The start of the sentence ended in a pause, so it's translated even without a comma.
+    const translatable = part ? joinText(before, part) : before;
+    // A correction can take a comma away again; the translation doesn't go back to less of the line.
+    if (!this.liveTranslated.startsWith(translatable)) {
+      this.liveTranslated = translatable;
+      this.requestLiveTranslation(translatable);
     }
     if (settled) this.requestGloss(LIVE_INDEX, shown, offset + settled.length);
   }
@@ -768,7 +782,6 @@ export abstract class SubtitleController {
   private forgetTranslations(): void {
     this.translationGeneration++;
     this.lineQueue.clear();
-    this.sentences.clear();
     this.lookedAheadAt = -Infinity;
     this.aheadRetryAt = 0;
   }
@@ -1085,13 +1098,17 @@ export abstract class SubtitleController {
 
   // ---------------------------------------------------------------- glosses
 
-  /** Whether lines get a source-order gloss (#46): transcribed Japanese, Korean or Hindi, with the setting on. */
+  /**
+   * Whether lines get a source-order gloss (#46): transcribed Japanese, Korean or Hindi, with the setting on. Only
+   * an AI model sees the sentence around a piece; other translators turn a piece alone into nonsense
+   * (私も → "me too, too, too, too").
+   */
   private glossesWanted(): boolean {
     const { track, trackKey, settings } = this.store.get();
     return (
       !!track &&
       trackKey === TRANSCRIPT_KEY &&
-      this.hasTranslator() &&
+      settings.translator === 'ai' &&
       settings.enabled &&
       settings.sourceGloss !== 'off' &&
       settings.translationDisplay !== 'hide' &&
@@ -1175,7 +1192,7 @@ export abstract class SubtitleController {
         const generation = index === LIVE_INDEX ? this.liveGeneration : this.trackGeneration;
         let glosses: string[];
         try {
-          glosses = await this.glossPieces(missing, before, lang);
+          glosses = await sendMessage('gloss', { chunks: missing, from: lang, to: this.store.get().settings.nativeLanguage, before: before || undefined });
         } catch {
           this.glossRetryAt = Date.now() + GLOSS_RETRY_MS;
           this.glossQueue.clear();
@@ -1192,18 +1209,6 @@ export abstract class SubtitleController {
     } finally {
       this.glossBusy = false;
     }
-  }
-
-  /**
-   * Glosses with the viewer's own translator: an AI model takes all pieces at once with the sentence so
-   * far; other translators take each piece alone, which is still in the speaker's order.
-   */
-  private glossPieces(chunks: string[], before: string, lang: string): Promise<string[]> {
-    const { settings } = this.store.get();
-    if (settings.translator === 'ai') {
-      return sendMessage('gloss', { chunks, from: lang, to: settings.nativeLanguage, before: before || undefined });
-    }
-    return Promise.all(chunks.map((chunk) => this.translate(chunk, lang)));
   }
 
   private setLineTranslation(index: number, value: LineTranslation): void {
@@ -1281,7 +1286,7 @@ export abstract class SubtitleController {
     this.setLineTranslation(index, { state: 'loading', draft });
     if (this.store.get().settings.translator === 'ai') return this.lineQueue.add(index);
     const current = this.stillWanted(index, cue);
-    this.translateSentence(index, lang, cue).then(
+    this.translate(cue.text, lang, { context: subtitleContext(this.store.get().track?.cues ?? [], index) }).then(
       (value) => {
         if (!current()) return;
         this.setLineTranslation(index, { state: 'done', value });
@@ -1306,27 +1311,6 @@ export abstract class SubtitleController {
     if (waiting.length === 0) return;
     this.clearLineTranslations(waiting);
     this.translateAround(displayIndex);
-  }
-
-  /**
-   * Translates a line, or its part of a sentence that runs over several lines: such a sentence is translated as a
-   * whole and divided over its lines again. Recognised speech comes in whole sentences already.
-   */
-  private translateSentence(index: number, lang: string, cue: Cue): Promise<string> {
-    const { track, trackKey, settings } = this.store.get();
-    const cues = track?.cues ?? [];
-    const [first, last] = trackKey && trackKey !== TRANSCRIPT_KEY ? sentenceLines(cues, index) : [index, index];
-    if (first === last) return this.translate(cue.text, lang, { context: subtitleContext(cues, index) });
-    const lines = cues.slice(first, last + 1);
-    const text = joinLines(lines);
-    let translation = this.sentences.get(text);
-    if (!translation) {
-      const context = { before: subtitleContext(cues, first, { after: 0 }).before, after: subtitleContext(cues, last, { before: 0 }).after };
-      translation = this.translate(text, lang, { context });
-      this.sentences.set(text, translation);
-      translation.catch(() => this.sentences.delete(text));
-    }
-    return translation.then((value) => divideTranslation(value, lines.map((line) => line.text), settings.nativeLanguage)[index - first]!);
   }
 
   /** Translates lines that follow each other with the AI model, in one request if there are several. */

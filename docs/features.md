@@ -30,7 +30,8 @@
   automatically after every line. Both are toggles in the overlay's toolbar (the mouse and the
   "line" pause buttons). Jump to the previous or next line, or replay the current one.
 - **List of all lines.** The list button in the overlay's toolbar (or <kbd>H</kbd>) opens every line of the video at its
-  side. Search it, in the original or in the translations it has, and click a line to go there, or a word in it to look it up.
+  side. Search it, in the original or in the translations it has, and click a line to go there.
+  In the line the video is at, click a word to look it up.
   The list follows the video until you scroll. Lines still to come are blurred, so they don't give the story away;
   hover over one to read it, or turn that off with the eye button. For a video Glossa is
   [listening to](sound-and-packs.md#subtitles-from-sound), the list fills up as lines are recognised.

@@ -118,8 +118,9 @@ function Row({
 }
 
 /**
- * All lines of the current track beside the video: a click on a word looks it up, one anywhere else in the line
- * goes there. The arrow keys go from line to line (the keys come through the controller, before the site gets them).
+ * All lines of the current track beside the video: a click on a line goes there, one on a word of the line
+ * the video is at looks the word up. The arrow keys go from line to line (the keys come through the controller,
+ * before the site gets them).
  */
 export function LineList({
   state,
@@ -293,19 +294,24 @@ export function LineList({
   const onClick = (event: MouseEvent) => {
     const target = event.target as Element;
     const row = target.closest<HTMLElement>('.glossa-row');
-    if (!row) return;
+    // The second click of a double click: the first one has done it.
+    if (!row || event.detail > 1) return;
     const line = Number(row.dataset.line);
     const word = target.closest<HTMLElement>('.glossa-row-word');
-    if (word) {
+    // Lines are nearly all words, so in any other line a click on one goes there too.
+    if (word && line === lineIndex) {
       (rowRef as { current: Element }).current = row;
       const root = row.closest('.glossa-root')!.getBoundingClientRect();
       const { left, top, width, height } = row.getBoundingClientRect();
       const listRow = { left: left - root.left, top: top - root.top, width, height };
       controller.openWordCard(word.dataset.word!, line, { ...anchorFor(word), listRow }, Number(word.dataset.start));
-    } else if (card) controller.closeCard(); // a click beside the card is meant for closing it
+    } else if (card && line === lineIndex) controller.closeCard(); // a click beside the word is meant for closing it
     else {
       controller.leaveList();
-      jump(line);
+      controller.jumpToLine(line);
+      // The line stays under the mouse for a moment, to click a word in it.
+      pointerMovedAt.current = performance.now();
+      setFollowing(true);
     }
   };
 
