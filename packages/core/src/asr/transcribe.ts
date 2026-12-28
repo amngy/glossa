@@ -143,17 +143,17 @@ export class Endpointer {
  * captured live carries wall-clock time only, and the viewer may pause, seek or change speed.
  */
 export class MediaClock {
-  private readonly points: { wall: number; media: number; rate: number }[] = [];
+  private readonly points: { wall: number; media: number | undefined; rate: number }[] = [];
 
   constructor(private readonly capacity = 4000) {}
 
-  /** `wall` in milliseconds, `media` in seconds. Call with increasing `wall`. */
-  record(wall: number, media: number, rate = 1): void {
+  /** `wall` in milliseconds, `media` in seconds, or undefined while something else plays (an ad). Call with increasing `wall`. */
+  record(wall: number, media: number | undefined, rate = 1): void {
     this.points.push({ wall, media, rate });
     if (this.points.length > this.capacity) this.points.shift();
   }
 
-  /** The video time that was playing at `wall`, or undefined before the first sample. */
+  /** The video time that was playing at `wall`, or undefined before the first sample and during an ad. */
   mediaAt(wall: number): number | undefined {
     const first = this.points[0];
     if (!first) return undefined;
@@ -162,6 +162,7 @@ export class MediaClock {
       if (candidate.wall > wall) break;
       point = candidate;
     }
+    if (point.media === undefined) return undefined;
     return Math.max(0, point.media + ((wall - point.wall) / 1000) * point.rate);
   }
 }
@@ -216,14 +217,22 @@ export interface SpokenLine {
   text: string;
 }
 
-/** Places lines on the video's timeline. Lines that can't be placed or have no text are dropped. */
+/**
+ * Places lines on the video's timeline. Lines that can't be placed or have no text are dropped. What played in the
+ * middle of a line decides: one next to an ad can reach into it by the silence kept around speech.
+ */
 export function placeSpokenLines(lines: readonly SpokenLine[], clock: MediaClock): Cue[] {
   const cues: Cue[] = [];
   for (const line of lines) {
-    const start = clock.mediaAt(line.startWall);
-    const end = clock.mediaAt(line.endWall);
+    const middle = clock.mediaAt((line.startWall + line.endWall) / 2);
     const text = line.text.trim();
-    if (start === undefined || end === undefined || !text || end <= start) continue;
+    if (middle === undefined || !text) continue;
+    const half = (line.endWall - line.startWall) / 2000;
+    // A time from the other side of an ad or a jump would stretch the line over everything between.
+    const near = (time: number | undefined, guess: number) => (time !== undefined && Math.abs(time - guess) <= half + 1 ? time : Math.max(0, guess));
+    const start = near(clock.mediaAt(line.startWall), middle - half);
+    const end = near(clock.mediaAt(line.endWall), middle + half);
+    if (end <= start) continue;
     cues.push({ start, end, text });
   }
   return cues;

@@ -95,6 +95,37 @@ describe('placeSpokenLines / addTranscribedCues', () => {
     expect(cues).toEqual([{ start: 5.5, end: 7.5, text: 'こんにちは' }]);
   });
 
+  it('leaves out what was said in an ad, and keeps lines that only touch it', () => {
+    const clock = new MediaClock();
+    clock.record(0, 100);
+    clock.record(10_000, undefined);
+    clock.record(20_000, 110);
+    const cues = placeSpokenLines(
+      [
+        { startWall: 7000, endWall: 10_200, text: 'before' },
+        { startWall: 12_000, endWall: 15_000, text: 'ad' },
+        { startWall: 17_000, endWall: 20_500, text: 'end of the ad' },
+        { startWall: 19_800, endWall: 23_800, text: 'after' },
+      ],
+      clock,
+    );
+    expect(cues.map((cue) => cue.text)).toEqual(['before', 'after']);
+    expect(cues[0]!.start).toBeCloseTo(107);
+    expect(cues[0]!.end).toBeCloseTo(110.2);
+    expect(cues[1]!.start).toBeCloseTo(109.8);
+    expect(cues[1]!.end).toBeCloseTo(113.8);
+  });
+
+  it('keeps a line that starts as an ad ends short, though the player was still at the ad’s time', () => {
+    const clock = new MediaClock();
+    clock.record(0, undefined);
+    clock.record(1000, 15); // the ad's own time
+    clock.record(1150, 300);
+    expect(placeSpokenLines([{ startWall: 1050, endWall: 3050, text: 'on we go' }], clock)).toEqual([
+      { start: expect.closeTo(299.9), end: expect.closeTo(301.9), text: 'on we go' },
+    ]);
+  });
+
   it('does not duplicate a part of the video that was watched again', () => {
     const first = [
       { start: 0, end: 4, text: 'a' },

@@ -25,6 +25,7 @@ while Glossa was installed or updated is reloaded once before it starts.
 - On YouTube, the lines of your last 30 videos are kept in the browser, so they're there when you come back.
   **Delete saved transcripts** removes them, and the download button saves them as a subtitle file.
 - Videos with copy protection may give silence.
+- YouTube's ads are left out. Lines from an ad that an older Glossa saved stay until you delete the saved transcripts.
 
 **Extras**
 

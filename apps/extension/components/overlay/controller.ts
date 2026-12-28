@@ -194,9 +194,10 @@ export abstract class SubtitleController {
   private glossBusy = false;
   private glossRetryAt = 0;
   protected readonly clock = new MediaClock();
-  private lastClockSample = 0;
+  private lastClockSample = { at: 0, time: 0, ad: false };
   /** What was already listened to; replaying it shows the lines Glossa has instead of recognising them again. */
   private readonly heard = new HeardSpans();
+  /** Also set during an ad, which isn't the video's speech either. */
   private replaying = false;
   /** Look-ahead (#44): the stretches whose audio is recognised, so playback can wait where the next line isn't. */
   private readonly recognised = new HeardSpans();
@@ -611,7 +612,8 @@ export abstract class SubtitleController {
       case 'loading':
         this.transcribing = true;
         this.keepListening();
-        this.clock.record(Date.now(), this.video ? this.time(this.video) : 0, this.video?.playbackRate ?? 1);
+        this.replaying = false; // a new recogniser has to be told
+        this.clock.record(Date.now(), this.store.get().adShowing ? undefined : this.video ? this.time(this.video) : 0, this.video?.playbackRate ?? 1);
         this.store.set({ notice: event.message });
         break;
       case 'listening': {
@@ -632,6 +634,7 @@ export abstract class SubtitleController {
         const draft = this.store.get().lineTranslations.get(LIVE_INDEX);
         this.endLiveLine();
         const added = event.kind === 'cues' ? event.cues : placeSpokenLines(event.lines, this.clock);
+        if (added.length === 0) break; // said in an ad
         this.spoken = addTranscribedCues(this.spoken, added);
         const cues = this.joinSpoken(this.transcript.lang);
         this.transcript = { ...this.transcript, cues };
@@ -646,10 +649,11 @@ export abstract class SubtitleController {
           if (event.kind === 'lines' && cues.length > 0) this.requestGloss(cues.length - 1, cues.at(-1)!.text);
           this.store.set({ notice: undefined });
           // It takes the live line's place at once: until the next frame, no line or an older one would show.
-          if (event.kind === 'lines' && this.video) this.showLineAt(this.video, this.time(this.video));
+          const ad = this.store.get().adShowing;
+          if (event.kind === 'lines' && this.video && !ad) this.showLineAt(this.video, this.time(this.video));
           // A recognised line arrives after it was spoken, so "pause after every line" pauses when it arrives.
           const video = this.video;
-          if (event.kind === 'lines' && this.store.get().settings.autoPause && video && !video.paused && cues.length > 0) {
+          if (event.kind === 'lines' && this.store.get().settings.autoPause && video && !ad && !video.paused && cues.length > 0) {
             video.pause();
             this.autoPausedIndex = cues.length - 1;
           }
@@ -843,14 +847,12 @@ export abstract class SubtitleController {
   private readonly tick = (): void => {
     const video = this.updateFrame();
     this.video = video;
-    if (this.transcribing && video && !video.paused && performance.now() - this.lastClockSample > CLOCK_INTERVAL_MS) {
-      this.lastClockSample = performance.now();
-      this.clock.record(Date.now(), this.time(video), video.playbackRate);
-      this.heard.add(this.time(video));
-    }
-    if (this.recognisingAhead && this.transcribing && video) this.sendPlayhead(this.time(video));
+    // An ad plays in the same video element, with its own times.
+    const ad = this.store.get().adShowing;
+    if (this.transcribing && video) this.sampleClock(video, ad);
+    if (this.recognisingAhead && this.transcribing && video && !ad) this.sendPlayhead(this.time(video));
     // Listening resumes a little before the heard part ends, so the recogniser has the start of the next line.
-    const replaying = this.transcribing && !!video && this.heard.covers(this.time(video), REPLAY_MARGIN);
+    const replaying = this.transcribing && !!video && (ad || this.heard.covers(this.time(video), REPLAY_MARGIN));
     if (replaying !== this.replaying) {
       this.replaying = replaying;
       if (replaying) this.endLiveLine();
@@ -858,7 +860,8 @@ export abstract class SubtitleController {
     }
 
     const state = this.store.get();
-    if (video && state.track && state.active && state.settings.enabled) {
+    if (ad) this.stopWaiting();
+    else if (video && state.track && state.active && state.settings.enabled) {
       const cues = state.track.cues;
       const time = this.time(video);
       const active = findActiveCueIndex(cues, time);
@@ -892,6 +895,19 @@ export abstract class SubtitleController {
       this.nextFrame();
     }, rest);
   };
+
+  /** Notes which part of the video plays now, regularly and at once after a jump or where an ad starts or ends. */
+  private sampleClock(video: HTMLVideoElement, ad: boolean): void {
+    const now = performance.now();
+    const time = this.time(video);
+    const last = this.lastClockSample;
+    const due = !video.paused && (now - last.at > CLOCK_INTERVAL_MS || Math.abs(time - last.time) > 1);
+    if (!due && ad === last.ad) return;
+    this.lastClockSample = { at: now, time, ad };
+    this.clock.record(Date.now(), ad ? undefined : time, video.playbackRate);
+    // Where an ad just ended, the player can still be at the ad's time.
+    if (!ad && !last.ad) this.heard.add(time);
+  }
 
   /** Puts the line on screen that belongs there at `time`. */
   private showLineAt(video: HTMLVideoElement, time: number): void {

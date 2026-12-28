@@ -96,7 +96,7 @@ export async function runOnDevice(request: OffscreenMessage, tell: (message: Asr
       await startAsr(request, tell);
       return null;
     case 'asr-hold':
-      if (asr instanceof AsrSession) asr.hold = request.hold;
+      if (asr) asr.hold = request.hold;
       return null;
     case 'asr-stop':
       turn++;
