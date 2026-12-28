@@ -81,7 +81,8 @@ These models can be added in Settings. They run on your computer.
   European languages and needs about 1 GB more memory, on an NVIDIA graphics card if
   you have one. In a talk show and in read English it brought the wrong words from about 11 % to 6 %.
 - **More accurate lines in Japanese** (705 MB): the same with a model made for Japanese, Haas. You're offered it once
-  you listen to Japanese. It needs about 2 GB more memory, on the graphics card if Glossa uses it. In 32
+  you listen to Japanese. It needs about 2 GB more memory, on the graphics card if Glossa uses it. If an NVIDIA card has less than 3 GB
+  free, or the card gets full or busy later, this model runs on the processor instead, which leaves the card to the video. In 32
   minutes of recordings it brought the wrong characters from 28 % to 4 % when people read aloud, and from 25 % to 17 %
   when they talked freely. The first time, it can take ten seconds or more until it starts correcting. Chinese and Korean have
   no second model yet.

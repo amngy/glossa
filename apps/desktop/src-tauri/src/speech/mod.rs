@@ -325,7 +325,7 @@ fn load_japanese(files: &setup::Files, loaded: &mut Loaded) -> Result<Arc<haas::
     }
     let graphics = loaded.wanted == setup::Engine::Cuda || loaded.helped;
     let japanese = Arc::new(haas::Haas::start(&files.japanese_library(), &files.japanese_model(), graphics)?);
-    eprintln!("The second model runs on: {}.", japanese.device);
+    eprintln!("The second model runs on: {}.", japanese.device());
     loaded.japanese = Some(japanese.clone());
     Ok(japanese)
 }
@@ -550,7 +550,7 @@ mod tests {
             tauri::async_runtime::block_on(files.fetch_japanese(&AtomicBool::new(false), |_, _| {})).unwrap();
             assert_eq!(files.japanese_missing(), 0);
             let model = haas::tests::real(&files.japanese_library(), &files.japanese_model(), engine == setup::Engine::Cuda).unwrap();
-            println!("the second model runs on: {}", model.device);
+            println!("the second model runs on: {}", model.device());
             Some(Arc::new(move |sound: &[f32]| model.listen(sound)))
         } else {
             tauri::async_runtime::block_on(files.fetch_second(&AtomicBool::new(false), |_, _| {})).unwrap();

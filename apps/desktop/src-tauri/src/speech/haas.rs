@@ -2,6 +2,9 @@
 //! speech.cpp (MIT). lines.rs uses it the way it uses Parakeet, which doesn't know Japanese. Its engine's libraries
 //! have the same names as those of the first model's engine, so it runs in a process of its own (Glossa again, with
 //! `HELPER`), which also ends with its 2 GB of graphics memory when another language is chosen.
+//!
+//! It gives way on the graphics card: with too little memory free, or once the card gets busy with something else, it
+//! goes on with the processor. A full card makes everything on the PC stutter, the video above all.
 
 use super::engine::{describe, open_library, text};
 use super::graphics::{connect, next_request, say, to_bytes, to_samples, Answer, Link};
@@ -12,8 +15,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::ptr::{null, null_mut};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
-use std::time::Duration;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 /// The argument that makes Glossa's program this model's helper instead of the app.
 pub const HELPER: &str = "--japanese-engine";
@@ -30,6 +33,13 @@ const LONGEST: usize = 28;
 /// On more threads it would take the first model's time.
 const THREADS: i32 = 4;
 
+/// The graphics card needs this much free memory before the model is loaded there, in bytes: 2 GB for the model and
+/// some for the video. Once it's loaded, less than `FULL` means that something else wants the memory.
+const NEEDED: u64 = 3_000_000_000;
+const FULL: u64 = 400_000_000;
+/// This many answers in a row that took longer than this mean that the card is busy. Usually one takes 0.1 s.
+const BUSY: (usize, Duration) = (3, Duration::from_millis(500));
+
 /// See `Passes::context`. After a pause, it often leaves out the start of a sentence if it hears much from before the
 /// pause: with 10 s, 8.8 % of the characters were wrong in read speech, with 2 s 3.6 %. With none, some came twice.
 pub const CONTEXT: f32 = 2.0;
@@ -40,33 +50,52 @@ pub fn knows(language: &str) -> bool {
 
 /// The model in its helper process, which ends with this value.
 pub struct Haas {
-    link: Mutex<Link>,
-    pub device: String,
+    running: Mutex<Running>,
+    /// Starts it on `gpu` or `cpu`.
+    command: Box<dyn Fn(&str) -> Command + Send + Sync>,
     failed: AtomicBool,
+}
+
+struct Running {
+    link: Link,
+    device: String,
+    on_graphics: bool,
+    /// How many of the last answers took too long.
+    slow: usize,
+}
+
+impl Running {
+    fn start(command: Command, on_graphics: bool) -> Result<Self, String> {
+        let (mut link, device) = connect(command)?;
+        link.patience = PATIENCE;
+        Ok(Self { link, device, on_graphics, slow: 0 })
+    }
 }
 
 impl Haas {
     /// On the graphics card if wanted and possible, or else on the processor.
     pub fn start(library: &Path, model: &Path, graphics: bool) -> Result<Self, String> {
         let program = std::env::current_exe().map_err(|e| e.to_string())?;
-        let on = |device: &str| {
+        let (library, model) = (library.to_owned(), model.to_owned());
+        let command = move |device: &str| {
             let mut command = Command::new(&program);
-            command.arg(HELPER).env(LIBRARY, library).env(MODEL, model).env(DEVICE, device);
-            Self::run(command)
+            command.arg(HELPER).env(LIBRARY, &library).env(MODEL, &model).env(DEVICE, device);
+            command
         };
-        if graphics {
-            match on("gpu") {
-                Ok(haas) => return Ok(haas),
-                Err(error) => eprintln!("The Japanese model doesn't run on the graphics card: {error}"),
-            }
-        }
-        on("cpu")
+        Self::run(command, graphics && free_memory().is_none_or(|free| free >= NEEDED))
     }
 
-    fn run(command: Command) -> Result<Self, String> {
-        let (mut link, device) = connect(command)?;
-        link.patience = PATIENCE;
-        Ok(Self { link: Mutex::new(link), device, failed: AtomicBool::new(false) })
+    fn run(command: impl Fn(&str) -> Command + Send + Sync + 'static, graphics: bool) -> Result<Self, String> {
+        let on_graphics = graphics.then(|| Running::start(command("gpu"), true)).and_then(|running| {
+            running.inspect_err(|error| eprintln!("The Japanese model doesn't run on the graphics card: {error}")).ok()
+        });
+        let running = on_graphics.map_or_else(|| Running::start(command("cpu"), false), Ok)?;
+        Ok(Self { running: Mutex::new(running), command: Box::new(command), failed: AtomicBool::new(false) })
+    }
+
+    /// Where it runs, for the log.
+    pub fn device(&self) -> String {
+        self.running.lock().unwrap().device.clone()
     }
 
     /// Whether it still answers. If not, it has to be started again.
@@ -77,11 +106,7 @@ impl Haas {
     /// 16 kHz mono.
     pub fn listen(&self, sound: &[f32]) -> Result<Vec<Word>, String> {
         let skipped = sound.len().saturating_sub(LONGEST * super::audio::RATE);
-        let answer = self.link.lock().unwrap().request(LISTEN, &to_bytes(&sound[skipped..])).and_then(|answer| match answer {
-            Answer::Words(words) => Ok(words),
-            _ => Err("it answered out of turn".into()),
-        });
-        let mut words = answer.inspect_err(|_| self.failed.store(true, Ordering::Relaxed))?;
+        let mut words = self.answer(&sound[skipped..]).inspect_err(|_| self.failed.store(true, Ordering::Relaxed))?;
         let before = skipped as f32 / super::audio::RATE as f32;
         for word in &mut words {
             word.start += before;
@@ -89,6 +114,57 @@ impl Haas {
         }
         Ok(words)
     }
+
+    fn answer(&self, sound: &[f32]) -> Result<Vec<Word>, String> {
+        let mut running = self.running.lock().unwrap();
+        let started = Instant::now();
+        let answer = running.link.request(LISTEN, &to_bytes(sound));
+        if running.on_graphics {
+            running.slow = if started.elapsed() > BUSY.1 { running.slow + 1 } else { 0 };
+            let full = free_memory().is_some_and(|free| free < FULL);
+            if full || running.slow >= BUSY.0 {
+                eprintln!("The graphics card is {}, so the Japanese model goes on with the processor.", if full { "full" } else { "busy" });
+                running.link.end();
+                *running = Running::start((self.command)("cpu"), false)?;
+            }
+        }
+        match answer? {
+            Answer::Words(words) => Ok(words),
+            _ => Err("it answered out of turn".into()),
+        }
+    }
+}
+
+/// The free memory of the NVIDIA graphics card in bytes, whichever programs use the rest. None for other cards.
+fn free_memory() -> Option<u64> {
+    #[repr(C)]
+    #[derive(Default)]
+    struct Memory {
+        total: u64,
+        free: u64,
+        used: u64,
+    }
+    struct Nvml {
+        card: Handle,
+        memory: unsafe extern "C" fn(Handle, *mut Memory) -> i32,
+        _library: Library,
+    }
+    // NVML may be used from any thread.
+    unsafe impl Send for Nvml {}
+    unsafe impl Sync for Nvml {}
+    // It comes with the driver.
+    static NVML: OnceLock<Option<Nvml>> = OnceLock::new();
+    let nvml = NVML.get_or_init(|| unsafe {
+        let library = Library::new(if cfg!(windows) { "nvml.dll" } else { "libnvidia-ml.so.1" }).ok()?;
+        let start = *library.get::<unsafe extern "C" fn() -> i32>(b"nvmlInit_v2\0").ok()?;
+        let find = *library.get::<unsafe extern "C" fn(u32, *mut Handle) -> i32>(b"nvmlDeviceGetHandleByIndex_v2\0").ok()?;
+        let memory = *library.get(b"nvmlDeviceGetMemoryInfo\0").ok()?;
+        let mut card = null_mut();
+        (start() == 0 && find(0, &mut card) == 0).then_some(Nvml { card, memory, _library: library })
+    });
+    let nvml = nvml.as_ref()?;
+    let mut memory = Memory::default();
+    (unsafe { (nvml.memory)(nvml.card, &mut memory) } == 0).then_some(memory.free)
 }
 
 type Handle = *mut c_void;
@@ -285,6 +361,7 @@ pub mod tests {
         let word = |sound: &[f32]| Word { text: "海。".into(), joined: true, start: 0.5, end: sound.len() as f32 / 16_000.0 };
         match std::env::var(MODE).as_deref() {
             Ok("real") => run_helper(),
+            Ok("slow") => serve(Ok((|sound: &[f32]| { std::thread::sleep(BUSY.1 * 2); Ok(vec![word(sound)]) }, "busy card".into()))),
             Ok("missing") => serve(Err::<(fn(&[f32]) -> Result<Vec<Word>, String>, String), _>("no model".into())),
             Ok(mode) => serve(Ok((|sound: &[f32]| if mode == "crash" { std::process::abort() } else { Ok(vec![word(sound)]) }, "fake".into()))),
             Err(_) => {}
@@ -300,15 +377,19 @@ pub mod tests {
     /// With the real model, for the test in mod.rs.
     #[cfg(windows)]
     pub fn real(library: &Path, model: &Path, graphics: bool) -> Result<Haas, String> {
-        let mut command = command("real");
-        command.env(LIBRARY, library).env(MODEL, model).env(DEVICE, if graphics { "gpu" } else { "cpu" });
-        Haas::run(command)
+        let (library, model) = (library.to_owned(), model.to_owned());
+        let start = move |device: &str| {
+            let mut command = command("real");
+            command.env(LIBRARY, &library).env(MODEL, &model).env(DEVICE, device);
+            command
+        };
+        Haas::run(start, graphics)
     }
 
     #[test]
     fn words_come_back_from_the_helper() {
-        let haas = Haas::run(command("fake")).unwrap();
-        assert_eq!(haas.device, "fake");
+        let haas = Haas::run(|_| command("fake"), false).unwrap();
+        assert_eq!(haas.device(), "fake");
         assert_eq!(haas.listen(&[0.1; 16_000]).unwrap(), [Word { text: "海。".into(), joined: true, start: 0.5, end: 1.0 }]);
         // Of longer sound, only the end is heard, and the times still count from its start.
         let long = haas.listen(&vec![0.1; 40 * 16_000]).unwrap();
@@ -317,9 +398,22 @@ pub mod tests {
     }
 
     #[test]
+    fn it_leaves_a_busy_graphics_card() {
+        let haas = Haas::run(|device| command(if device == "gpu" { "slow" } else { "fake" }), true).unwrap();
+        for _ in 1..BUSY.0 {
+            assert_eq!(haas.listen(&[0.1; 100]).unwrap().len(), 1);
+            assert_eq!(haas.device(), "busy card");
+        }
+        // No answer is lost on the way.
+        assert_eq!(haas.listen(&[0.1; 100]).unwrap().len(), 1);
+        assert_eq!(haas.device(), "fake");
+        assert!(haas.listen(&[0.1; 100]).unwrap().len() == 1 && haas.works());
+    }
+
+    #[test]
     fn a_helper_that_ends_is_noticed() {
-        assert_eq!(Haas::run(command("missing")).err().unwrap(), "no model");
-        let haas = Haas::run(command("crash")).unwrap();
+        assert_eq!(Haas::run(|_| command("missing"), true).err().unwrap(), "no model");
+        let haas = Haas::run(|_| command("crash"), false).unwrap();
         assert!(haas.listen(&[0.1; 100]).is_err() && !haas.works());
     }
 }
