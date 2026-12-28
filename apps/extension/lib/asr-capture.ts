@@ -58,7 +58,7 @@ export class AsrSession {
   private contexts: AudioContext[] = [];
   private stopped = false;
   /**
-   * Set while the viewer replays audio that was already transcribed. The recogniser then gets silence:
+   * Set while the viewer replays audio that was already transcribed, or an ad plays. The recogniser then gets silence:
    * dropping the audio would shift every later line's time, and Whisper skips silence anyway.
    */
   hold = false;

@@ -16,7 +16,7 @@ export type AsrRequest =
    */
   | { type: 'asr-start'; tabId: number; streamId?: string; src?: string; fromTab?: boolean; language: string; pack: string; notice?: string; phrases?: string[] }
   | { type: 'asr-stop' }
-  /** While the viewer replays audio that was already transcribed, the recogniser gets silence instead. */
+  /** While the viewer replays audio that was already transcribed, or an ad plays, the recogniser gets silence instead. */
   | { type: 'asr-hold'; hold: boolean };
 
 export interface AsrStatus {

@@ -130,6 +130,14 @@ export class ChromeSpeechSession {
     this.emit({ kind: 'listening', language });
   }
 
+  /**
+   * Chrome hears an ad or a replay too, and its lines are dropped later. A result that began there would go on with
+   * the video's words, so recognition starts afresh afterwards ('end' above).
+   */
+  set hold(hold: boolean) {
+    if (!hold && !this.stopped) this.recognition?.stop();
+  }
+
   stop(): void {
     if (this.stopped) return;
     this.stopped = true;
