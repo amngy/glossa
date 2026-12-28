@@ -1,14 +1,10 @@
 //! The built-in translator: the translation models Mozilla trains for Firefox, run on the processor by
-//! `fxtranslate`. Text never leaves the PC. A language's model is fetched once, when the viewer asks for it.
+//! `fxtranslate` (packages/translator). Text never leaves the PC. A language's model is fetched once, when the viewer asks for it.
 //! The pages see it as the browser's `Translator` (../../src/translator.ts).
 
 mod models;
-mod text;
-mod word;
 
-use fxtranslate::engine::Engine;
-use fxtranslate::segment::{IcuSegmenter, Segmenter};
-use fxtranslate::shortlist::Shortlist;
+use glossa_translator::{Engine, Shortlist};
 use models::{Folder, Model};
 use serde::Serialize;
 use std::rc::Rc;
@@ -19,9 +15,6 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 /// A pair of languages needs two models at most. Another pair's stay for going back and forth.
 const KEPT: usize = 4;
-
-/// Far more than a subtitle. The time grows with the square of a sentence's length.
-const LONGEST: usize = 2000;
 
 /// The models in memory (50 to 100 MB each), the last used at the end.
 type Loaded = Vec<(&'static str, Rc<Engine>)>;
@@ -62,10 +55,7 @@ impl Default for Translate {
 
 fn run(loaded: &mut Loaded, job: &Job) -> Result<String, String> {
     let engines = job.models.iter().map(|model| engine(loaded, &job.folder, model)).collect::<Result<Vec<_>, _>>()?;
-    Ok(match &job.sentence {
-        Some(sentence) => translate_word(&engines, &job.text, sentence, &job.to),
-        None => translate(&engines, &job.text, &job.to),
-    })
+    glossa_translator::run(&engines, &job.text, job.sentence.as_deref(), &job.to)
 }
 
 #[derive(Serialize)]
@@ -153,9 +143,6 @@ pub async fn translator_translate(
     text: String,
     sentence: Option<String>,
 ) -> Result<String, String> {
-    if text.len().max(sentence.as_ref().map_or(0, String::len)) > LONGEST {
-        return Err("This text is too long for the built-in translator.".into());
-    }
     if let Some(problem) = problem() {
         return Err(problem.into());
     }
@@ -192,35 +179,6 @@ fn load(folder: &Folder, model: &Model) -> Result<Engine, String> {
     Ok(engine.with_shortlist(shortlist))
 }
 
-/// Sentence by sentence, as the models learnt it, and through English if there are two engines.
-fn translate(engines: &[Rc<Engine>], line: &str, to: &str) -> String {
-    let spans = IcuSegmenter::new().sentences(line);
-    let mut out = String::new();
-    let mut end = 0;
-    for span in &spans {
-        let sentence = engines.iter().fold(span.of(line).to_owned(), |sentence, engine| text::join_bytes(&engine.translate_long(&sentence)));
-        if !out.is_empty() {
-            out.push_str(text::between(&line[end..span.start], text::has_spaces(to)));
-        }
-        out.push_str(sentence.trim());
-        end = span.end;
-    }
-    out
-}
-
-fn translate_word(engines: &[Rc<Engine>], word: &str, line: &str, to: &str) -> String {
-    let spans = IcuSegmenter::new().sentences(line);
-    let sentence = spans.iter().map(|span| span.of(line)).find(|sentence| sentence.contains(word));
-    let (Some(sentence), Some((first, rest))) = (sentence, engines.split_first()) else { return translate(engines, word, to) };
-    // English, between two engines, has spaces.
-    let spaces = !rest.is_empty() || text::has_spaces(to);
-    match word::in_sentence(first, sentence, word, spaces) {
-        Some(meaning) if rest.is_empty() => meaning,
-        Some(meaning) => translate(rest, &meaning, to),
-        None => translate(engines, word, to),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -238,7 +196,7 @@ mod tests {
             }
             let engines: Vec<_> = models.iter().map(|model| engine(&mut loaded, &folder, model).unwrap()).collect();
             let start = std::time::Instant::now();
-            let translated = translate(&engines, line, to);
+            let translated = glossa_translator::run(&engines, line, None, to).unwrap();
             let took = start.elapsed();
             println!("{from} to {to}, {} ms: {translated}", took.as_millis());
             // The slow kernel takes seconds. CI's machines are no faster than an old laptop.
@@ -257,7 +215,7 @@ mod tests {
 
         let mut word = |from: &str, to: &str, word: &str, sentence: &str| {
             let engines: Vec<_> = route(from, to).unwrap().iter().map(|model| engine(&mut loaded, &folder, model).unwrap()).collect();
-            let meaning = translate_word(&engines, word, sentence, to);
+            let meaning = glossa_translator::run(&engines, word, Some(sentence), to).unwrap();
             println!("{word} in {sentence}: {meaning}");
             meaning
         };

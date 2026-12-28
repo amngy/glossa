@@ -1,5 +1,5 @@
-//! The models: which pairs of languages there are, and their files on this PC. models.json lists the best
-//! released model of each pair in Mozilla's own list (../../../scripts/translation-models.py makes it), with
+//! The models: which pairs of languages there are, and their files on this PC. packages/translator/models.json lists the best
+//! released model of each pair in Mozilla's own list (packages/translator/scripts/translation-models.py makes it), with
 //! the hash of every file. They come from Glossa's own copies on GitHub (the "translation-models" release, which
 //! .github/workflows/translation-models.yml fills from the list), and from Mozilla's storage when that fails.
 
@@ -39,7 +39,7 @@ fn list() -> &'static List {
     }
     static LIST: OnceLock<List> = OnceLock::new();
     LIST.get_or_init(|| {
-        let json: Json = serde_json::from_str(include_str!("models.json")).expect("models.json is part of the app");
+        let json: Json = serde_json::from_str(include_str!("../../../../../packages/translator/models.json")).expect("models.json is part of the app");
         List { base: json.base, models: json.models.into_iter().map(|(name, parts)| (name, Model { name, parts })).collect() }
     })
 }

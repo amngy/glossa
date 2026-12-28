@@ -1,0 +1,95 @@
+/* Works on the extension's and the app's pages (page.css) and in the web player, which name the field's colour differently. */
+.language-picker {
+  position: relative;
+}
+
+.language-picker input {
+  width: 100%;
+  padding-right: 30px;
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+
+.language-picker input[aria-expanded='true'] {
+  cursor: text;
+}
+
+/* The arrow a list has. */
+.language-picker::after {
+  content: '';
+  position: absolute;
+  top: 15px;
+  right: 13px;
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  rotate: 45deg;
+  pointer-events: none;
+}
+
+.language-list {
+  position: absolute;
+  z-index: 10;
+  left: 0;
+  right: 0;
+  max-height: 264px;
+  margin-top: 4px;
+  overflow-y: auto;
+  border: 1px solid var(--field-border);
+  border-radius: 3px;
+  background: var(--field, var(--raised));
+  font-weight: 400;
+}
+
+.language-group {
+  padding: 8px 10px 2px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.language-option {
+  padding: 5px 10px;
+  cursor: pointer;
+}
+
+.language-option:hover {
+  background: var(--surface);
+}
+
+.language-option[aria-selected='true'] {
+  font-weight: 600;
+}
+
+.language-option[data-marked] {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+/* Windows' contrast themes drop backgrounds. */
+@media (forced-colors: active) {
+  .language-option[data-marked] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+.language-picker .language-count {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+/* With results in the list, the count is only read out. */
+.language-list:has([role='option']) + .language-count {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.language-list:not(:has([role='option'])) {
+  display: none;
+}

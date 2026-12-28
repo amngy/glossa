@@ -78,3 +78,8 @@
   font-size: 13px;
   overflow-wrap: anywhere;
 }
+
+/* In the flow, so that the popup grows with it instead of cutting it off. */
+.popup .language-list {
+  position: static;
+}

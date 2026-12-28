@@ -52,11 +52,41 @@ type ChatResponse = {
   error?: { message?: string } | string;
 } | null;
 
+/** What each server's model refused before, so that it isn't sent with every line. */
+const refusals = new Map<string, Set<string>>();
+
+function refusedOptions(model: string): Set<string> {
+  let refused = refusals.get(model);
+  if (!refused) refusals.set(model, (refused = new Set()));
+  return refused;
+}
+
+/** How to ask the services whose models think first by default for a quick reply. */
+function quickReply(baseUrl: string): Record<string, unknown> {
+  let host = '';
+  try {
+    host = new URL(baseUrl).hostname;
+  } catch {
+    // The request will fail with a better message.
+  }
+  if (host === 'api.openai.com') return { reasoning_effort: 'none' };
+  if (host === 'api.groq.com') return { reasoning_effort: 'low' };
+  if (host === 'api.deepseek.com') return { thinking: { type: 'disabled' } };
+  return {};
+}
+
+/** The models a server offers, or this key may use, sorted by name. */
+export async function listOpenAIModels({ baseUrl, apiKey }: Pick<OpenAICompatibleConfig, 'baseUrl' | 'apiKey'>): Promise<string[]> {
+  const response = await fetch(`${normalizeOpenAIBaseUrl(baseUrl)}/models`, { headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {} });
+  if (!response.ok) throw new ProviderError(`The server answered with an error (${response.status}).`, response.status);
+  const { data } = (await response.json()) as { data?: { id: string }[] | null };
+  // Gemini's names start with "models/", which it doesn't need back.
+  return (data ?? []).map(({ id }) => id.replace(/^models\//, '')).sort((a, b) => a.localeCompare(b));
+}
+
 /** Generic chat-completions client, mainly for local/self-hosted models. */
 export class OpenAICompatibleChatModel implements ChatModel {
   readonly name: string;
-  /** Set once a server rejects `temperature` (some reasoning models only accept their default). */
-  private skipTemperature = false;
 
   constructor(private readonly config: OpenAICompatibleConfig) {
     this.name = config.model;
@@ -76,18 +106,22 @@ export class OpenAICompatibleChatModel implements ChatModel {
       }, options.signal);
     }
 
+    const url = `${normalizeOpenAIBaseUrl(this.config.baseUrl)}/chat/completions`;
     const body = { model: this.config.model, messages, stream: false };
-    const withTemperature = options.temperature !== undefined && !this.skipTemperature;
-    try {
-      return await this.request(
-        `${normalizeOpenAIBaseUrl(this.config.baseUrl)}/chat/completions`,
-        withTemperature ? { ...body, temperature: options.temperature } : body,
-        options.signal,
-      );
-    } catch (error) {
-      if (!(withTemperature && error instanceof ProviderError && error.status === 400 && /temperature/i.test(error.message))) throw error;
-      this.skipTemperature = true;
-      return this.request(`${normalizeOpenAIBaseUrl(this.config.baseUrl)}/chat/completions`, body, options.signal);
+    const refused = refusedOptions(`${url} ${this.config.model}`);
+    // A subtitle is over before a model has thought about it.
+    const wishes: Record<string, unknown> = { ...quickReply(this.config.baseUrl), ...(options.temperature !== undefined ? { temperature: options.temperature } : {}) };
+    for (;;) {
+      const wished = Object.fromEntries(Object.entries(wishes).filter(([name]) => !refused.has(name)));
+      try {
+        return await this.request(url, { ...body, ...wished }, options.signal);
+      } catch (error) {
+        const reason = error instanceof ProviderError && error.status === 400 ? error.message : '';
+        // Models differ in what they accept: some reasoning models only take their default temperature.
+        const name = Object.keys(wished).find((option) => new RegExp(option, 'i').test(reason));
+        if (!name) throw error;
+        refused.add(name);
+      }
     }
   }
 

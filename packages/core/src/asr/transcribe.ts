@@ -1,4 +1,5 @@
 import type { Cue } from '../subtitles/types';
+import { withoutLoops } from './loops';
 
 /** Pieces of live speech recognition that don't need a browser: splitting audio, timing and merging lines. */
 
@@ -8,54 +9,58 @@ export interface Utterance {
   start: number;
 }
 
+/** Says how likely each frame of sound is to hold speech, from 0 to 1 (voice.ts). */
+export interface Listener {
+  next(frame: Float32Array): number;
+}
+
 export interface EndpointOptions {
   sampleRate?: number;
-  /** Frames quieter than this (RMS, 0 to 1) count as silence. */
-  threshold?: number;
-  /** Seconds of silence that end an utterance. */
+  /** Seconds without speech that end an utterance. */
   silence?: number;
   /** Utterances with less speech than this (seconds) are noise and dropped. */
   minSpeech?: number;
-  /** A longer utterance is cut here (seconds), so lines stay short and Whisper's 30 s window is never exceeded. */
+  /** Utterances are cut before they get longer than this (seconds): lines stay short, and Whisper hears 30 s at most. */
   maxLength?: number;
 }
 
-const FRAME_SECONDS = 0.03;
-/** Silence kept before the first loud frame, so a word's start isn't clipped. */
-const PREROLL_FRAMES = 6;
-
-function rms(frame: Float32Array): number {
-  let sum = 0;
-  for (const value of frame) sum += value * value;
-  return Math.sqrt(sum / frame.length);
-}
+/** Samples per frame: what the voice detector takes, 32 ms at 16 kHz. */
+const FRAME = 512;
+/** Speech starts with a frame this likely, and goes on until one is less likely than `STAYS`. */
+const STARTS = 0.5;
+const STAYS = 0.35;
+/** Seconds kept before the first and after the last frame of speech, so that no sound is clipped. */
+const BEFORE = 0.25;
+const AFTER = 0.25;
+/** A long utterance is cut where speech was least likely, in this last part of it. */
+const CUT_WITHIN = 0.4;
 
 /**
- * Cuts a stream of mono audio into utterances at pauses, by loudness. Not a real voice detector:
- * music or noise that never goes quiet is only cut at `maxLength`.
+ * Cuts a stream of mono audio into utterances at pauses in the speech. Music and noise are left out as far as the
+ * detector tells them from speech, however loud they are, and quiet speech is kept.
  */
 export class Endpointer {
-  private readonly frameSize: number;
-  private readonly threshold: number;
   private readonly silenceFrames: number;
   private readonly minSpeechFrames: number;
   private readonly maxFrames: number;
+  private readonly beforeFrames: number;
+  private readonly afterFrames: number;
 
   private carry = new Float32Array(0);
   /** Samples fed so far, in whole frames. */
   private position = 0;
-  private preroll: Float32Array[] = [];
-  private frames: Float32Array[] = [];
-  private utteranceStart = 0;
+  /** The frames of the utterance in progress or, between utterances, the last few. */
+  private frames: { samples: Float32Array; speech: number }[] = [];
+  private speaking = false;
   private quiet = 0;
-  private loudFrames = 0;
 
-  constructor({ sampleRate = 16000, threshold = 0.012, silence = 0.5, minSpeech = 0.3, maxLength = 15 }: EndpointOptions = {}) {
-    this.frameSize = Math.round(sampleRate * FRAME_SECONDS);
-    this.threshold = threshold;
-    this.silenceFrames = Math.ceil(silence / FRAME_SECONDS);
-    this.minSpeechFrames = Math.ceil(minSpeech / FRAME_SECONDS);
-    this.maxFrames = Math.floor(maxLength / FRAME_SECONDS);
+  constructor(private readonly listener: Listener, { sampleRate = 16000, silence = 0.5, minSpeech = 0.25, maxLength = 15 }: EndpointOptions = {}) {
+    const frames = (seconds: number) => Math.round((seconds * sampleRate) / FRAME);
+    this.silenceFrames = frames(silence);
+    this.minSpeechFrames = frames(minSpeech);
+    this.maxFrames = frames(maxLength);
+    this.beforeFrames = frames(BEFORE);
+    this.afterFrames = frames(AFTER);
   }
 
   /** Feeds samples; returns the utterances that ended in them. */
@@ -65,9 +70,7 @@ export class Endpointer {
     data.set(chunk, this.carry.length);
     const done: Utterance[] = [];
     let offset = 0;
-    for (; offset + this.frameSize <= data.length; offset += this.frameSize) {
-      this.feed(data.subarray(offset, offset + this.frameSize), done);
-    }
+    for (; offset + FRAME <= data.length; offset += FRAME) this.feed(data.slice(offset, offset + FRAME), done);
     this.carry = data.slice(offset);
     return done;
   }
@@ -77,45 +80,61 @@ export class Endpointer {
    * Everything from here on may still become part of an utterance.
    */
   get settled(): number {
-    return this.frames.length > 0 ? this.utteranceStart : this.position;
+    return this.speaking ? this.position - this.frames.length * FRAME : this.position;
   }
 
   /** The utterance in progress, if it has enough speech. Call when the stream ends. */
   flush(): Utterance[] {
     const done: Utterance[] = [];
-    this.finish(done);
+    if (this.speaking) this.finish(this.frames.length, done);
+    this.frames = [];
+    this.speaking = false;
     return done;
   }
 
-  private feed(frame: Float32Array, done: Utterance[]): void {
-    const loud = rms(frame) >= this.threshold;
-    const frameStart = this.position;
-    this.position += this.frameSize;
-    if (this.frames.length === 0) {
-      if (!loud) {
-        this.preroll.push(frame.slice());
-        if (this.preroll.length > PREROLL_FRAMES) this.preroll.shift();
+  private feed(samples: Float32Array, done: Utterance[]): void {
+    const speech = this.listener.next(samples);
+    this.frames.push({ samples, speech });
+    this.position += FRAME;
+    if (!this.speaking) {
+      if (speech < STARTS) {
+        if (this.frames.length > this.beforeFrames) this.frames.shift();
         return;
       }
-      this.utteranceStart = frameStart - this.preroll.length * this.frameSize;
-      this.frames = this.preroll;
-      this.preroll = [];
+      this.speaking = true;
+      this.quiet = 0;
     }
-    this.frames.push(frame.slice());
-    this.quiet = loud ? 0 : this.quiet + 1;
-    if (loud) this.loudFrames++;
-    if (this.quiet >= this.silenceFrames || this.frames.length >= this.maxFrames) this.finish(done);
+    this.quiet = speech < STAYS ? this.quiet + 1 : 0;
+    if (this.quiet >= this.silenceFrames) {
+      this.finish(this.frames.length - Math.max(0, this.quiet - this.afterFrames), done);
+      this.frames = this.frames.slice(-this.beforeFrames);
+      this.speaking = false;
+    } else if (this.frames.length >= this.maxFrames) {
+      const at = this.bestCut();
+      this.finish(at, done);
+      this.frames = this.frames.slice(at);
+    }
   }
 
-  private finish(done: Utterance[]): void {
-    if (this.loudFrames >= this.minSpeechFrames) {
-      const samples = new Float32Array(this.frames.length * this.frameSize);
-      this.frames.forEach((frame, i) => samples.set(frame, i * this.frameSize));
-      done.push({ samples, start: this.utteranceStart });
+  /** The place in the last part of a long utterance where speech was least likely, over three frames. */
+  private bestCut(): number {
+    const { frames } = this;
+    let best = frames.length;
+    let least = Infinity;
+    for (let at = frames.length - 2; at > frames.length * (1 - CUT_WITHIN); at--) {
+      const speech = frames[at - 1]!.speech + frames[at]!.speech + frames[at + 1]!.speech;
+      if (speech < least - 0.01) [least, best] = [speech, at + 1];
     }
-    this.frames = [];
-    this.quiet = 0;
-    this.loudFrames = 0;
+    return best;
+  }
+
+  /** Hands out the first `count` frames, unless hardly anything was said in them. */
+  private finish(count: number, done: Utterance[]): void {
+    const frames = this.frames.slice(0, count);
+    if (frames.filter((frame) => frame.speech >= STARTS).length < this.minSpeechFrames) return;
+    const samples = new Float32Array(count * FRAME);
+    frames.forEach((frame, i) => samples.set(frame.samples, i * FRAME));
+    done.push({ samples, start: this.position - this.frames.length * FRAME });
   }
 }
 
@@ -213,6 +232,16 @@ export function placeSpokenLines(lines: readonly SpokenLine[], clock: MediaClock
 /** Whisper makes up lines for noise and music. These are the usual ones. */
 const NOT_SPEECH = /^[\s♪♫♬~…・.,、。!?！？\-–—'"“”()（）\[\]【】]*$/;
 
+/** Whether cue `at` repeats the one before it, in a run of four or more. */
+function sameLines(cues: readonly Cue[], at: number): boolean {
+  if (at === 0 || cues[at - 1]!.text !== cues[at]!.text) return false;
+  let first = at;
+  let last = at;
+  while (first > 0 && cues[first - 1]!.text === cues[at]!.text) first--;
+  while (cues[last + 1]?.text === cues[at]!.text) last++;
+  return last - first >= 3;
+}
+
 /**
  * Places a speech engine's segments, timed from the start of the audio it was given, at `offset` seconds.
  * Empty and noise-only segments are dropped. A missing end (Whisper's last chunk) becomes start + 2 s;
@@ -220,8 +249,10 @@ const NOT_SPEECH = /^[\s♪♫♬~…・.,、。!?！？\-–—'"“”()（）
  */
 export function segmentsToCues(segments: readonly { start: number; end: number | null; text: string }[], offset: number): Cue[] {
   return segments
-    .map((s) => ({ start: offset + s.start, end: offset + (s.end ?? s.start + 2), text: s.text.trim() }))
-    .filter((cue) => cue.text && !NOT_SPEECH.test(cue.text));
+    .map((s) => ({ start: offset + s.start, end: offset + (s.end ?? s.start + 2), text: withoutLoops(s.text.trim()) }))
+    .filter((cue) => cue.text && !NOT_SPEECH.test(cue.text))
+    // The same line four times over is Whisper stuck in a loop: only the first of them was said.
+    .filter((cue, i, cues) => !sameLines(cues, i));
 }
 
 /** Seconds of `cue` that `others` cover together. */

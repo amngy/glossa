@@ -1,19 +1,23 @@
 import { browser, defineBackground } from '#imports';
-import { baseLanguage, chineseReadings, COMPANION_HOST, decodePcm, LlmDictionary, LlmExplainer, LlmGlosser, LruCache, packVoiceInput, WiktionaryDictionary } from '@glossa/core';
+import { baseLanguage, chineseReadings, COMPANION_HOST, decodePcm, listOpenAIModels, LlmDictionary, LlmExplainer, LlmGlosser, LlmTranslator, LruCache, packVoiceInput, ProviderError, WiktionaryDictionary } from '@glossa/core';
 import { COMPANION_STREAM, CompanionSpeechModel, type CompanionStreamMessage } from '@/lib/companion';
 import { applyUpdate, updateWaiting } from '@/lib/app-update';
 import { isAsrEnvelope, type AsrEnvelope } from '@/lib/asr';
 import { handleMessages, type MessageMap } from '@/lib/messages';
-import { askOffscreen } from '@/lib/on-device-client';
+import { hearTab } from '@/lib/on-device-host';
+import { askOffscreen, onSpeech } from '@/lib/on-device-client';
 import { installedSpeechPack, isPackInstalled, VOICE_PACK } from '@/lib/packs';
+import { translateLocally } from '@/lib/local-translator-host';
 import { createChatModel, createTranslator, describeNetworkError } from '@/lib/providers';
 import { sharingStatus, startSharingWords, syncSharedWords } from '@/lib/shared-words';
+import { speak } from '@/lib/speech';
 import { syncServerRules } from '@/lib/server-rules';
 import { getSettings, updateSettings, watchSettings } from '@/lib/settings';
 import { originPattern } from '@/lib/permissions';
 import { spokenLanguageFor } from '@/lib/spoken-language';
 import { findDirectVideo, startTranscribing, TAB_CAPTURE, usesLookAhead } from '@/lib/transcribe';
 import { syncVideoSites, watchVideoSites } from '@/lib/video-sites';
+import { translatorStatus } from '@/lib/translation-models';
 import { changeWords } from '@/lib/vocab-store';
 
 export default defineBackground(() => {
@@ -62,7 +66,7 @@ export default defineBackground(() => {
     await browser.runtime.openOptionsPage();
   });
 
-  async function asrStart({ tabId, streamId, src, language, pack, phrases }: MessageMap['asrStart']['request']): Promise<null> {
+  async function asrStart({ tabId, streamId, src, fromTab, language, pack, phrases }: MessageMap['asrStart']['request']): Promise<null> {
     let notice: string | undefined;
     // Audio goes to the companion if it answers (tab audio only if it has a live engine); otherwise to the pack.
     if ((await getSettings()).companion) {
@@ -75,7 +79,7 @@ export default defineBackground(() => {
         notice = 'The desktop companion can’t take this audio, so the speech pack is used. Loading it…';
       }
     }
-    await askOffscreen({ type: 'asr-start', tabId, streamId, src, language, pack, notice, phrases });
+    await askOffscreen({ type: 'asr-start', tabId, streamId, src, fromTab, language, pack, notice, phrases });
     return null;
   }
 
@@ -90,13 +94,20 @@ export default defineBackground(() => {
       return cached(key, async () => (await createTranslator()).translate(request));
     },
 
-    lookup({ word, lang }) {
+    async translateLines(request) {
+      const [model, settings] = await Promise.all([createChatModel(), getSettings()]);
+      if (!model) throw new Error('Choose an AI provider in Glossa’s settings to translate with AI.');
+      const aiModel = settings.ai.provider === 'on-device' ? settings.ai.onDeviceModel : settings.ai.model;
+      return cached(`tl|${settings.ai.provider}:${aiModel}|${JSON.stringify(request)}`, () => new LlmTranslator(model).translateLines(request));
+    },
+
+    lookup({ word, lang, to }) {
       // A failed fetch is a TypeError; Wiktionary has no URL in settings, so the generic advice doesn't fit.
       const load = () =>
-        dictionary.lookup(word, lang).catch((error: unknown) => {
+        dictionary.lookup(word, lang, to).catch((error: unknown) => {
           throw error instanceof TypeError ? new Error('Glossa couldn’t reach Wiktionary. Check your connection.') : error;
         });
-      return cached(`d|${lang}|${word}`, load);
+      return cached(`d|${lang}>${to}|${word}`, load);
     },
 
     // On request only: it sends the word to the viewer's AI model, for what Wiktionary lacks.
@@ -104,7 +115,7 @@ export default defineBackground(() => {
       const [model, settings] = await Promise.all([createChatModel(), getSettings()]);
       if (!model) throw new Error('Choose an AI provider in Glossa’s settings.');
       const key = `da|${model.name}|${settings.nativeLanguage}|${lang}|${word}`;
-      return cached(key, () => new LlmDictionary(model, settings.nativeLanguage).lookup(word, lang));
+      return cached(key, () => new LlmDictionary(model).lookup(word, lang, settings.nativeLanguage));
     },
 
     async explain(request) {
@@ -136,6 +147,17 @@ export default defineBackground(() => {
         .catch((error: unknown) => Promise.reject(describeNetworkError(error)));
     },
 
+    async aiModels({ baseUrl, apiKey }) {
+      try {
+        // The address may not be saved yet.
+        const settings = await getSettings();
+        await syncServerRules({ ...settings, ai: { ...settings.ai, provider: 'openai-compatible', baseUrl } });
+        return { state: 'found', names: await listOpenAIModels({ baseUrl, apiKey }) };
+      } catch (error) {
+        return { state: 'failed', status: error instanceof ProviderError ? error.status : undefined };
+      }
+    },
+
     async testTranslator() {
       const settings = await getSettings();
       const translator = await createTranslator();
@@ -154,8 +176,26 @@ export default defineBackground(() => {
       return sharingStatus();
     },
 
-    async openOptions() {
-      await browser.runtime.openOptionsPage();
+    // Firefox only. The check lets the build leave the list of models out of Chrome's worker.
+    translatorStatus: async ({ from, to }) =>
+      import.meta.env.FIREFOX ? translatorStatus(from, to) : { availability: 'unavailable', missingBytes: 0 },
+    async translatorTranslate(request) {
+      if (!import.meta.env.FIREFOX) throw new Error('Glossa’s own translator needs Firefox.');
+      return cached(`l|${request.from}>${request.to}|${JSON.stringify([request.text, request.sentence])}`, () => translateLocally(request));
+    },
+
+    async font({ name }) {
+      // Only the names from the type: the message comes from a web page's process.
+      if (name !== 'commissioner' && name !== 'literata') throw new Error('Unknown typeface.');
+      const bytes = new Uint8Array(await (await fetch(browser.runtime.getURL(`/fonts/${name}.woff2`))).arrayBuffer());
+      let text = '';
+      for (const byte of bytes) text += String.fromCharCode(byte);
+      return btoa(text);
+    },
+
+    async openOptions({ page }) {
+      if (page) await browser.tabs.create({ url: `${browser.runtime.getURL('/options.html')}#${page}` });
+      else await browser.runtime.openOptionsPage();
       return null;
     },
 
@@ -168,10 +208,13 @@ export default defineBackground(() => {
       baseLanguage(lang) === 'zh' ? chineseReadings(text) : cached(`r|${text}`, () => askOffscreen({ type: 'readings', text })),
 
     async speak({ text, lang }) {
+      // Firefox: this is a page, with the system's voices.
+      if (import.meta.env.FIREFOX && (await speak(text, lang))) return { spoken: true, pack: false };
       const pieces = packVoiceInput(text, lang);
-      if (!pieces?.length || !browser.offscreen || !(await isPackInstalled(VOICE_PACK))) return false;
+      if (!pieces?.length) return { spoken: false, pack: false };
+      if (!(await isPackInstalled(VOICE_PACK))) return { spoken: false, pack: true };
       await askOffscreen({ type: 'speak', pieces });
-      return true;
+      return { spoken: true, pack: false };
     },
 
     asrStart,
@@ -199,10 +242,11 @@ export default defineBackground(() => {
     const server = directSrc && originPattern(directSrc);
     if (server && !(await browser.permissions.contains({ origins: [server] }))) directSrc = null;
     // Without the audio permission, the popup asks for it (a shortcut can't).
-    const ahead = usesLookAhead(tab, settings, directSrc) && (settings.companion || !!(await installedSpeechPack()));
+    const language = await spokenLanguageFor(tab.url, settings);
+    const ahead = usesLookAhead(tab, settings, directSrc) && (settings.companion || !!(await installedSpeechPack(language)));
     if (!ahead && !(await browser.permissions.contains(TAB_CAPTURE))) return void browser.action.openPopup().catch(() => {});
     const tabId = tab.id;
-    startTranscribing(tab, settings, await spokenLanguageFor(tab.url, settings), asrStart, directSrc).catch((error: unknown) => {
+    startTranscribing(tab, settings, language, asrStart, directSrc).catch((error: unknown) => {
       const event = { kind: 'error', message: error instanceof Error ? error.message : String(error) } as const;
       void browser.tabs.sendMessage(tabId, { glossaAsr: true, tabId, event } satisfies AsrEnvelope).catch(() => {});
     });
@@ -229,11 +273,17 @@ export default defineBackground(() => {
     port.onDisconnect.addListener(() => stream?.stop());
   });
 
-  // Recognised lines come from the offscreen document and belong to the tab that was listened to.
-  browser.runtime.onMessage.addListener((message: unknown, sender) => {
-    if (sender.id !== browser.runtime.id || !isAsrEnvelope(message)) return;
+  // Recognised lines belong to the tab that was listened to.
+  const passToTab = (message: AsrEnvelope) => {
     if (message.event.kind === 'loading') asrTab = message.tabId;
     else if (message.event.kind === 'stopped' || message.event.kind === 'error') asrTab = null;
     void browser.tabs.sendMessage(message.tabId, message).catch(() => {});
+  };
+  if (import.meta.env.FIREFOX) onSpeech(passToTab);
+  browser.runtime.onMessage.addListener((message: unknown, sender) => {
+    if (sender.id !== browser.runtime.id) return;
+    // Chrome's offscreen document hears the tab itself, and sends the lines here.
+    if (import.meta.env.FIREFOX) hearTab(message, sender.tab?.id);
+    else if (isAsrEnvelope(message)) passToTab(message);
   });
 });

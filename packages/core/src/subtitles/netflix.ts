@@ -2,7 +2,17 @@
 export const NETFLIX_WEBVTT = 'webvtt-lssdh-ios8';
 
 // Profiles Netflix's manifest request asks for; the list that holds them is where WebVTT is added.
-const KNOWN_PROFILES = new Set(['heaac-2-dash', 'heaac-2hq-dash', 'dfxp-ls-sdh', 'simplesdh', 'nflx-cmisc', 'imsc1.1', 'BIF240', 'BIF320']);
+const PROFILES = ['heaac-2-dash', 'heaac-2hq-dash', 'dfxp-ls-sdh', 'simplesdh', 'nflx-cmisc', 'imsc1.1', 'BIF240', 'BIF320'];
+const KNOWN_PROFILES = new Set(PROFILES);
+const PROFILE_IN_JSON = new RegExp(`"(?:${PROFILES.join('|').replaceAll('.', '\\.')})"`);
+
+/**
+ * Whether this JSON may hold that list. Every `JSON.stringify` on Netflix comes through here, and
+ * looking through the text takes a fraction of the time that walking the object does.
+ */
+export function mentionsNetflixProfiles(json: string): boolean {
+  return PROFILE_IN_JSON.test(json);
+}
 
 export interface NetflixTextTrack {
   /** Netflix's ID for the track; its player takes it to load a track that has no address yet. */

@@ -15,6 +15,7 @@ Before opening a pull request, run:
 pnpm test
 pnpm typecheck
 pnpm build
+pnpm sizes
 ```
 
 ## Where things go
@@ -26,6 +27,8 @@ pnpm build
   `entrypoints/`.
 - **`apps/desktop`** is the desktop app (Tauri). It imports the extension's overlay and `lib/` as they are,
   through small stand-ins for WXT's imports in `src/shim`, so keep browser-extension APIs out of the overlay.
+
+- **`packages/translator`** is the built-in translator (Rust) of the desktop app and of the extension for Firefox.
 
 ## Guidelines
 

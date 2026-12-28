@@ -69,7 +69,7 @@ export async function startTranscribing(
   directSrc?: string | null,
 ): Promise<void> {
   const tabId = tab.id!;
-  const pack = (await installedSpeechPack())?.id;
+  const pack = (await installedSpeechPack(language))?.id;
   void rememberSpokenLanguage(tab.url, language);
   if (language !== settings.spokenLanguage) void updateSettings({ spokenLanguage: language });
   if (usesLookAhead(tab, settings, directSrc) && (pack || settings.companion)) {
@@ -77,6 +77,12 @@ export async function startTranscribing(
       await startOnTab(tabId);
       await asrStart({ tabId, src: directSrc, language, pack: pack ?? '' });
     } else await asrStart({ tabId, language, pack: pack ?? '' });
+    return;
+  }
+  if (import.meta.env.FIREFOX) {
+    // No tab capture: the page's own copy of Glossa hears the video.
+    if (!isYouTube(tab.url)) await startOnTab(tabId);
+    await asrStart({ tabId, fromTab: true, language, pack: pack ?? '' });
     return;
   }
   const streamId = await browser.tabCapture.getMediaStreamId({ targetTabId: tabId });

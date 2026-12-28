@@ -1,13 +1,19 @@
 import { browser } from '#imports';
-import type { DictionaryEntry, ExplainRequest, GlossRequest, ReadingToken, SpeechSegment, TranslationRequest, WordChange } from '@glossa/core';
+import type { DictionaryEntry, ExplainRequest, GlossRequest, LinesRequest, ReadingToken, SpeechSegment, TranslationRequest, WordChange } from '@glossa/core';
 import type { AsrStatus } from './asr';
 import type { OnDeviceStatus } from './on-device';
+import type { TranslatorStatus } from './translation-models';
 import type { SharingStatus } from './word-sync';
+
+/** The typefaces of the overlay, by file name in assets/fonts. */
+export type OverlayFont = 'commissioner' | 'literata';
 
 /** Requests that pages and content scripts send to the background worker. */
 export interface MessageMap {
   translate: { request: TranslationRequest; response: string };
-  lookup: { request: { word: string; lang: string }; response: DictionaryEntry[] };
+  /** Lines that follow each other, in one request to the AI model. Null if it can't do that; then ask line by line. */
+  translateLines: { request: LinesRequest; response: string[] | null };
+  lookup: { request: { word: string; lang: string; /** Language for the definitions. */ to: string }; response: DictionaryEntry[] };
   /** The same lookup, answered by the configured AI model. */
   lookupAi: { request: { word: string; lang: string }; response: DictionaryEntry[] };
   explain: { request: ExplainRequest; response: string };
@@ -15,13 +21,22 @@ export interface MessageMap {
   gloss: { request: GlossRequest; response: string[] };
   /** Runs a tiny request against the configured AI provider. */
   testAi: { request: null; response: string };
+  /** The models that an OpenAI-compatible server has; `status` is the server's error, if it answered at all. */
+  aiModels: { request: { baseUrl: string; apiKey: string }; response: { state: 'found'; names: string[] } | { state: 'failed'; status?: number } };
   /** Runs a tiny request against the configured translator. */
   testTranslator: { request: null; response: string };
   /** Saves, removes or marks words. */
   changeWords: { request: WordChange; response: null };
   /** Brings the words shared between the extension and the desktop app up to date. */
   syncWords: { request: null; response: SharingStatus };
-  openOptions: { request: null; response: null };
+  /** Firefox: whether Glossa's own translator has the models for these languages (lib/translation-models.ts). */
+  translatorStatus: { request: { from: string; to: string }; response: TranslatorStatus };
+  /** Firefox: translates with them. `sentence` is the line a single word is in. */
+  translatorTranslate: { request: { from: string; to: string; text: string; sentence?: string }; response: string };
+  /** The file of one of the overlay's typefaces, as base64 (lib/overlay-font.ts). */
+  font: { request: { name: OverlayFont }; response: string };
+  /** Opens Glossa's settings, in the extension at `page`: the part after the #, e.g. "packs". */
+  openOptions: { request: { page?: string }; response: null };
   /** The on-device model, by id from ON_DEVICE_MODELS. */
   onDeviceStatus: { request: { model: string }; response: OnDeviceStatus };
   /** Starts the download; follow it with onDeviceStatus. */
@@ -29,14 +44,18 @@ export interface MessageMap {
   onDeviceDelete: { request: { model: string }; response: null };
   /** Readings for a line: furigana (Japanese, from the "Japanese readings" pack) or pinyin (Chinese). */
   readings: { request: { text: string; lang: string }; response: ReadingToken[] };
-  /** Reads text with the offline voice pack. False when the pack isn't installed or lacks the language. */
-  speak: { request: { text: string; lang: string }; response: boolean };
+  /**
+   * Reads text with the offline voice pack; in Firefox with a system voice if there is one. `pack` says that nothing
+   * was read, but the pack would speak this language if it were installed.
+   */
+  speak: { request: { text: string; lang: string }; response: { spoken: boolean; pack: boolean } };
   /**
    * Starts recognising the speech in a tab's audio. `streamId` comes from tabCapture.getMediaStreamId;
    * without it, the YouTube page sends the audio its player has buffered (look-ahead), or, with `src`,
-   * the offscreen document reads the audio of that video file ahead of the playhead.
+   * the offscreen document reads the audio of that video file ahead of the playhead, or, with `fromTab`, the page
+   * captures its video's sound (Firefox).
    */
-  asrStart: { request: { tabId: number; streamId?: string; src?: string; language: string; pack: string; phrases?: string[] }; response: null };
+  asrStart: { request: { tabId: number; streamId?: string; src?: string; fromTab?: boolean; language: string; pack: string; phrases?: string[] }; response: null };
   asrStop: { request: null; response: null };
   /** Pauses recognition while the viewer replays a part that was already transcribed. */
   asrHold: { request: { hold: boolean }; response: null };

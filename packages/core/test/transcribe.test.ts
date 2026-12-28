@@ -15,9 +15,12 @@ const join = (...parts: Float32Array[]) => {
   return out;
 };
 
+/** Takes a tone for speech, and a softer one for something between speech and silence. */
+const listener = { next: (frame: Float32Array) => Math.min(1, Math.max(...frame) * 4) };
+
 describe('Endpointer', () => {
   it('cuts speech at pauses and drops short blips', () => {
-    const endpointer = new Endpointer();
+    const endpointer = new Endpointer(listener);
     const found = [
       ...endpointer.push(join(silence(1), tone(1.5), silence(1), tone(0.1), silence(1))),
       ...endpointer.flush(),
@@ -32,17 +35,25 @@ describe('Endpointer', () => {
   });
 
   it('cuts speech that never pauses at the maximum length', () => {
-    const endpointer = new Endpointer({ maxLength: 10 });
+    const endpointer = new Endpointer(listener, { maxLength: 10 });
     const found = [...endpointer.push(tone(25)), ...endpointer.flush()];
     expect(found.map((u) => Math.round(u.samples.length / RATE))).toEqual([10, 10, 5]);
     expect(found[1]!.start).toBe(found[0]!.samples.length);
   });
 
+  it('cuts long speech where it is least likely to be inside a word', () => {
+    const endpointer = new Endpointer(listener, { maxLength: 10 });
+    const found = [...endpointer.push(join(tone(8), tone(0.2, 0.1), tone(4))), ...endpointer.flush()];
+    expect(found).toHaveLength(2);
+    expect(found[0]!.samples.length / RATE).toBeCloseTo(8.1, 0);
+    expect(found[1]!.start).toBe(found[0]!.samples.length);
+  });
+
   it('gives the same result however the audio is chunked', () => {
     const audio = join(silence(0.7), tone(2), silence(0.8), tone(1));
-    const whole = new Endpointer();
+    const whole = new Endpointer(listener);
     const expected = [...whole.push(audio), ...whole.flush()];
-    const pieces = new Endpointer();
+    const pieces = new Endpointer(listener);
     const found: ReturnType<Endpointer['push']> = [];
     for (let i = 0; i < audio.length; i += 1000) found.push(...pieces.push(audio.subarray(i, i + 1000)));
     found.push(...pieces.flush());
@@ -134,6 +145,12 @@ describe('segmentsToCues', () => {
       { start: 40.65, end: 42.15, text: '今週末は' },
       { start: 42.85, end: 44.85, text: '晴れです' },
     ]);
+  });
+
+  it('keeps one of a line that comes four times or more', () => {
+    const lines = (...texts: string[]) => segmentsToCues(texts.map((text, i) => ({ start: i, end: i + 1, text })), 0).map((cue) => cue.text);
+    expect(lines('Hi.', 'Go on.', 'Go on.', 'Go on.', 'Go on.', 'Bye.')).toEqual(['Hi.', 'Go on.', 'Bye.']);
+    expect(lines('No.', 'No.', 'No.')).toEqual(['No.', 'No.', 'No.']);
   });
 });
 

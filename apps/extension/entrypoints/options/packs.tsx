@@ -22,14 +22,12 @@ function PackRow({ pack }: { pack: Pack }) {
   const installed = usePackInstalled(pack);
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // The Japanese readings run in the offscreen document, which Firefox doesn't have.
-  const supported = !!browser.offscreen;
 
   const install = () => {
     setError(null);
     setProgress(0);
     // Asked alongside the download; if declined, the popup asks again when it's needed.
-    if (pack.permission) void browser.permissions.request({ permissions: [pack.permission] }).catch(() => {});
+    if (pack.permission && !import.meta.env.FIREFOX) void browser.permissions.request({ permissions: [pack.permission] }).catch(() => {});
     installPack(pack, setProgress)
       .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason)))
       .finally(() => {
@@ -60,14 +58,13 @@ function PackRow({ pack }: { pack: Pack }) {
           )}
         </span>
       </div>
-      {!supported && <p class="muted small">Needs Chrome or Edge for now.</p>}
-      {supported && progress !== null && (
+      {progress !== null && (
         <div class="progress">
           <progress max={100} value={Math.round(progress * 100)} />
           <span class="muted">Downloading… {Math.round(progress * 100)}%</span>
         </div>
       )}
-      {supported && progress === null && installed === true && (
+      {progress === null && installed === true && (
         <div class="row">
           <span class="ok">Installed.</span>
           <button class="button danger small-button" onClick={remove}>
@@ -75,7 +72,7 @@ function PackRow({ pack }: { pack: Pack }) {
           </button>
         </div>
       )}
-      {supported && progress === null && installed === false && (
+      {progress === null && installed === false && (
         <div class="row">
           <button class="button" onClick={install}>
             Install ({pack.sizeMB} MB)

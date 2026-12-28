@@ -11,22 +11,30 @@ translation often misses the point (Japanese especially); YouTube's version show
 
 | Option | Cost | Notes |
 | --- | --- | --- |
-| Built-in browser translator (default) | Free | Runs on your device. Chrome or Edge 138+. Downloads a language pack the first time you use a language pair. |
-| Built in, in the [desktop app](../apps/desktop/README.md#the-built-in-translator) (default there) | Free | Runs on your PC with the models Mozilla makes for Firefox, about 55 languages. Each is a download of 11 to 50 MB, once. |
+| Built in, in Chrome or Edge 138+ (default) | Free | The browser's own translator, on your device. Downloads a language pack the first time you use a language pair. |
+| Built in, in Firefox, LibreWolf and the [desktop app](../apps/desktop/README.md#the-built-in-translator) (default there) | Free | Runs on your computer with the models Mozilla makes for Firefox, about 55 languages. Each is a download of 11 to 50 MB, once: in Firefox, press Download in Settings → Translation. |
 | [LibreTranslate](https://libretranslate.com) | Free if you host it | Open source. Run it with `docker run -p 5000:5000 libretranslate/libretranslate`, or use any instance. |
 | [DeepL](https://www.deepl.com/pro-api) | Free tier: 500k characters per month | High quality. Needs an API key. |
 | AI model | Depends on the model | Uses the model you set up below. Good with slang and context. |
 
 **AI explanations** are optional. They explain a word or line in context. The model also sees the few
 subtitle lines before and after (within the same scene), so it can tell who "he" is or which meaning of a
-word fits. AI translation uses them the same way, and DeepL gets them as context.
+word fits. AI translation gets up to eight lines before and three after, and DeepL gets the same as context.
+A subtitle in two rows is translated as one piece, unless the rows belong to two speakers.
+
+With a subtitle track, the lines of the next 20 seconds are translated while the video plays, so a translation is
+there when its line shows. An AI model gets up to eight of them in one request: that costs less, and it translates them better, since it sees
+the conversation as a whole (table below). The
+other translators get a sentence that runs over two or three subtitles as a whole, and Glossa divides the
+translation over them.
 
 | Option | Cost | Notes |
 | --- | --- | --- |
 | Built into the browser | Free, on your device | Chrome's own model (Gemini Nano). Chrome 138+ on a computer with 22 GB free disk space and a GPU with more than 4 GB of memory or 16 GB of RAM. Writes English, Spanish, Japanese, German and French. |
-| Glossa's on-device model | Free, on your device | Downloads [Qwen3.5](https://huggingface.co/Qwen) once and runs it on your graphics card with [WebLLM](https://github.com/mlc-ai/web-llm), even offline. Pick Standard (1.1 GB, recommended), Large (2.4 GB, needs about 4 GB of GPU memory) or Best (5.1 GB, needs about 8 GB). Chrome and Edge only for now. |
+| Glossa's on-device model | Free, on your device | Downloads [Qwen3.5](https://huggingface.co/Qwen) once and runs it on your graphics card with [WebLLM](https://github.com/mlc-ai/web-llm), even offline. Pick Standard (1.1 GB, recommended), Large (2.4 GB, needs about 4 GB of GPU memory) or Best (5.1 GB, needs about 8 GB). Chrome and Edge only: it needs WebGPU, which LibreWolf turns off and Firefox doesn't have everywhere. |
 | Claude (Anthropic) | Pay per use | Paste an API key from [console.anthropic.com](https://console.anthropic.com). Defaults to Claude Sonnet 5.6. The best explanations, at about $0.002 each. |
-| Ollama, LM Studio or another server | Free if you run it | Any OpenAI-compatible server: [Ollama](https://ollama.com) (`http://localhost:11434`), [LM Studio](https://lmstudio.ai) (`http://localhost:1234/v1`), OpenRouter, a vLLM server, and so on. Good models: `gemma4:e4b` (best in our Japanese test), `qwen3.5:9b` or `qwen3.5:4b`. |
+| ChatGPT, Gemini, DeepSeek and others | Mostly pay per use | OpenAI, Google Gemini, DeepSeek, Mistral, Groq or OpenRouter. Pick the service, open the link to its page for API keys and paste the key. A ChatGPT subscription doesn't include one. |
+| Ollama or LM Studio | Free if you run it | [Ollama](https://ollama.com) (`http://localhost:11434`), [LM Studio](https://lmstudio.ai) (`http://localhost:1234/v1`) or any other OpenAI-compatible server. **Find my models** lists what's installed. Good models: `gemma4:e4b` (best in our Japanese test), `qwen3.5:9b` or `qwen3.5:4b`. |
 
 How local models compare on Japanese → English (40 lines and words from
 `packages/core/eval/ja-en.json`, through Ollama on an RTX 3070 with 8 GB, October 2026):
@@ -60,6 +68,35 @@ models are not clearly better than `gemma4:e4b`, only slower on an 8 GB card, so
 recommendation. With 16 GB or more of video memory, `gemma4:26b-a4b` or `gemma4:31b` fit entirely and are
 worth trying; nobody has measured them on such a card yet.
 
+How much context helps (67 lines nobody can translate right alone: he or she, du or Sie, names, split sentences;
+`eval:context`, December 2026, best and worst of two or three runs):
+
+| Model | Up to 0.5.0 (3 lines before, 2 after) | 8 before, 3 after | Up to eight lines in one request |
+| --- | --- | --- | --- |
+| `gemma4:e4b` | 43 | 48–51 | 57–60 |
+| `qwen3.5:9b` | 35 | 39–43 | 48–50 |
+| `qwen3.5:4b` | 34 | 38–41 | 49–51 |
+| `gemma4:e2b-it-qat` | 31–32 | 35–37 | 47–49 |
+| `claude-sonnet-5-6` (one run) | – | 67 | 66 |
+| `claude-haiku-5-5` (one run) | – | 53 | 61 of 65 |
+| `Hy-MT3-1.8B` (Q4_K_M) | 32–33 | 40–43 | Takes single lines only |
+
+The Claude rows are corrected by hand: the check failed nine right answers such as "I wonder why she…", which it now
+lets through. The rows above them weren't recounted.
+
+Tencent's [Hy-MT3 1.8B](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF) is the fastest of them (0.08 s a line, 1.7 GB of
+graphics memory), but its Hungarian is poor. Pulled into Ollama 0.40.3 it gets a broken template and answers
+nonsense. A copy made with `ollama create hy-mt3-fixed -f Modelfile` works:
+
+```
+FROM hf.co/tencent/Hy-MT3-1.8B-GGUF:Q4_K_M
+TEMPLATE """<｜hy_begin▁of▁sentence｜>{{ if .System }}{{ .System }}<｜hy_place▁holder▁no▁3｜>{{ end }}<｜hy_User｜>{{ .Prompt }}<｜hy_Assistant｜>"""
+PARAMETER stop "<｜hy_place▁holder▁no▁2｜>"
+PARAMETER top_p 0.6
+PARAMETER top_k 20
+PARAMETER repeat_penalty 1.05
+```
+
 How Claude models compare on explanations (77 words and lines in 27 languages from `explain.json`, December 2026).
 Two Claude models judged the answers without seeing which model wrote them, so the counts are a guide:
 
@@ -70,7 +107,7 @@ Two Claude models judged the answers without seeing which model wrote them, so t
 | `claude-haiku-5-5` at medium effort (Glossa sends low) | 62 / 47 of 77 | 2.7 s | $0.0003 |
 
 Both sections have a **Test** button. Ollama normally refuses requests from browser extensions; Glossa
-handles that for you in Chrome and Edge. If you still get a 403 (for example in Firefox), set the environment
+handles that for you once you allow it to reach Ollama, in Firefox too. If you still get a 403, set the environment
 variable `OLLAMA_ORIGINS=chrome-extension://*,moz-extension://*` and restart Ollama.
 
 The on-device models aren't part of the extension download, which stays small for people who don't use
@@ -81,7 +118,7 @@ mistakes than Claude or a bigger model on your own server, so treat their explan
 everyone's Glossa at it; nothing leaves your network, and there is nothing to build.
 
 - *Ollama:* start it with the environment variable `OLLAMA_HOST=0.0.0.0` so other devices can reach it. In
-  each person's Glossa, choose **Ollama, LM Studio or another server** and enter
+  each person's Glossa, choose **Ollama or LM Studio, on your computer** and enter
   `http://<that computer's address>:11434`.
 - *LibreTranslate:* `docker run -p 5000:5000 libretranslate/libretranslate`, then pick LibreTranslate and
   enter `http://<that computer's address>:5000`.

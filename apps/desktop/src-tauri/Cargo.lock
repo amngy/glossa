@@ -1515,9 +1515,11 @@ dependencies = [
 name = "glossa-desktop"
 version = "0.5.0"
 dependencies = [
+ "brotli",
+ "brotli-decompressor",
  "flate2",
- "fxtranslate",
  "glossa-network",
+ "glossa-translator",
  "keyring",
  "libloading",
  "serde",
@@ -1535,6 +1537,13 @@ dependencies = [
 [[package]]
 name = "glossa-network"
 version = "0.0.0"
+
+[[package]]
+name = "glossa-translator"
+version = "0.0.0"
+dependencies = [
+ "fxtranslate",
+]
 
 [[package]]
 name = "gobject-sys"

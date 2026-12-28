@@ -53,6 +53,11 @@ export class DesktopController extends SubtitleController {
     if (this.held.take(event, this.player.onlyHeld, !!this.store.get().live)) this.show(event);
   }
 
+  /** What plays on the PC, or the window in front, changed. */
+  mediaChanged(): void {
+    this.wake();
+  }
+
   /** The mouse moved, at this place in the window (it's click-through, so this comes from polling the cursor). */
   pointerMoved(x: number, y: number): void {
     const width = window.innerWidth;
@@ -73,7 +78,7 @@ export class DesktopController extends SubtitleController {
     const box = state.box;
     const now = performance.now();
     const player = this.player;
-    if (this.transcribing || player.paused) player.poll();
+    player.follow(this.transcribing);
     // Lines are placed by the clock, which goes on while the app is paused.
     const stopped = player.appStoppedAt;
     if (stopped !== null && !this.stopRecorded) this.clock.record(Date.now(), stopped, 0);
@@ -105,6 +110,7 @@ export class DesktopController extends SubtitleController {
     this.closeCard(false);
     this.reviewing = true;
     this.player.showTime(cue.start + 0.01);
+    this.wake();
   }
 
   private currentIndex(): number {

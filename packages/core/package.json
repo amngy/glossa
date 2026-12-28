@@ -14,16 +14,17 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "eval": "jiti eval/translate.ts",
+    "eval:context": "jiti eval/context.ts",
     "eval:gloss": "jiti eval/gloss.ts",
     "eval:explain": "jiti eval/explain.ts"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "0.133.0",
     "budoux": "0.9.3",
     "pinyin-pro": "3.29.4",
     "wanakana": "5.3.1"
   },
   "devDependencies": {
+    "@anthropic-ai/sdk": "0.133.0",
     "@types/node": "^24.19.2",
     "jiti": "2.7.0",
     "typescript": "5.9.3",

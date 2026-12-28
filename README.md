@@ -75,5 +75,5 @@ In the Windows app's settings, go to **Browser extension** and press **Set up**.
 [Build it yourself](docs/development.md) · [Report a problem](https://github.com/amngy/glossa/issues) ·
 [Contribute](CONTRIBUTING.md)
 
-<sub>[AGPL-3.0-or-later](LICENSE). Dictionary entries come from [Wiktionary](https://en.wiktionary.org)
+<sub>[AGPL-3.0-or-later](LICENSE). Dictionary entries come from [Wiktionary](https://www.wiktionary.org)
 ([CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)).</sub>

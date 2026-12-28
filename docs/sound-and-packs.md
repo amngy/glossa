@@ -6,22 +6,25 @@
 
 For videos with no subtitles at all. Install a speech pack in Settings → Optional packs, open the video,
 click Glossa's toolbar button, pick the language being spoken and press **Transcribe this video's audio**.
-Glossa asks once for permission to listen to tab audio. The video keeps playing as usual. That one button
+Chrome and Edge ask once for permission to listen to tab audio. The video keeps playing as usual. That one button
 also starts Glossa on the page, and Glossa remembers the spoken language for each site. After the first
 time, <kbd>Alt</kbd>+<kbd>T</kbd> starts or stops it without the popup (change the key at
-`chrome://extensions/shortcuts`). The browser only lets Glossa listen after a click or a shortcut, so it
+`chrome://extensions/shortcuts`; not in Firefox). The browser only lets Glossa listen after a click or a shortcut, so it
 never starts listening by itself.
 
-- **On your device.** The tab's audio goes to Whisper running as WebAssembly on your CPU. Nothing is sent
+- **On your device.** The tab's audio goes to a speech model (NVIDIA's Parakeet or OpenAI's Whisper, whichever
+  pack you installed) running as WebAssembly on your CPU. Nothing is sent
   anywhere, and the audio isn't saved. Only the lines of text are kept, for as long as the page is open;
   on YouTube they're also saved in the browser (see below).
-- **Or Chrome's built-in recognition (Google Chrome only).** Instead of a Whisper pack, turn on "Use
+- **Or Chrome's built-in recognition (Google Chrome only).** Instead of a speech pack, turn on "Use
   Chrome's built-in speech recognition" in Settings → Optional packs and download its language pack (about
   60 MB, from Google, once per language). It runs on your device, the engine behind Chrome's Live Caption;
   Glossa never uses Chrome's cloud recognizer. Brave and Chromium offer the download but never finish it.
   No Arabic.
-- **A few seconds behind.** Glossa cuts the audio at pauses and recognises each piece, so a line shows up
-  after it was spoken. Use the previous-line key (<kbd>A</kbd>) or rewind to read it, or turn on "Pause
+- **A few seconds behind.** Glossa cuts the audio at pauses in the speech and recognises each piece, so a
+  line shows up after it was spoken. A small voice detector
+  ([Silero VAD](https://github.com/snakers4/silero-vad), MIT, part of Glossa) finds the speech, also in quiet
+  videos, and leaves out music and noise. Use the previous-line key (<kbd>A</kbd>) or rewind to read it, or turn on "Pause
   after every line", which then pauses as each line arrives. Pieces of one sentence cut by short pauses
   are joined, so the sentence is translated as a whole. Rewinding shows the lines already heard; that
   part isn't recognised or translated again.
@@ -33,11 +36,23 @@ never starts listening by itself.
   aren't saved. Settings → Optional packs → "Delete saved transcripts" removes them. While the transcript
   is shown, the download button in Glossa's toolbar saves its lines as a `.vtt` subtitle file, which Glossa
   (or any player) can load again.
-- **Accuracy.** Small models make mistakes. Eight short Japanese sentences played through a tab: the base
-  model got three exactly right and tiny one or two; the rest sounded right but had the wrong kanji or
-  words. Expect more from clear speech without music. Whisper can also invent text for music or noise.
-- **Speed.** About 5× faster than real time with the base model and 9× with tiny on one desktop CPU
-  thread, so it keeps up with a video. On a slow computer it falls behind and skips what it can't process.
+- **Accuracy.** Install the pack for your language if there is one: with several installed, Glossa uses the best one that
+  knows the language. Wrong, missed and made-up words in our test recordings (one each, two
+  in Japanese, where it's characters):
+
+  | | Whisper base | Parakeet |
+  | --- | --- | --- |
+  | English talk show | 18 % | 6 % |
+  | The same with music as loud as the voices | 31 % | 10 % |
+  | German, read | 21 % | 5 % |
+  | Hungarian, read | 70 % | 12 % |
+  | Japanese talks | 37–40 % | 16–23 % |
+
+  Whisper can also repeat itself in a loop; Glossa then stops it and tries the piece again in two halves.
+- **Speed.** Eight seconds of speech take Parakeet about 0.8 seconds on four processor threads and Whisper base 2.5.
+  Glossa uses half of the processor's threads, four at most; Firefox only allows one, which is about a third as fast.
+  On a slow computer it falls behind and skips what it can't process. Parakeet takes about 4 seconds to start and
+  up to 1.8 GB of memory while it listens.
 - **Ahead of time on YouTube (experimental).** Turn on "transcribe ahead" in Settings → Optional packs.
   Glossa then reads the audio YouTube's player has already downloaded, usually seconds to half a minute
   before it plays, so lines can be ready before they're spoken. No tab capture and no extra download:
@@ -74,7 +89,11 @@ never starts listening by itself.
   is spoken and until its translation is there; Settings → General can show it always or turn it off. It uses
   your translator: an AI model glosses the pieces in one request, other translators translate each piece on
   its own (with DeepL that uses more of your quota).
-- **Chrome and Edge only** for now. Firefox has no tab audio capture for extensions.
+- **In Firefox and LibreWolf**, extensions can't listen to a tab, so Glossa takes the sound from the video itself. That
+  means only the video's sound, not the rest of the page. A video whose sound comes from another server that doesn't
+  allow it, or is protected (DRM), gives silence there, and Glossa says so. Transcribing ahead on YouTube works the same way as in
+  Chrome; for plain MP4 files on other sites it hasn't been tried. The desktop companion and Chrome's recognition don't work there. All this has been
+  tried in Firefox 162 with LibreWolf's settings on test pages, one of them a stand-in for YouTube, not on the real site.
 - Pages with protected video (DRM) may give silence. That isn't verified here.
 
 ## Optional packs
@@ -87,13 +106,23 @@ pack in the same place to free the space. Packs are data only; the extension nev
 | Pack | Size | From | Used for |
 | --- | --- | --- | --- |
 | Japanese readings | 17 MB | jsDelivr (npm `@sglkc/kuromoji`, IPAdic) | Furigana over kanji, or romaji |
-| Speech recognition (tiny) | 44 MB | Hugging Face (`onnx-community/whisper-tiny`) | Subtitles from sound |
-| Speech recognition (base) | 80 MB | Hugging Face (`onnx-community/whisper-base`) | Subtitles from sound, more accurate |
+| Speech recognition (European languages) | 672 MB | Hugging Face (`csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8`) | Subtitles from sound: Bulgarian, Croatian, Czech, Danish, Dutch, English, Estonian, Finnish, French, German, Greek, Hungarian, Italian, Latvian, Lithuanian, Maltese, Polish, Portuguese, Romanian, Russian, Slovak, Slovenian, Spanish, Swedish, Ukrainian |
+| Speech recognition (Japanese) | 656 MB | Hugging Face (`csukuangfj/sherpa-onnx-nemo-parakeet-tdt_ctc-0.6b-ja-35000-int8`) | Subtitles from sound in Japanese |
+| Speech recognition (tiny) | 44 MB | Hugging Face (`onnx-community/whisper-tiny`) | Subtitles from sound, nearly all languages |
+| Speech recognition (base) | 80 MB | Hugging Face (`onnx-community/whisper-base`) | The same, more accurate |
 | Offline voice | 207 MB | Hugging Face (`open-world-group/Supertonic-3-ONNX`) | Listen, when your system has no voice for the language |
+
+The European and Japanese speech packs are NVIDIA's [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3)
+and [Parakeet TDT-CTC 0.6B Japanese](https://huggingface.co/nvidia/parakeet-tdt_ctc-0.6b-ja), both under CC BY 4.0,
+converted to 8-bit ONNX files by the sherpa-onnx project.
 
 The offline voice is [Supertonic 3](https://huggingface.co/open-world-group/Supertonic-3-ONNX) by Supertone, in a
 third-party repackaging. Its weights are under the OpenRAIL-M licence, which restricts what they may be used for;
-it isn't an open-source licence like Glossa's. It speaks 31 languages, not Chinese. Chrome and Edge only.
+it isn't an open-source licence like Glossa's. It speaks 31 languages, not Chinese.
+
+**Voices your system already has** are used first, and Settings only suggests the pack when there is none. On Windows, add one
+under **Settings → Time & language → Speech → Add voices**, then restart the browser. LibreWolf hides installed voices
+from websites; Glossa asks for them from its own page, so they work there too.
 
 ## Desktop companion (optional, Windows)
 

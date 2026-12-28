@@ -70,10 +70,8 @@ pub fn run() {
             keyboard::keyboard_reserve,
             media::media_pause,
             media::media_resume,
-            media::media_resumed,
-            media::media_state,
+            media::media_watch,
             screen::screen_use,
-            screen::window_in_front,
             secrets::secrets_get,
             secrets::secrets_set,
             translate::translator_status,
@@ -88,6 +86,8 @@ pub fn run() {
         ])
         .setup(|app| {
             screen::keep_above(app.handle());
+            screen::watch_mouse(app.handle());
+            media::watch(app.handle());
             extension::update(app.handle());
             words::register();
 

@@ -36,14 +36,14 @@ yourself:
    `-chrome.zip` (Chrome, Edge, Brave), or the one for Firefox (see step 3).
 2. **Chrome, Edge or Brave:** unzip it into a folder you will keep. Open `chrome://extensions` (or
    `edge://extensions`), turn on **Developer mode**, click **Load unpacked**, and choose that folder.
-3. **Firefox** (140 or newer): if the release has a file ending in `-firefox.xpi`, it's signed by Mozilla.
+3. **Firefox** (140 or newer) **or LibreWolf:** if the release has a file ending in `-firefox.xpi`, it's signed by Mozilla.
    Download it, then on Firefox's **Add-ons and themes** page click the gear, choose **Install Add-on From
    File** and pick it. Do the same for a new version. With only the `-firefox.zip`, open
    `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on**, and choose the zip. Firefox removes
-   temporary add-ons when it closes, so load it again after a restart.
+   temporary add-ons when it closes, so load it again after a restart; your settings and downloads are kept.
 
 The settings page opens when you install Glossa. Pick your native language, then open any YouTube video
-that has subtitles.
+that has subtitles. In Firefox, also download your languages for the built-in translator: **Settings → Translation**.
 
 Unless the desktop app set it up, Glossa doesn't update itself. To update in Chrome, Edge or Brave, replace the
 folder's contents with the new zip's and click the reload button on the extensions page.

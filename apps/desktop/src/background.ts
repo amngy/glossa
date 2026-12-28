@@ -103,12 +103,19 @@ export function startBackground(): void {
       const key = `t|${settings.translator}|${settings.ai.provider}:${settings.ai.model}|${request.from}>${request.to}|${request.text}${context}`;
       return cached(key, async () => (await createTranslator()).translate(request));
     },
-    lookup: ({ word, lang }) => cached(`d|${lang}|${word}`, () => dictionary.lookup(word, lang)),
+    async translateLines(request) {
+      const [model, settings] = await Promise.all([createChatModel(), getSettings()]);
+      if (!model) throw new Error('Choose an AI model in Glossa’s settings to translate with AI.');
+      const aiModel = settings.ai.provider === 'on-device' ? settings.ai.onDeviceModel : settings.ai.model;
+      return cached(`tl|${settings.ai.provider}:${aiModel}|${JSON.stringify(request)}`, () => new LlmTranslator(model).translateLines(request));
+    },
+
+    lookup: ({ word, lang, to }) => cached(`d|${lang}>${to}|${word}`, () => dictionary.lookup(word, lang, to)),
     async lookupAi({ word, lang }) {
       const [model, settings] = await Promise.all([createChatModel(), getSettings()]);
       if (!model) throw new Error('Choose an AI model in Glossa’s settings.');
       return cached(`da|${model.name}|${settings.nativeLanguage}|${lang}|${word}`, () =>
-        new LlmDictionary(model, settings.nativeLanguage).lookup(word, lang),
+        new LlmDictionary(model).lookup(word, lang, settings.nativeLanguage),
       );
     },
     async explain(request) {
@@ -129,6 +136,7 @@ export function startBackground(): void {
         .explain({ kind: 'word', word: 'amigos', sentence: '¡Hola, amigos!', lang: 'es', explainIn: settings.nativeLanguage })
         .catch((error: unknown) => Promise.reject(describeError(error)));
     },
+    aiModels: notHere,
     async testTranslator() {
       const settings = await getSettings();
       return (await createTranslator())
@@ -151,7 +159,11 @@ export function startBackground(): void {
     // Pinyin is built in; Japanese readings need the extension's pack, which isn't here yet.
     readings: ({ text, lang }) => (baseLanguage(lang) === 'zh' ? Promise.resolve(chineseReadings(text)) : notHere()),
     // The offline voice pack isn't here: Listen uses the system's own voices.
-    speak: async () => false,
+    speak: async () => ({ spoken: false, pack: false }),
+    // The overlay asks the app itself (translator.ts).
+    font: notHere,
+    translatorStatus: notHere,
+    translatorTranslate: notHere,
     onDeviceStatus: notHere,
     onDeviceDownload: notHere,
     onDeviceDelete: notHere,

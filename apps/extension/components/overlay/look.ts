@@ -1,11 +1,9 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { Settings } from '@/lib/settings';
+import { ownColors, SEE_THROUGH } from './subtitle-styles';
 
 /** The word card and the toolbar grow with the subtitles, but don't shrink: their text is as small as it should get. */
 export const controlScale = ({ fontScale }: Settings): number => Math.max(1, fontScale);
-
-/** Below this the panel hardly helps, so the text gets a dark edge. */
-const SEE_THROUGH = 0.7;
 
 const moreContrast = globalThis.matchMedia?.('(prefers-contrast: more)');
 
@@ -18,8 +16,15 @@ export function useLook(settings: Settings): { classes: string; style: Record<st
     return () => moreContrast?.removeEventListener('change', update);
   }, []);
   const high = settings.highContrast || system;
+  return lookOf(settings, high);
+}
+
+export function lookOf(settings: Settings, high: boolean): { classes: string; style: Record<string, string> } {
+  const style = { '--glossa-solid': String(settings.panelOpacity), '--glossa-scale': String(controlScale(settings)) };
+  // High contrast replaces the style and the viewer's own colours.
+  if (high) return { classes: ' glossa-high-contrast', style };
   return {
-    classes: `${high ? ' glossa-high-contrast' : ''}${!high && settings.panelOpacity < SEE_THROUGH ? ' glossa-see-through' : ''}`,
-    style: { '--glossa-solid': String(settings.panelOpacity), '--glossa-scale': String(controlScale(settings)) },
+    classes: ` glossa-style-${settings.subtitleStyle}${settings.panelOpacity < SEE_THROUGH ? ' glossa-see-through' : ''}`,
+    style: { ...style, ...ownColors(settings) },
   };
 }
