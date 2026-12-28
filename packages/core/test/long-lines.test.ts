@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lineLength, LongLine, splitCue, splitLine } from '../src';
+import { lineLength, liveGuess, LongLine, splitCue, splitLine } from '../src';
 
 // What Chrome's recogniser gave for 12 s of nonstop talk: no full stop, no comma.
 const TALK =
@@ -35,6 +35,20 @@ describe('splitLine', () => {
     expect(parts[0]!.start).toBe(10);
     expect(parts.at(-1)!.end).toBeCloseTo(30);
     parts.slice(1).forEach((part, i) => expect(part.start).toBe(parts[i]!.end));
+  });
+});
+
+describe('liveGuess', () => {
+  it('shows the newest line of speech that goes on without a pause', () => {
+    const shown = liveGuess([{ start: 0, end: 8, text: TALK }], 'en');
+    expect(shown).toBe(splitLine(TALK, 'en').at(-1));
+    expect(TALK.endsWith(shown)).toBe(true);
+    expect(lineLength(shown)).toBeLessThanOrEqual(110);
+  });
+
+  it('joins a short guess and shows all of it', () => {
+    expect(liveGuess([{ start: 0, end: 1, text: 'this is' }, { start: 1, end: 2, text: 'fine' }], 'en')).toBe('this is fine');
+    expect(liveGuess([], 'en')).toBe('');
   });
 });
 

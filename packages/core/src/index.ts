@@ -33,6 +33,7 @@ export {
   MediaClock,
   mixToMono,
   placeSpokenLines,
+  liveGuess,
   segmentsToCues,
   type EndpointOptions,
   type Listener,

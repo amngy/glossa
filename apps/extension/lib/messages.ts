@@ -57,7 +57,7 @@ export interface MessageMap {
    */
   asrStart: { request: { tabId: number; streamId?: string; src?: string; fromTab?: boolean; language: string; pack: string; phrases?: string[] }; response: null };
   asrStop: { request: null; response: null };
-  /** Pauses recognition while the viewer replays a part that was already transcribed. */
+  /** Pauses recognition while the viewer replays a part that was already transcribed, or an ad plays. */
   asrHold: { request: { hold: boolean }; response: null };
   /** Starts the desktop companion if needed and returns its engines' names. Needs the nativeMessaging permission. */
   companionPing: { request: null; response: { engine: string; live?: string } };
