@@ -14,6 +14,8 @@ never starts listening by itself.
 
 If Chrome only gets that permission after you already used Glossa on a tab (for example while installing a speech
 pack), it refuses that tab until it is opened again. Glossa then says so and offers to reopen it.
+A YouTube tab that was open while Glossa was installed, updated or reloaded has none of Glossa on it yet, so
+Glossa reloads it once before it starts.
 
 - **On your device.** The tab's audio goes to a speech model (NVIDIA's Parakeet or OpenAI's Whisper, whichever
   pack you installed) running as WebAssembly on your CPU. Nothing is sent

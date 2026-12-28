@@ -34,6 +34,24 @@ export function isYouTube(url: string | undefined): boolean {
   }
 }
 
+/** Answered by Glossa on a YouTube page, so that one without it can be told apart. */
+export const PING = { glossaPing: true } as const;
+
+/**
+ * A YouTube tab that was open while Glossa was installed, updated or reloaded has none of it, and what is sent
+ * there is dropped without a word. Reloading the tab once brings it back.
+ */
+async function ensureOnYouTube(tabId: number): Promise<void> {
+  const answers = () => browser.tabs.sendMessage(tabId, PING).then((answer) => answer === true, () => false);
+  if (await answers()) return;
+  await browser.tabs.reload(tabId);
+  for (let tries = 0; tries < 200; tries++) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    if (await answers()) return;
+  }
+  throw new Error('Glossa couldn’t start on this page. Reload the tab and try again.');
+}
+
 /**
  * Look-ahead reads the audio YouTube's player has buffered, or the audio of a plain video file (`directSrc`,
  * from `findDirectVideo`), so it needs no tab capture.
@@ -88,6 +106,7 @@ export async function startTranscribing(
   const pack = (await installedSpeechPack(language))?.id;
   void rememberSpokenLanguage(tab.url, language);
   if (language !== settings.spokenLanguage) void updateSettings({ spokenLanguage: language });
+  if (isYouTube(tab.url)) await ensureOnYouTube(tabId);
   if (usesLookAhead(tab, settings, directSrc) && (pack || settings.companion)) {
     if (directSrc) {
       await startOnTab(tabId);
@@ -102,7 +121,7 @@ export async function startTranscribing(
     return;
   }
   const streamId = await tabStream(tabId);
-  // Other sites need Glossa's overlay started first; YouTube's is always there.
+  // Other sites need Glossa's overlay started first.
   if (!isYouTube(tab.url)) await startOnTab(tabId);
   const phrases = settings.chromeSpeech ? speechPhrases(tab.title, await getVocab(), language) : undefined;
   await asrStart({ tabId, streamId, language, pack: (settings.chromeSpeech ? CHROME_SPEECH : pack) ?? '', phrases });

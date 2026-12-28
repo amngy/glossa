@@ -1,6 +1,6 @@
 import '@/components/overlay/style.css';
 import './host.css';
-import { createShadowRootUi, defineContentScript } from '#imports';
+import { browser, createShadowRootUi, defineContentScript } from '#imports';
 import { render } from 'preact';
 import { Overlay } from '@/components/overlay/Overlay';
 import { initialState } from '@/components/overlay/state';
@@ -8,12 +8,16 @@ import { provideTranslator } from '@/lib/local-translator';
 import { loadOverlayFontFor, loadStyleFont } from '@/lib/overlay-font';
 import { getSettings } from '@/lib/settings';
 import { createStore } from '@/lib/store';
+import { PING } from '@/lib/transcribe';
 import { YouTubeController } from './controller';
 
 export default defineContentScript({
   matches: ['*://www.youtube.com/*', '*://m.youtube.com/*'],
   cssInjectionMode: 'ui',
   async main(ctx) {
+    browser.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) => {
+      if ((message as Partial<typeof PING> | null)?.glossaPing) sendResponse(true);
+    });
     provideTranslator();
     const store = createStore(initialState(await getSettings()));
     loadOverlayFontFor(store);
