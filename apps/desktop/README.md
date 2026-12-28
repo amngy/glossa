@@ -46,7 +46,7 @@ Glossa has no window of its own. Its icon by the clock has a menu: **Start** or 
 - **Subtitle styles, your own colors, text size, background and high contrast** are in Settings, under **Look**.
   The history window keeps its page colors.
 - **The toolbar** shows when the mouse is near the subtitles, and only within half a minute of the last line.
-  Drag "Glossa" to move the subtitles up or down.
+  Drag "Glossa" to move the subtitles up or down, as far as the very bottom of the screen.
 - **An app stays silent for Glossa?** Set **Listen to** in Settings to the output device. Microsoft Teams is
   [reported](https://github.com/microsoft/Windows-classic-samples/issues/414) to need this.
 - **When the sound pauses,** the last line stays on screen, and the sentence goes on where it stopped. The line

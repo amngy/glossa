@@ -130,6 +130,8 @@ export interface OverlayState {
    * The bar catches the mouse even while it's hidden, so the subtitles sit above it.
    */
   controlsHeight: number;
+  /** The subtitles can be dragged below their usual spot, down to the screen's edge (the desktop app). */
+  toScreenEdge?: boolean;
   /** The mouse is over the subtitles (with a short grace period after it leaves). */
   hovering: boolean;
   adShowing: boolean;

@@ -83,21 +83,21 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
-  min-height: calc(var(--glossa-font-size) * (3 + var(--glossa-air)));
+  min-height: calc(var(--glossa-font-size) * (3 + var(--glossa-air)) - var(--glossa-past-edge, 0px));
   pointer-events: none;
 }
 
 .glossa-growing .glossa-room-translated {
-  min-height: calc(var(--glossa-font-size) * (5.1 + var(--glossa-air)));
+  min-height: calc(var(--glossa-font-size) * (5.1 + var(--glossa-air)) - var(--glossa-past-edge, 0px));
 }
 
 /* The room grows with the row, or the empty part would take up the meaning and the word would move down. */
 .glossa-growing.glossa-has-meaning .glossa-room {
-  min-height: calc(var(--glossa-font-size) * (3 + var(--glossa-air) + var(--glossa-meaning-room)));
+  min-height: calc(var(--glossa-font-size) * (3 + var(--glossa-air) + var(--glossa-meaning-room)) - var(--glossa-past-edge, 0px));
 }
 
 .glossa-growing.glossa-has-meaning .glossa-room-translated {
-  min-height: calc(var(--glossa-font-size) * (5.1 + var(--glossa-air) + var(--glossa-meaning-room)));
+  min-height: calc(var(--glossa-font-size) * (5.1 + var(--glossa-air) + var(--glossa-meaning-room)) - var(--glossa-past-edge, 0px));
 }
 
 .glossa-growing .glossa-current,
@@ -216,11 +216,11 @@ rt {
 
 /* The subtitles hang from the bottom, so they're let down by what the row grew: the word stays where it was. */
 .glossa-has-meaning {
-  margin-bottom: calc(var(--glossa-font-size) * var(--glossa-meaning-room) * -1);
+  margin-bottom: calc(-1 * min(var(--glossa-font-size) * var(--glossa-meaning-room), var(--glossa-from-edge, 100vh)));
 }
 
 .glossa-has-meaning-above {
-  margin-bottom: calc(var(--glossa-font-size) * 0.72 * var(--glossa-meaning-room) * -1);
+  margin-bottom: calc(-1 * min(var(--glossa-font-size) * 0.72 * var(--glossa-meaning-room), var(--glossa-from-edge, 100vh)));
 }
 
 .glossa-meaning {

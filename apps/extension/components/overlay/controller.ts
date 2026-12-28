@@ -45,7 +45,7 @@ import { downloadPage, downloadsInSettings } from '@/lib/local-translator';
 import { sendMessage } from '@/lib/messages';
 import { noVoice, speak as speakAloud } from '@/lib/speech';
 import { hearVideo } from '@/lib/page-audio';
-import { MAX_SUBTITLE_POSITION, updateSettings, watchSettings, type Settings, type TranslationDisplay } from '@/lib/settings';
+import { MAX_SUBTITLE_POSITION, SCREEN_EDGE_POSITION, updateSettings, watchSettings, type Settings, type TranslationDisplay } from '@/lib/settings';
 import type { Store } from '@/lib/store';
 import { loadTranscript, saveTranscript } from '@/lib/transcript-store';
 import { getKnown, getVocab, saveWord, setKnown, vocabKey, watchKnown, watchVocab } from '@/lib/vocab-store';
@@ -1647,7 +1647,7 @@ export abstract class SubtitleController {
 
   /** Moves the subtitles while the viewer drags them; `save` stores the position once they let go. */
   moveSubtitles(position: number, save: boolean): void {
-    const subtitlePosition = Math.round(Math.min(MAX_SUBTITLE_POSITION, Math.max(0, position)) * 10) / 10;
+    const subtitlePosition = Math.round(Math.min(MAX_SUBTITLE_POSITION, Math.max(SCREEN_EDGE_POSITION, position)) * 10) / 10;
     this.store.set((state) => ({ settings: { ...state.settings, subtitlePosition } }));
     if (save) void updateSettings({ subtitlePosition });
   }
