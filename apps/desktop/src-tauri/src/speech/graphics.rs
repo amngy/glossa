@@ -1,6 +1,9 @@
-//! Speech recognition on AMD and Intel graphics, through the engine's Vulkan build. A graphics driver can
-//! crash, hang or give wrong results without an error, so the engine runs in a process of its own (Glossa
-//! again, with `HELPER`), and has to get a short recording right, faster than the processor, before it's used.
+//! Runs the speech engine in a process of its own (Glossa again, with `HELPER`), for two reasons. Its model can't
+//! be freed without crashing, so inside Glossa each switch between the graphics card and the processor left one
+//! more in memory; a process gives everything back when it ends. And a graphics driver can crash or hang.
+//!
+//! On AMD and Intel graphics, through the engine's Vulkan build, it can also give wrong results without an error, so
+//! there it has to get a short recording right, faster than the processor, before it's used.
 
 use super::engine::{Heard, Nemotron, Recognizer, Stream};
 use super::parakeet::Word;
@@ -16,7 +19,7 @@ use std::time::{Duration, Instant};
 pub const HELPER: &str = "--speech-engine";
 const LIBRARY: &str = "GLOSSA_ENGINE_LIBRARY";
 const MODEL: &str = "GLOSSA_ENGINE_MODEL";
-/// `graphics` or `processor`.
+/// `nvidia`, `graphics` or `processor`.
 const DEVICE: &str = "GLOSSA_ENGINE_DEVICE";
 
 /// Loading reads the model, and the first use has the driver compile the engine's programs.
@@ -32,6 +35,8 @@ const WAV_HEADER: usize = 44;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Device {
     Processor,
+    Nvidia,
+    /// AMD or Intel.
     Graphics,
     /// Without the driver's matrix functions (cooperative matrices). With them, Mesa's software driver
     /// recognised nothing from version 26.2 on, without an error; without them, every word was right.
@@ -76,7 +81,13 @@ impl Link {
 
     fn ask(&mut self, kind: u8, payload: &[u8]) -> Result<Vec<Heard>, String> {
         match self.request(kind, payload)? {
-            Answer::Heard(heard) => Ok(heard),
+            Answer::Heard(heard) => {
+                // By now the driver's preparations are over.
+                if !heard.is_empty() {
+                    self.patience = PATIENCE;
+                }
+                Ok(heard)
+            }
             _ => Err("it answered out of turn".into()),
         }
     }
@@ -85,7 +96,7 @@ impl Link {
         use std::sync::mpsc::RecvTimeoutError;
         self.answers.recv_timeout(self.patience).map_err(|error| {
             // A late answer would be taken for the next one's.
-            let _ = self.child.kill();
+            self.end();
             match error {
                 RecvTimeoutError::Timeout => "it stopped answering".into(),
                 RecvTimeoutError::Disconnected => "it stopped unexpectedly".into(),
@@ -103,6 +114,10 @@ pub(super) fn connect(mut command: Command) -> Result<(Link, String), String> {
         command.creation_flags(CREATE_NO_WINDOW);
     }
     let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
+    #[cfg(windows)]
+    if let Err(error) = attach(&child) {
+        eprintln!("The helper process runs with Windows' own settings: {error}");
+    }
     let requests = child.stdin.take().expect("piped");
     let output = child.stdout.take().expect("piped");
     let (sender, answers) = channel();
@@ -127,12 +142,49 @@ pub(super) fn connect(mut command: Command) -> Result<(Link, String), String> {
     }
 }
 
+/// Has Windows end the helper whenever Glossa ends, also by a crash, so that its gigabytes never stay behind. And
+/// keeps the helper at full speed: Windows may slow down processes that have no window.
+#[cfg(windows)]
+fn attach(child: &Child) -> windows::core::Result<()> {
+    use std::os::windows::io::AsRawHandle;
+    use std::sync::OnceLock;
+    use windows::core::PCWSTR;
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::System::JobObjects::{
+        AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+        JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    };
+    use windows::Win32::System::Threading::{
+        ProcessPowerThrottling, SetProcessInformation, PROCESS_POWER_THROTTLING_CURRENT_VERSION, PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
+        PROCESS_POWER_THROTTLING_STATE,
+    };
+    // A handle as a number, since handles can't be shared between threads. Never closed, so it closes with Glossa.
+    static JOB: OnceLock<windows::core::Result<isize>> = OnceLock::new();
+    let process = HANDLE(child.as_raw_handle());
+    let throttling = PROCESS_POWER_THROTTLING_STATE {
+        Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+        ControlMask: PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
+        StateMask: 0,
+    };
+    let job = JOB.get_or_init(|| unsafe {
+        let job = CreateJobObjectW(None, PCWSTR::null())?;
+        let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        SetInformationJobObject(job, JobObjectExtendedLimitInformation, (&raw const limits).cast(), size_of_val(&limits) as u32)?;
+        Ok(job.0 as isize)
+    });
+    unsafe {
+        AssignProcessToJobObject(HANDLE(job.clone()? as *mut _), process)?;
+        SetProcessInformation(process, ProcessPowerThrottling, (&raw const throttling).cast(), size_of_val(&throttling) as u32)
+    }
+}
+
 /// The helper's side of `Link`: an answer, on a line of its own, whatever the engine printed before. False once
 /// Glossa is gone.
 pub(super) fn say(answer: &Answer) -> bool {
-    let line = serde_json::to_string(answer).expect("plain data");
+    let line = format!("\n{}\n", serde_json::to_string(answer).expect("plain data"));
     let mut out = std::io::stdout().lock();
-    writeln!(out, "\n{line}").and_then(|()| out.flush()).is_ok()
+    out.write_all(line.as_bytes()).and_then(|()| out.flush()).is_ok()
 }
 
 /// The next request's kind and content; none once Glossa is gone.
@@ -159,6 +211,10 @@ impl Link {
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
+
+    pub(super) fn works(&mut self) -> bool {
+        matches!(self.child.try_wait(), Ok(None))
+    }
 }
 
 impl Drop for Link {
@@ -167,7 +223,21 @@ impl Drop for Link {
     }
 }
 
-/// An engine in a helper process. It ends with this value, or with Glossa.
+/// Glossa's program, as the helper that `argument` stands for.
+#[cfg(not(test))]
+pub(super) fn program(argument: &str) -> Result<Command, String> {
+    let mut command = Command::new(std::env::current_exe().map_err(|e| e.to_string())?);
+    command.arg(argument);
+    Ok(command)
+}
+
+/// In tests, the program is the tests' own.
+#[cfg(test)]
+pub(super) fn program(argument: &str) -> Result<Command, String> {
+    Ok(tests::command(argument))
+}
+
+/// The first model in a helper process. It ends with this value, or with Glossa.
 pub struct Helper {
     link: Arc<Mutex<Link>>,
     pub device: String,
@@ -175,14 +245,13 @@ pub struct Helper {
 
 impl Helper {
     pub fn start(library: &Path, model: &Path, device: Device) -> Result<Self, String> {
-        let program = std::env::current_exe().map_err(|e| e.to_string())?;
-        let mut command = Command::new(program);
-        command.arg(HELPER);
-        Self::load(command, library, model, device)
-    }
-
-    fn load(mut command: Command, library: &Path, model: &Path, device: Device) -> Result<Self, String> {
-        command.env(LIBRARY, library).env(MODEL, model).env(DEVICE, if device == Device::Processor { "processor" } else { "graphics" });
+        let mut command = program(HELPER)?;
+        let name = match device {
+            Device::Processor => "processor",
+            Device::Nvidia => "nvidia",
+            Device::Graphics | Device::PlainGraphics => "graphics",
+        };
+        command.env(LIBRARY, library).env(MODEL, model).env(DEVICE, name);
         if device == Device::PlainGraphics {
             command.env("GGML_VK_DISABLE_COOPMAT", "1");
         }
@@ -194,12 +263,14 @@ impl Helper {
         Ok(Self { link: Arc::new(Mutex::new(link)), device })
     }
 
-    /// Recognises the recording and returns how long that took. The first time also gets the engine ready
-    /// for speech, so later answers are expected sooner.
+    /// Recognises the recording and returns how long that took.
     pub fn check(&self) -> Result<Duration, String> {
-        let took = check(self)?;
-        self.link.lock().unwrap().patience = PATIENCE;
-        Ok(took)
+        check(self)
+    }
+
+    /// Whether its process still runs. If not, it has to be started again.
+    pub fn works(&self) -> bool {
+        self.link.lock().unwrap().works()
     }
 }
 
@@ -245,12 +316,12 @@ impl Stream for HelperStream {
 pub fn run_helper() {
     let path = |name| std::env::var_os(name).map(PathBuf::from).unwrap_or_default();
     let library = path(LIBRARY);
-    let device = if std::env::var(DEVICE).is_ok_and(|device| device == "graphics") {
-        super::engine::graphics_device(&library)
-    } else {
-        Ok((-1, "processor".into()))
+    let device = match std::env::var(DEVICE).as_deref() {
+        Ok("graphics") => super::engine::graphics_device(&library),
+        Ok("nvidia") => Ok((0, "graphics card".into())),
+        _ => Ok((-1, "processor".into())),
     };
-    let engine = device.and_then(|(index, name)| Ok((Nemotron::load(&library, &path(MODEL), &[index])?, name)));
+    let engine = device.and_then(|(index, name)| Ok((Nemotron::load(&library, &path(MODEL), index)?, name)));
     serve(engine);
 }
 
@@ -393,23 +464,26 @@ pub mod tests {
     #[test]
     fn helper_process() {
         match std::env::var(MODE).as_deref() {
-            Ok("real") => run_helper(),
+            Ok(HELPER) => run_helper(),
+            Ok(crate::speech::parakeet::HELPER) => crate::speech::parakeet::run_helper(),
+            Ok("glossa") => {
+                // Glossa ends without a word to its helper, which is busy.
+                let helper = fake("hang").unwrap();
+                std::thread::spawn(move || helper.open("en").unwrap().push(&[0.0]));
+                std::thread::sleep(Duration::from_millis(100));
+                std::process::exit(0);
+            }
+            Ok("words") => crate::speech::parakeet::tests::serve_fake(),
             Ok("missing") => serve(Err::<(Fake, String), _>("no graphics".into())),
             Ok(mode) => serve(Ok((Fake(mode.into()), "fake".into()))),
             Err(_) => {}
         }
     }
 
-    fn command(mode: &str) -> Command {
+    pub fn command(mode: &str) -> Command {
         let mut command = Command::new(std::env::current_exe().unwrap());
         command.args(["--exact", "speech::graphics::tests::helper_process", "--nocapture"]).env(MODE, mode);
         command
-    }
-
-    /// A helper with the real engine, for the test in mod.rs.
-    #[cfg(windows)]
-    pub fn real(library: &Path, model: &Path, device: Device) -> Result<Helper, String> {
-        Helper::load(command("real"), library, model, device)
     }
 
     fn fake(mode: &str) -> Result<Helper, String> {
@@ -468,10 +542,22 @@ pub mod tests {
         helper.check().unwrap();
     }
 
+    /// The helper would hang for a minute, and holds on to this program's error output until it ends.
+    #[cfg(windows)]
+    #[test]
+    fn a_busy_helper_ends_with_glossa() {
+        let started = Instant::now();
+        command("glossa").stdin(Stdio::null()).output().unwrap();
+        assert!(started.elapsed() < Duration::from_secs(20), "it took {:?}", started.elapsed());
+    }
+
     #[test]
     fn a_crash_a_hang_and_an_error_come_back_as_errors() {
         assert_eq!(fake("missing").err().unwrap(), "no graphics");
-        assert_eq!(fake("crash").unwrap().check().unwrap_err(), "it stopped unexpectedly");
+        let crashing = fake("crash").unwrap();
+        assert!(crashing.works());
+        assert_eq!(crashing.check().unwrap_err(), "it stopped unexpectedly");
+        assert!(!crashing.works());
         assert_eq!(fake("error").unwrap().check().unwrap_err(), "device lost");
         let hanging = fake("hang").unwrap();
         hanging.link.lock().unwrap().patience = Duration::from_millis(300);
@@ -484,7 +570,7 @@ pub mod tests {
     fn graphics_are_used_only_if_right_and_faster_than_the_processor() {
         let verdicts = verdicts("trial");
         let modes = |graphics: &'static str, plain: &'static str, processor: &'static str| {
-            move |device| fake(match device { Device::Graphics => graphics, Device::PlainGraphics => plain, Device::Processor => processor })
+            move |device| fake(match device { Device::Graphics => graphics, Device::PlainGraphics => plain, _ => processor })
         };
         let never = |_| -> Result<Helper, String> { panic!("already decided") };
         for (mode, problem) in [("wrong", "it got a test recording wrong"), ("slow", "it’s slower than the processor"), ("crash", "it stopped unexpectedly")] {
