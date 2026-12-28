@@ -124,7 +124,7 @@ function Listening({ language, saveLanguage }: { language: string; saveLanguage:
   const missing = { speech: status.missingBytes, second: status.secondMissingBytes, japanese: status.japaneseMissingBytes, cleaner: status.cleanerMissingBytes };
   const download = (part: SpeechPart) => {
     setProgress({ done: 0, total: missing[part] });
-    setStatus({ ...status, downloading: true });
+    setStatus({ ...status, downloading: part });
     run(downloadSpeech(part).then(async () => {
       // It's off until it's asked for, and this asks for it.
       if (part === 'cleaner') setPrefs(updatePrefs({ cleaner: true }));
@@ -142,6 +142,7 @@ function Listening({ language, saveLanguage }: { language: string; saveLanguage:
       </button>
     </>
   );
+  const waiting = status.downloading && <span class="muted">One download at a time.</span>;
   const base = language.split('-')[0]!;
   const second = base === 'ja' ? 'japanese' : !language || SECOND_MODEL_LANGUAGES.includes(base) ? 'second' : null;
   const onCard = status.graphics.kind !== 'none' && !prefs.processor && !status.graphicsProblem;
@@ -168,12 +169,15 @@ function Listening({ language, saveLanguage }: { language: string; saveLanguage:
             {willUse(status)}
           </p>
           <div class="row">
-            {status.downloading ? (
+            {status.downloading === 'speech' ? (
               downloading
             ) : (
-              <button class={status.ready ? 'button' : 'button primary'} type="button" onClick={() => download('speech')}>
-                Download
-              </button>
+              <>
+                <button class={status.ready ? 'button' : 'button primary'} type="button" disabled={!!status.downloading} onClick={() => download('speech')}>
+                  Download
+                </button>
+                {waiting}
+              </>
             )}
           </div>
         </>
@@ -202,12 +206,15 @@ function Listening({ language, saveLanguage }: { language: string; saveLanguage:
           </p>
           {missing[second] > 0 ? (
             <div class="row">
-              {status.downloading ? (
+              {status.downloading === second ? (
                 downloading
               ) : (
-                <button class="button" type="button" onClick={() => download(second)}>
-                  Download ({megabytes(missing[second])}, {second === 'japanese' ? 'Hugging Face and GitHub' : 'Hugging Face'})
-                </button>
+                <>
+                  <button class="button" type="button" disabled={!!status.downloading} onClick={() => download(second)}>
+                    Download ({megabytes(missing[second])}, {second === 'japanese' ? 'Hugging Face and GitHub' : 'Hugging Face'})
+                  </button>
+                  {waiting}
+                </>
               )}
             </div>
           ) : (
@@ -227,12 +234,15 @@ function Listening({ language, saveLanguage }: { language: string; saveLanguage:
           </p>
           {status.cleanerMissingBytes > 0 ? (
             <div class="row">
-              {status.downloading ? (
+              {status.downloading === 'cleaner' ? (
                 downloading
               ) : (
-                <button class="button" type="button" onClick={() => download('cleaner')}>
-                  Download and turn on ({megabytes(status.cleanerMissingBytes)}, GitHub)
-                </button>
+                <>
+                  <button class="button" type="button" disabled={!!status.downloading} onClick={() => download('cleaner')}>
+                    Download and turn on ({megabytes(status.cleanerMissingBytes)}, GitHub)
+                  </button>
+                  {waiting}
+                </>
               )}
             </div>
           ) : (

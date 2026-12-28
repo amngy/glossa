@@ -46,7 +46,8 @@ export function updatePrefs(patch: Partial<DesktopPrefs>): DesktopPrefs {
 export interface SpeechStatus {
   supported: boolean;
   listening: boolean;
-  downloading: boolean;
+  /** What's being downloaded now; one part at a time. */
+  downloading: SpeechPart | null;
   /** Speech can be recognised with what's downloaded, if only on the processor. */
   ready: boolean;
   /** Bytes still to download for the best this PC can do. */

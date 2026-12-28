@@ -55,7 +55,7 @@ const JAPANESE_ENGINE: Download = Download {
 };
 
 /// What the viewer can download.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Part {
     /// The engine and its model.

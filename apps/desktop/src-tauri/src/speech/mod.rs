@@ -34,7 +34,8 @@ pub struct Speech {
     /// Loaded once and kept. Only one session uses it at a time, since each holds this lock while it runs.
     #[cfg(windows)]
     engine: Mutex<Option<Loaded>>,
-    downloading: AtomicBool,
+    /// One at a time.
+    downloading: Mutex<Option<setup::Part>>,
     cancel_download: AtomicBool,
     /// The tray's "Start listening" item.
     pub menu_item: Mutex<Option<MenuItem<Wry>>>,
@@ -60,7 +61,8 @@ struct Loaded {
 pub struct Status {
     supported: bool,
     listening: bool,
-    downloading: bool,
+    /// What's being downloaded now.
+    downloading: Option<setup::Part>,
     /// Speech can be recognised with what's downloaded, if only on the processor.
     ready: bool,
     /// Still to download for the best this PC can do.
@@ -119,7 +121,7 @@ pub fn speech_status(app: AppHandle, state: State<'_, Speech>) -> Result<Status,
     Ok(Status {
         supported: cfg!(windows) || demo().is_some(),
         listening: state.session.lock().unwrap().is_some(),
-        downloading: state.downloading.load(Ordering::Relaxed),
+        downloading: *state.downloading.lock().unwrap(),
         ready: demo().is_some() || files.ready(),
         missing_bytes: if demo().is_some() { 0 } else { files.missing_bytes(graphics) },
         second_missing_bytes: files.second_missing(),
@@ -135,8 +137,12 @@ pub fn speech_status(app: AppHandle, state: State<'_, Speech>) -> Result<Status,
 /// Downloads the engine and the model, or what can be added to them, reporting `speech-progress` as it goes.
 #[tauri::command]
 pub async fn speech_download(app: AppHandle, state: State<'_, Speech>, part: setup::Part) -> Result<(), String> {
-    if state.downloading.swap(true, Ordering::Relaxed) {
-        return Err("The download is already running.".into());
+    {
+        let mut downloading = state.downloading.lock().unwrap();
+        if downloading.is_some() {
+            return Err("Another download is still running.".into());
+        }
+        *downloading = Some(part);
     }
     state.cancel_download.store(false, Ordering::Relaxed);
     let last = Mutex::new(0);
@@ -157,7 +163,7 @@ pub async fn speech_download(app: AppHandle, state: State<'_, Speech>, part: set
         },
         Err(error) => Err(error),
     };
-    state.downloading.store(false, Ordering::Relaxed);
+    *state.downloading.lock().unwrap() = None;
     result
 }
 
