@@ -192,7 +192,7 @@ export function AiSection({ settings, secrets, change, changeSecret, saved }: Se
           {ai.provider === 'openai-compatible' && <LocalServerSetup key={program} ai={ai} apiKey={secrets.openaiCompatibleApiKey} changeAi={changeAi} changeApiKey={changeKey} />}
           {import.meta.env.DESKTOP && (
             <p class="muted small">
-              The model shares your graphics card with speech recognition. If the video stutters, set “Recognise speech on” above to the processor.
+              The model shares your graphics card with speech recognition. If the video stutters, choose a smaller model.
               {settings.translator !== 'ai' && ' To have it translate the lines too, choose “The AI model below” under Translation.'}
             </p>
           )}

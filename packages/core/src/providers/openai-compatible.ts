@@ -57,7 +57,7 @@ function ollamaAdvice(model: string, status: number, detail: string): string | n
   if (!MODEL_CRASHED.test(detail)) return null;
   return (
     `Ollama couldn’t run ${model}, often because the graphics card is full. Quit Ollama and start it again. ` +
-    'If that doesn’t help, close other programs that use the graphics card (in the desktop app, set “Recognise speech on” to the processor) ' +
+    'If that doesn’t help, close other programs that use the graphics card, ' +
     `or choose a smaller model. Ollama said: ${detail}`
   );
 }
