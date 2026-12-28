@@ -35,6 +35,12 @@ const AFTER = 0.25;
 /** A long utterance is cut where speech was least likely, in this last part of it. */
 const CUT_WITHIN = 0.4;
 
+function joined(frames: readonly { samples: Float32Array }[]): Float32Array {
+  const samples = new Float32Array(frames.length * FRAME);
+  frames.forEach((frame, i) => samples.set(frame.samples, i * FRAME));
+  return samples;
+}
+
 /**
  * Cuts a stream of mono audio into utterances at pauses in the speech. Music and noise are left out as far as the
  * detector tells them from speech, however loud they are, and quiet speech is kept.
@@ -81,6 +87,12 @@ export class Endpointer {
    */
   get settled(): number {
     return this.speaking ? this.position - this.frames.length * FRAME : this.position;
+  }
+
+  /** The sound of the utterance in progress so far, or null while there's too little speech. */
+  get unfinished(): Float32Array | null {
+    if (!this.speaking || this.frames.filter((frame) => frame.speech >= STARTS).length < this.minSpeechFrames) return null;
+    return joined(this.frames);
   }
 
   /** The utterance in progress, if it has enough speech. Call when the stream ends. */
@@ -132,9 +144,7 @@ export class Endpointer {
   private finish(count: number, done: Utterance[]): void {
     const frames = this.frames.slice(0, count);
     if (frames.filter((frame) => frame.speech >= STARTS).length < this.minSpeechFrames) return;
-    const samples = new Float32Array(count * FRAME);
-    frames.forEach((frame, i) => samples.set(frame.samples, i * FRAME));
-    done.push({ samples, start: this.position - this.frames.length * FRAME });
+    done.push({ samples: joined(frames), start: this.position - this.frames.length * FRAME });
   }
 }
 

@@ -48,7 +48,7 @@ import { noVoice, speak as speakAloud } from '@/lib/speech';
 import { hearVideo } from '@/lib/page-audio';
 import { MAX_SUBTITLE_POSITION, SCREEN_EDGE_POSITION, updateSettings, watchSettings, type Settings, type TranslationDisplay } from '@/lib/settings';
 import type { Store } from '@/lib/store';
-import { loadTranscript, saveTranscript } from '@/lib/transcript-store';
+import { loadTranscript, saveTranscript, watchTranscriptCount } from '@/lib/transcript-store';
 import { getKnown, getVocab, saveWord, setKnown, vocabKey, watchKnown, watchVocab } from '@/lib/vocab-store';
 import type { CardAnchor, CardState, GlossPiece, LineTranslation, OverlayState, TrackOption, WordPosition } from './state';
 import { findWord, positionOf, wordForKey } from './word-focus';
@@ -111,6 +111,8 @@ const FRAME_MS = 17;
 const PLAYING_REST_MS = 100;
 /** The same while nothing plays or no lines are shown. */
 const REST_MS = 250;
+/** How often the page is looked at while its tab is in the background. */
+const HIDDEN_REST_MS = 100;
 /** How long every frame is looked at after something moved, for a player that slides or resizes into its new place. */
 export const MOVING_MS = 500;
 /** How long the mouse can be off the subtitles (say, crossing to the toolbar) before they count as left. */
@@ -162,6 +164,10 @@ export abstract class SubtitleController {
   protected transcript: SubtitleTrack | null = null;
   /** The recognised lines as the engine cut them, at pauses. */
   private spoken: Cue[] = [];
+  /** Those of `spoken` that come from an earlier visit. Heard again, they're replaced. */
+  private restored = new Set<Cue>();
+  /** The video's time when the last recognised line arrived. */
+  private lineArrived = 0;
   protected transcribing = false;
   /** Transcription started without the viewer asking for this video (`autoTranscribe`). */
   protected startedByItself = false;
@@ -213,6 +219,9 @@ export abstract class SubtitleController {
   /** Set while the page rests until the next look at it. */
   private restTimer: number | undefined;
   private everyFrameUntil = 0;
+  /** The next look at the page: one of these, or `restTimer`. */
+  private frame = 0;
+  private hiddenTimer: number | undefined;
 
   constructor(
     protected readonly ctx: ContentScriptContext,
@@ -233,6 +242,12 @@ export abstract class SubtitleController {
     const setKnownKeys = (keys: string[]) => this.store.set({ knownKeys: new Set(keys) });
     const unwatchKnown = watchKnown(setKnownKeys);
     void getKnown().then(setKnownKeys);
+    let transcripts = 0;
+    const unwatchTranscripts = watchTranscriptCount((count) => {
+      // Deleted in the settings: this page would save its lines again with the next one.
+      if (count === 0 && transcripts > 0) this.forgetTranscript();
+      transcripts = count;
+    });
     const onAsr = (message: unknown) => {
       if (isAsrEnvelope(message)) this.onAsrEvent(message.event);
     };
@@ -242,6 +257,7 @@ export abstract class SubtitleController {
       unwatchSettings();
       unwatchVocab();
       unwatchKnown();
+      unwatchTranscripts();
       unsubscribe();
       clearTimeout(this.restTimer);
       browser.runtime.onMessage.removeListener(onAsr);
@@ -254,7 +270,15 @@ export abstract class SubtitleController {
     this.ctx.addEventListener(window, 'pointermove', () => this.wake(), { capture: true, passive: true });
 
     this.store.set({ browserTranslatorMissing: !isBrowserTranslatorSupported() });
-    this.ctx.addEventListener(document, 'visibilitychange', () => document.visibilityState === 'visible' && this.retryDownloaded());
+    this.ctx.addEventListener(document, 'visibilitychange', () => {
+      if (!document.hidden) this.retryDownloaded();
+      // A frame asked for before wouldn't come.
+      if (this.restTimer === undefined) {
+        cancelAnimationFrame(this.frame);
+        clearTimeout(this.hiddenTimer);
+        this.nextFrame();
+      }
+    });
     this.onStart();
     this.nextFrame();
   }
@@ -273,9 +297,14 @@ export abstract class SubtitleController {
    * the more there are, which slowed the page down with every minute.
    */
   private nextFrame(): void {
-    requestAnimationFrame(() => {
+    const look = () => {
+      cancelAnimationFrame(this.frame);
+      clearTimeout(this.hiddenTimer);
       if (!this.ctx.isInvalid) this.tick();
-    });
+    };
+    // A tab in the background gets no frames, but plays on: an ad that starts or ends there mustn't be missed.
+    if (document.hidden) this.hiddenTimer = window.setTimeout(look, HIDDEN_REST_MS);
+    else this.frame = requestAnimationFrame(look);
   }
 
   /** Site-specific setup, run once from `start`. */
@@ -358,6 +387,7 @@ export abstract class SubtitleController {
         from = next?.start;
       }
     });
+    this.restored = new Set(this.spoken);
     return true;
   }
 
@@ -377,6 +407,8 @@ export abstract class SubtitleController {
     this.takingLines = false;
     this.transcript = null;
     this.spoken = [];
+    this.restored.clear();
+    this.lineArrived = 0;
     this.heard.clear();
     this.replaying = false;
     this.recognised.clear();
@@ -384,6 +416,27 @@ export abstract class SubtitleController {
     this.stopWaiting();
     this.endLiveLine();
     this.store.set({ wordByWord: false });
+  }
+
+  /** After the saved transcripts were deleted: forgets this video's lines, and hears again what it had heard. */
+  private forgetTranscript(): void {
+    if (!this.transcriptCacheKey()) return;
+    this.heard.clear();
+    this.recognised.clear();
+    this.forgetLines();
+  }
+
+  /**
+   * The lines without those of an earlier visit whose stretch was listened to again, up to `end`. What an older
+   * Glossa saved can hold an ad's lines, which would keep the video's own ones out.
+   */
+  private withoutReheard(end: number): Cue[] {
+    if (this.restored.size === 0) return this.spoken;
+    return this.spoken.filter((cue) => {
+      if (!this.restored.has(cue) || cue.end > end || !this.heard.covers((cue.start + cue.end) / 2)) return true;
+      this.restored.delete(cue);
+      return false;
+    });
   }
 
   /** Forgets the recognised lines and goes on listening. */
@@ -433,6 +486,8 @@ export abstract class SubtitleController {
   private onPartialText(text: string): void {
     const { trackKey, track } = this.store.get();
     if (trackKey !== TRANSCRIPT_KEY || !track) return;
+    // Lines of a later part are there already (after going back, or from an earlier visit): the live line goes after the last one.
+    if (this.video && (track.cues.at(-1)?.start ?? 0) > this.time(this.video)) return;
     // The last line ended without text; this is the next one.
     if (this.liveEndTimer !== undefined) this.endLiveLine();
     if (!this.liveLine) {
@@ -648,7 +703,9 @@ export abstract class SubtitleController {
         this.endLiveLine();
         const added = event.kind === 'cues' ? event.cues : placeSpokenLines(event.lines, this.clock);
         if (added.length === 0) break; // said in an ad
-        this.spoken = addTranscribedCues(this.spoken, added);
+        const known = event.kind === 'lines' ? this.withoutReheard(added.at(-1)!.end) : this.spoken;
+        this.spoken = addTranscribedCues(known, added);
+        if (this.video) this.lineArrived = this.time(this.video);
         const cues = this.joinSpoken(this.transcript.lang);
         this.transcript = { ...this.transcript, cues };
         const cacheKey = this.transcriptCacheKey();
@@ -933,7 +990,11 @@ export abstract class SubtitleController {
     const lineIndex = findCueIndexAtOrBefore(cues, time);
     let display = findActiveCueIndex(cues, time);
     const linger = state.trackKey === TRANSCRIPT_KEY && this.transcribing ? TRANSCRIPT_LINGER_SECONDS : video.paused ? LINGER_SECONDS : 0;
-    if (display === -1 && lineIndex !== -1 && time - cues[lineIndex]!.end < linger) display = lineIndex;
+    if (display === -1 && lineIndex !== -1) {
+      // A slow computer can recognise the last line so late that its time is over: it's shown from then on.
+      const late = linger > 0 && lineIndex === cues.length - 1 && state.trackKey === TRANSCRIPT_KEY && time >= this.lineArrived;
+      if (time - (late ? Math.max(cues[lineIndex]!.end, this.lineArrived) : cues[lineIndex]!.end) < linger) display = lineIndex;
+    }
     if (display === state.displayIndex && lineIndex === state.lineIndex) return;
     this.store.set({ displayIndex: display, lineIndex, reachedIndex: Math.max(state.reachedIndex, lineIndex) });
     if (display !== state.displayIndex) this.translateAround(display);

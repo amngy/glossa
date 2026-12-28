@@ -30,7 +30,8 @@ while Glossa was installed or updated is reloaded once before it starts.
 
 **What to expect**
 
-- Lines appear a few seconds after they're spoken. Press <kbd>A</kbd> to go back, or turn on
+- Words show while they're spoken, and can still change until the line is finished. Slow computers show a line only
+  once it's finished, a few seconds later. Press <kbd>A</kbd> to go back, or turn on
   **Pause after every line**.
 - It makes mistakes. Use the pack made for your language if there is one.
 - It runs on your computer. Nothing is sent anywhere and the sound isn't saved. A slow computer may fall behind
@@ -38,7 +39,7 @@ while Glossa was installed or updated is reloaded once before it starts.
 - On YouTube, the lines of your last 30 videos are kept in the browser, so they're there when you come back.
   **Delete saved transcripts** removes them, and the download button saves them as a subtitle file.
 - Videos with copy protection may give silence.
-- YouTube's ads are left out. Lines from an ad that an older Glossa saved stay until you delete the saved transcripts.
+- YouTube's ads are left out. Lines from an ad that an older Glossa saved go away once that part is transcribed again.
 
 **Extras**
 
