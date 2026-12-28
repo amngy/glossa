@@ -86,9 +86,13 @@ never starts listening by itself.
   a sentence still being spoken can't be right until it ends. Glossa adds a gloss between the line and its
   translation that follows the speaker piece by piece, the way an interpreter works ("yesterday · at the
   station · to a friend · met"); hover a piece to see the words it glosses. By default it shows while the line
-  is spoken and until its translation is there; Settings → General can show it always or turn it off. It uses
-  your translator: an AI model glosses the pieces in one request, other translators translate each piece on
-  its own (with DeepL that uses more of your quota).
+  is spoken and until its translation is there; Settings → General can show it always or turn it off. It needs an
+  AI model as your translator, which sees the whole sentence so far. The others got each piece alone and made
+  things up ("me too, too, too, too"), so with them there's no gloss.
+- **Translation while a line is spoken.** It goes up to the last comma or full stop, since translators make up the
+  rest of a scrap (早く, "quickly", came out as "Come on."). One or two words wait for more. Speech without
+  punctuation is translated once it's ten words long, except in Japanese, Korean and Hindi, where it waits for the
+  end of the line.
 - **In Firefox and LibreWolf**, extensions can't listen to a tab, so Glossa takes the sound from the video itself. That
   means only the video's sound, not the rest of the page. A video whose sound comes from another server that doesn't
   allow it, or is protected (DRM), gives silence there, and Glossa says so. Transcribing ahead on YouTube works the same way as in

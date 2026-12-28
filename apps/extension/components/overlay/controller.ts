@@ -15,6 +15,7 @@ import {
   findActiveCueIndex,
   findBestOverlap,
   findCueIndexAtOrBefore,
+  finishedClauses,
   formatWebVtt,
   isBrowserTranslatorSupported,
   isPartOfSentence,
@@ -412,7 +413,19 @@ export abstract class SubtitleController {
     }
   }
 
-  /** A fresh guess at the line being spoken: settled words become clickable, and only they get translated. */
+  /** Forgets the live line's translation, and one still on its way. */
+  private dropLiveTranslation(): void {
+    this.liveTranslated = '';
+    this.liveQueued = null;
+    this.liveGeneration++;
+    this.store.set((state) => {
+      const next = new Map(state.lineTranslations);
+      next.delete(LIVE_INDEX);
+      return { lineTranslations: next };
+    });
+  }
+
+  /** A fresh guess at the line being spoken: settled words become clickable, and its finished clauses get translated. */
   private onPartialText(text: string): void {
     const { trackKey, track } = this.store.get();
     if (trackKey !== TRANSCRIPT_KEY || !track) return;
@@ -435,19 +448,24 @@ export abstract class SubtitleController {
       this.liveBefore = '';
       this.livePrevious = track.cues.length - 1;
       this.ensureLineTranslation(this.livePrevious);
+      // Its translation moves up with it, instead of standing under the rest.
+      this.dropLiveTranslation();
     }
     const before = this.liveBefore;
-    const { settled, translatable } = this.liveLine.update(spoken);
+    const { settled } = this.liveLine.update(spoken);
     const shown = joinText(before, spoken);
     const offset = shown.length - spoken.length;
     this.store.set({
       wordByWord: true,
       live: { cue: { start: 0, end: 0, text: shown }, settledLength: offset + settled.length, previousIndex: this.livePrevious },
     });
-    const whole = translatable && joinText(before, translatable);
-    if (whole && whole !== this.liveTranslated) {
-      this.liveTranslated = whole;
-      this.requestLiveTranslation(whole);
+    const clauses = finishedClauses(joinText(before, settled), track.lang);
+    // The start of the sentence ended in a pause, so it's translated even without a comma.
+    const translatable = clauses.length > before.length ? clauses : before;
+    // A correction can take a comma away again; the translation doesn't go back with it.
+    if (translatable.length >= this.liveTranslated.length && translatable !== this.liveTranslated) {
+      this.liveTranslated = translatable;
+      this.requestLiveTranslation(translatable);
     }
     if (settled) this.requestGloss(LIVE_INDEX, shown, offset + settled.length);
   }
@@ -1080,13 +1098,17 @@ export abstract class SubtitleController {
 
   // ---------------------------------------------------------------- glosses
 
-  /** Whether lines get a source-order gloss (#46): transcribed Japanese, Korean or Hindi, with the setting on. */
+  /**
+   * Whether lines get a source-order gloss (#46): transcribed Japanese, Korean or Hindi, with the setting on. Only
+   * an AI model sees the sentence around a piece; other translators turn a piece alone into nonsense
+   * (私も → "me too, too, too, too").
+   */
   private glossesWanted(): boolean {
     const { track, trackKey, settings } = this.store.get();
     return (
       !!track &&
       trackKey === TRANSCRIPT_KEY &&
-      this.hasTranslator() &&
+      settings.translator === 'ai' &&
       settings.enabled &&
       settings.sourceGloss !== 'off' &&
       settings.translationDisplay !== 'hide' &&
@@ -1170,7 +1192,7 @@ export abstract class SubtitleController {
         const generation = index === LIVE_INDEX ? this.liveGeneration : this.trackGeneration;
         let glosses: string[];
         try {
-          glosses = await this.glossPieces(missing, before, lang);
+          glosses = await sendMessage('gloss', { chunks: missing, from: lang, to: this.store.get().settings.nativeLanguage, before: before || undefined });
         } catch {
           this.glossRetryAt = Date.now() + GLOSS_RETRY_MS;
           this.glossQueue.clear();
@@ -1187,18 +1209,6 @@ export abstract class SubtitleController {
     } finally {
       this.glossBusy = false;
     }
-  }
-
-  /**
-   * Glosses with the viewer's own translator: an AI model takes all pieces at once with the sentence so
-   * far; other translators take each piece alone, which is still in the speaker's order.
-   */
-  private glossPieces(chunks: string[], before: string, lang: string): Promise<string[]> {
-    const { settings } = this.store.get();
-    if (settings.translator === 'ai') {
-      return sendMessage('gloss', { chunks, from: lang, to: settings.nativeLanguage, before: before || undefined });
-    }
-    return Promise.all(chunks.map((chunk) => this.translate(chunk, lang)));
   }
 
   private setLineTranslation(index: number, value: LineTranslation): void {

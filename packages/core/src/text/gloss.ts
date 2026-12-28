@@ -7,10 +7,14 @@ import { baseLanguage } from './language';
  */
 const VERB_FINAL = new Set(['ja', 'ko', 'hi']);
 
+export function isVerbFinal(lang: string): boolean {
+  return VERB_FINAL.has(baseLanguage(lang));
+}
+
 /** Whether speech in `from` gets a source-order gloss when translated into `to`. */
 export function wantsSourceOrderGloss(from: string, to: string): boolean {
   // Between two verb-final languages a fluent translation already keeps the order.
-  return VERB_FINAL.has(baseLanguage(from)) && !VERB_FINAL.has(baseLanguage(to));
+  return isVerbFinal(from) && !isVerbFinal(to);
 }
 
 /**

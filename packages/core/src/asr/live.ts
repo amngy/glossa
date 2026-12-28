@@ -1,3 +1,4 @@
+import { isVerbFinal } from '../text/gloss';
 import { tokenize } from '../text/segment';
 
 /**
@@ -11,13 +12,40 @@ export function learnerDelayTarget(current: number, seekableStart: number, seeka
   return current > target ? target : null;
 }
 
-/** A live line split by how sure the recogniser is. `settled` and `translatable` are prefixes of `text`. */
+/** A live line split by how sure the recogniser is. `settled` is a prefix of `text`. */
 export interface LiveText {
   text: string;
   /** As many words as once stayed the same across two updates (or everything, once the line is final). */
   settled: string;
-  /** `settled` without its last few words: the part worth sending to a translator. */
-  translatable: string;
+}
+
+/** Ends a clause: a comma, or a full stop and its like. The Latin ones only before a space, so "3.5" stays whole. */
+const CLAUSE_END = /[、，；：。．！？…]+|[,;:.!?]+(?=\s|$)/gu;
+const SENTENCE_END = /[。．！？….!?]$/u;
+/** A clause with fewer words than this waits for the next one: "well," or "え、" alone comes out as nonsense. */
+const CLAUSE_WORDS = 3;
+/** Without a comma for this many words, the line is translated anyway, up to its last two words. */
+const LONG_CLAUSE_WORDS = 8;
+const HELD_BACK_WORDS = 2;
+
+/**
+ * The part of a line still being spoken that's worth translating: its settled words up to the last comma or
+ * full stop. Translators make up the rest of a scrap ("早く" → "Come on."). Speech without punctuation gets
+ * translated once it's long, unless the verb comes last: before it, nothing is said yet.
+ */
+export function finishedClauses(settled: string, lang: string): string {
+  const end = [...settled.matchAll(CLAUSE_END)].at(-1);
+  const upToEnd = end ? settled.slice(0, end.index + end[0].length) : '';
+  const clauses = SENTENCE_END.test(upToEnd) || wordCount(upToEnd, lang) >= CLAUSE_WORDS ? upToEnd : '';
+  if (isVerbFinal(lang)) return clauses;
+  const tokens = tokenize(settled, lang);
+  const words = tokens.flatMap((token, i) => (token.isWord ? [i] : []));
+  if (words.length - wordCount(clauses, lang) < LONG_CLAUSE_WORDS + HELD_BACK_WORDS) return clauses;
+  return tokens.slice(0, words.at(-HELD_BACK_WORDS)).map((token) => token.text).join('').trimEnd();
+}
+
+function wordCount(text: string, lang: string): number {
+  return tokenize(text, lang).filter((token) => token.isWord).length;
 }
 
 /** Characters of the longest common prefix of two token lists, compared token by token. */
@@ -37,11 +65,7 @@ export class LiveLine {
   private previous: string[] = [];
   private settledCount = 0;
 
-  constructor(
-    private readonly lang: string,
-    /** Settled words held back from `translatable`, since the sentence may still change their translation. */
-    private readonly holdBack = 2,
-  ) {}
+  constructor(private readonly lang: string) {}
 
   update(text: string, final = false): LiveText {
     const tokens = tokenize(text, this.lang);
@@ -50,22 +74,7 @@ export class LiveLine {
     const count = final ? parts.length : Math.max(agreedLength(this.previous, parts), Math.min(this.settledCount, parts.length - 1));
     this.previous = parts;
     this.settledCount = count;
-
-    // Never end the settled text mid-way through a word's trailing space or punctuation.
-    let keep = count;
-    let words = 0;
-    if (!final) {
-      for (let i = count - 1; i >= 0 && words < this.holdBack; i--) {
-        if (tokens[i]!.isWord) words++;
-        keep = i;
-      }
-      if (words < this.holdBack) keep = 0;
-    }
-    return {
-      text,
-      settled: parts.slice(0, count).join(''),
-      translatable: parts.slice(0, keep).join('').trimEnd(),
-    };
+    return { text, settled: parts.slice(0, count).join('') };
   }
 
   reset(): void {
