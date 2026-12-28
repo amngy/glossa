@@ -44,6 +44,8 @@ export type ExtensionMessage =
   | { source: typeof TO_PAGE; type: 'load-track'; track: CaptionTrackInfo }
   /** Re-send captions captured before the content script was listening. */
   | { source: typeof TO_PAGE; type: 'replay' }
+  /** Go to a place in the video, through the player's own API. */
+  | { source: typeof TO_PAGE; type: 'seek'; seconds: number }
   /** Start or stop copying audio appends (look-ahead transcription). Off until asked. While on, the player is switched from an AI dub to the original audio. */
   | { source: typeof TO_PAGE; type: 'audio-tap'; on: boolean };
 
