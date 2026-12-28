@@ -27,6 +27,8 @@ export interface Pack {
   license?: { name: string; url: string };
   /** An optional permission the pack's feature needs; Settings asks for it when the pack is installed. */
   permission?: 'tabCapture';
+  /** For a test build: the viewer picks the files from this computer, and nothing is downloaded. */
+  fromDisk?: boolean;
   /** The languages a speech pack understands, where it's not nearly all of them. */
   languages?: readonly string[];
 }
@@ -87,6 +89,31 @@ export const PARAKEET_EUROPEAN = parakeetPack(
   ],
 );
 
+/**
+ * TEST BUILD ONLY, not for release: Parakeet Ultra (Moondream's further training of NVIDIA's Parakeet v3, CC BY
+ * 4.0), quantized to 8 bit here. Not published anywhere, so the files are picked from this computer.
+ */
+export const PARAKEET_ULTRA_TEST: Pack = {
+  ...parakeetPack(
+    'parakeet-ultra-test',
+    'Speech recognition (Ultra, test)',
+    'A new European model to compare with the one above. While it’s installed, it is used instead. Choose its four files from the folder on this computer.',
+    'sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8',
+    '1b9656b62082e659d631466eedad15e7fa75b2e0',
+    'parakeet-tdt-0.6b-v3',
+    PARAKEET_EUROPEAN.languages!,
+    [
+      ['encoder.int8.onnx', 611666695, 'bce692747f59b47af0e02d102664e16497baeca8c0c0f21024c6a61d6300a266'],
+      ['decoder.int8.onnx', 11844118, 'e7955fd05a6352362e15851c6ae29d8e1c2ea0fba5a4777d14b05542da77e5b6'],
+      ['joiner.int8.onnx', 6354566, '9cacc75d7ef862fea5d23d8d58e3f3d9a77492ca00de84d27e836ec21e93e500'],
+      ['tokens.txt', 93939, 'd58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d'],
+    ],
+  ),
+  fromDisk: true,
+  host: 'this computer',
+  license: { name: 'CC BY 4.0, NVIDIA and Moondream', url: 'https://huggingface.co/moondream/parakeet-ultra' },
+};
+
 export const PARAKEET_JAPANESE = parakeetPack(
   'parakeet-japanese',
   'Speech recognition (Japanese)',
@@ -138,7 +165,7 @@ export const WHISPER_BASE = whisperPack('base', '1846881b6b3a3024392c1eea3ad9836
 ]);
 
 /** Best first: the first installed one that knows the language is used for speech recognition. */
-export const SPEECH_PACKS: readonly Pack[] = [PARAKEET_EUROPEAN, PARAKEET_JAPANESE, WHISPER_BASE, WHISPER_TINY];
+export const SPEECH_PACKS: readonly Pack[] = [PARAKEET_ULTRA_TEST, PARAKEET_EUROPEAN, PARAKEET_JAPANESE, WHISPER_BASE, WHISPER_TINY];
 
 const VOICE_REPO = 'https://huggingface.co/open-world-group/Supertonic-3-ONNX';
 const VOICE_REVISION = '0642207fc25f1a390cde0d7a4536de477d372b4a';
@@ -240,19 +267,30 @@ function deleteAll(store: IDBObjectStore, pack: Pack): void {
   store.delete(IDBKeyRange.bound(`${pack.id}/`, `${pack.id}/\uffff`));
 }
 
+async function download(pack: Pack, file: PackFile, onRead: (bytes: number) => void): Promise<ArrayBuffer> {
+  const response = await fetch(pack.baseUrl + file.name);
+  if (!response.ok) throw new Error(`Couldn’t download ${file.name} from ${pack.host} (${response.status}).`);
+  return readBody(response, file.bytes, onRead);
+}
+
 /**
- * Downloads and verifies every file. A pack counts as installed once the last transaction is through, so it's
+ * Downloads (or takes from `picked`) and verifies every file. A pack counts as installed once the last transaction is through, so it's
  * installed completely or not at all. `onProgress` gets a fraction from 0 to 1.
  */
-export async function installPack(pack: Pack, onProgress: (fraction: number) => void = () => {}): Promise<void> {
+export async function installPack(pack: Pack, onProgress: (fraction: number) => void = () => {}, picked?: readonly File[]): Promise<void> {
   const total = pack.files.reduce((sum, file) => sum + file.bytes, 0);
   let done = 0;
   const values: { file: PackFile; value: ArrayBuffer | InPieces }[] = [];
   try {
     for (const file of pack.files) {
-      const response = await fetch(pack.baseUrl + file.name);
-      if (!response.ok) throw new Error(`Couldn’t download ${file.name} from ${pack.host} (${response.status}).`);
-      const bytes = await readBody(response, file.bytes, (read) => onProgress((done + read) / total));
+      let bytes: ArrayBuffer;
+      if (pack.fromDisk) {
+        const chosen = picked?.find((candidate) => candidate.name === file.name);
+        if (!chosen) throw new Error(`${file.name} wasn’t among the chosen files. Choose all of them together.`);
+        bytes = await chosen.arrayBuffer();
+      } else {
+        bytes = await download(pack, file, (read) => onProgress((done + read) / total));
+      }
       if ((await sha256Hex(bytes)) !== file.sha256) {
         throw new Error(`${file.name} from ${pack.host} didn’t match its checksum. Nothing was installed.`);
       }
