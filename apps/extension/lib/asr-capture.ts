@@ -1,5 +1,5 @@
 import { browser, type Browser } from '#imports';
-import { COMPANION_HOST, encodePcm, Endpointer, joinText, mixToMono, segmentsToCues, VoiceDetector, type CompanionReply, type SpokenLine } from '@glossa/core';
+import { COMPANION_HOST, encodePcm, Endpointer, liveGuess, LongLine, mixToMono, segmentsToCues, VoiceDetector, type CompanionReply, type SpokenLine } from '@glossa/core';
 import { fromBase64, type AheadAudio, type AsrEvent, type PageAudio, type AsrWorkerReply, type AsrWorkerRequest } from './asr';
 import { COMPANION_STREAM, type CompanionStreamMessage } from './companion';
 import { DirectAudioReader, type DirectFrames } from './direct-audio';
@@ -147,13 +147,21 @@ export class AsrSession {
   private openLive(): void {
     const port = browser.runtime.connect({ name: COMPANION_STREAM });
     this.live = port;
+    let long = new LongLine(this.language);
     port.onMessage.addListener((reply: CompanionReply) => {
       if (this.stopped) return;
-      if (reply.type === 'partial') this.emit({ kind: 'partial', text: reply.text });
-      else if (reply.type === 'error') this.fail(reply.message);
+      if (reply.type === 'partial') {
+        // An empty guess ends the line without a final one.
+        if (!reply.text) long = new LongLine(this.language);
+        const { lines, rest } = long.feed(reply.text, { now: Date.now() });
+        if (lines.length > 0) this.emit({ kind: 'lines', lines });
+        this.emit({ kind: 'partial', text: rest });
+      } else if (reply.type === 'error') this.fail(reply.message);
       else if (reply.type === 'final') {
-        const line = { startWall: this.wallOf(reply.start * SAMPLE_RATE), endWall: this.wallOf(reply.end * SAMPLE_RATE), text: reply.text };
-        this.emit({ kind: 'lines', lines: [line] });
+        const started = this.wallOf(reply.start * SAMPLE_RATE);
+        const { lines } = long.feed(reply.text, { now: this.wallOf(reply.end * SAMPLE_RATE), started, final: true });
+        long = new LongLine(this.language);
+        if (lines.length > 0) this.emit({ kind: 'lines', lines });
       }
     });
     port.onDisconnect.addListener(() => {
@@ -423,16 +431,16 @@ export class AsrSession {
     this.waiting.delete(reply.id);
     this.busy = false;
     if (waiting?.guess) {
-      const text = segmentsToCues(reply.chunks, 0).reduce((line, cue) => joinText(line, cue.text), '');
+      const text = liveGuess(reply.chunks, this.language);
       // Finished in the meantime: its line is about to come.
       if (text && this.queue.length === 0) this.emit({ kind: 'partial', text });
     } else if (waiting) {
       const { startMedia, startWall } = waiting;
       if (startMedia !== undefined) {
-        const cues = segmentsToCues(reply.chunks, startMedia);
+        const cues = segmentsToCues(reply.chunks, startMedia, this.language);
         if (cues.length > 0) this.emit({ kind: 'cues', cues });
       } else if (startWall !== undefined) {
-        const lines: SpokenLine[] = segmentsToCues(reply.chunks, 0).map((cue) => ({
+        const lines: SpokenLine[] = segmentsToCues(reply.chunks, 0, this.language).map((cue) => ({
           startWall: startWall + cue.start * 1000,
           endWall: startWall + cue.end * 1000,
           text: cue.text,

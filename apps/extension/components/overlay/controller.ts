@@ -8,6 +8,7 @@ import {
   joinSentences,
   joinText,
   lineLength,
+  splitCue,
   lineLimits,
   MediaClock,
   placeSpokenLines,
@@ -368,7 +369,8 @@ export abstract class SubtitleController {
     const key = this.transcriptCacheKey();
     const saved = key && (await loadTranscript(key));
     if (!saved || this.transcript || this.transcriptCacheKey() !== key) return false;
-    this.spoken = saved.spoken;
+    // Lines saved by an older Glossa can be far longer than a line now gets.
+    this.spoken = saved.spoken.flatMap((cue) => splitCue(cue, saved.lang));
     this.transcript = { lang: saved.lang, label: 'Transcribed audio', cues: joinSentences(saved.spoken) };
     // Speech between saved lines was recognised too (or was silence); only stretches never heard are waited for.
     let from = saved.spoken[0]?.start;
