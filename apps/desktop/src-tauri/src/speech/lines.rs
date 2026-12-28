@@ -86,7 +86,8 @@ fn japanese(char: char) -> bool {
 }
 
 /// Whether a line in Japanese can begin with `next`. Its words mostly start with a Chinese character or katakana and
-/// end in hiragana, so this also keeps particles with their word. "お" and "ご" begin the word after them. Other scripts have their spaces, or nothing to go by.
+/// end in hiragana, so this also keeps particles with their word. "お" and "ご" begin the word after them. Other
+/// scripts have their spaces, or nothing to go by.
 fn between_words(before: &Unit, next: &Unit) -> bool {
     let hiragana = |char: char| matches!(char, 'ぁ'..='ゟ');
     let (Some(before), Some(first)) = (before.text.chars().last(), next.text.chars().next()) else { return true };
