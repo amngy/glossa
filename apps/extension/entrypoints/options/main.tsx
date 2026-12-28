@@ -20,9 +20,10 @@ import { StylePicker } from '@/components/StylePicker';
 import { AiServiceSetup, FIRST_LOCAL, FIRST_SERVICE, isHostedService, LocalServerSetup } from './ai-server';
 import { BuiltInModelSetup, OnDeviceModelSetup } from './ai-models';
 import { Field } from './field';
-import { ChromeSpeechSetup, CompanionSetup, OptionalPacks, usePackInstalled } from './packs';
+import { readAhead, useKept } from './kept';
+import { ChromeSpeechSetup, CompanionSetup, OptionalPacks, readPacksAhead, usePackInstalled } from './packs';
 import { ShareWords } from './share-words';
-import { LocalTranslatorSetup } from './translator';
+import { LocalTranslatorSetup, readTranslatorAhead } from './translator';
 import { provideTranslator } from '@/lib/local-translator';
 import { JAPANESE_READINGS } from '@/lib/packs';
 import { sendMessage } from '@/lib/messages';
@@ -119,14 +120,14 @@ function download(filename: string, content: string, type: string) {
 }
 
 function SavedWords() {
-  const [words, setWords] = useState<SavedWord[]>([]);
+  const [words, setWords] = useKept<SavedWord[]>('words', []);
 
   useEffect(() => {
     void getVocab().then(setWords);
     return watchVocab(setWords);
   }, []);
 
-  const [known, setKnownKeys] = useState<string[]>([]);
+  const [known, setKnownKeys] = useKept<string[]>('known', []);
   useEffect(() => {
     void getKnown().then(setKnownKeys);
     return watchKnown(setKnownKeys);
@@ -237,7 +238,7 @@ function SavedWords() {
 
 /** Sites where subtitles for any video start on their own, chosen from the toolbar popup. */
 function SavedTranscripts() {
-  const [count, setCount] = useState(0);
+  const [count, setCount] = useKept('transcripts', 0);
   useEffect(() => watchTranscriptCount(setCount), []);
   return (
     <div class="row">
@@ -256,7 +257,7 @@ function SavedTranscripts() {
 }
 
 function VideoSites() {
-  const [sites, setSites] = useState<string[]>([]);
+  const [sites, setSites] = useKept<string[]>('sites', []);
   useEffect(() => {
     void getVideoSites().then(setSites);
     return watchVideoSites(setSites);
@@ -291,6 +292,13 @@ function VideoSites() {
   );
 }
 
+const readWordsAndSitesAhead = () => [
+  readAhead('words', getVocab()),
+  readAhead('known', getKnown()),
+  readAhead('sites', getVideoSites()),
+  readAhead('transcripts', new Promise<number>((resolve) => watchTranscriptCount(resolve))),
+];
+
 function Options() {
   // What's stored (also changed from the overlay and the popup) and the edits not saved yet on top of it.
   const [stored, setStored] = useState<Settings | null>(null);
@@ -305,7 +313,8 @@ function Options() {
   const readingsInstalled = usePackInstalled(JAPANESE_READINGS) === true;
 
   useEffect(() => {
-    void Promise.all([getSettings(), getSecrets()]).then(([loadedSettings, loadedSecrets]) => {
+    void Promise.all([getSettings(), getSecrets(), readPacksAhead(), ...readWordsAndSitesAhead()]).then(async ([loadedSettings, loadedSecrets]) => {
+      if (import.meta.env.FIREFOX) await readTranslatorAhead(languageFromHash() || loadedSettings.spokenLanguage, loadedSettings.nativeLanguage);
       setStored(loadedSettings);
       setSecrets(loadedSecrets);
     });
