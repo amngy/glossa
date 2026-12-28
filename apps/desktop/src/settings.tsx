@@ -88,6 +88,20 @@ function willUse({ graphics }: SpeechStatus): string {
   return `It will try your graphics (${graphics.name}) and use them if they’re faster than your processor.`;
 }
 
+/** Where speech is really being recognised, which isn't always what was chosen. */
+function RunningOn({ running: { graphics, secondGraphics, problem } }: { running: NonNullable<SpeechStatus['running']> }) {
+  if (graphics) {
+    return <p class="ok">Running on your graphics card now.{secondGraphics === false && ' The second model runs on the processor.'}</p>;
+  }
+  if (!problem) return <p class="muted">Running on the processor now.</p>;
+  return (
+    <p class="error">
+      Running on the processor now, because the graphics card didn’t work: {problem}. To try again, close other programs that use the card, then quit
+      Glossa and open it again.
+    </p>
+  );
+}
+
 /** What Parakeet knows (src-tauri/src/speech/parakeet.rs). */
 const SECOND_MODEL_LANGUAGES = 'bg cs da de el en es et fi fr hr hu it lt lv mt nl pl pt ro ru sk sl sv uk'.split(' ');
 
@@ -259,6 +273,7 @@ function Listening({ language, saveLanguage }: { language: string; saveLanguage:
           </select>
         </Field>
       )}
+      {status.graphics.kind !== 'none' && status.listening && status.running && <RunningOn running={status.running} />}
       {status.graphicsProblem && !prefs.processor && (
         <div class="row">
           <span class="muted">Glossa uses the processor, because the graphics card didn’t do well: {status.graphicsProblem}.</span>

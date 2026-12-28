@@ -57,6 +57,8 @@ export interface SpeechStatus {
   cleanerMissingBytes: number;
   /** The graphics that can recognise speech. `other`: AMD or Intel. */
   graphics: { kind: 'none' } | { kind: 'nvidia' } | { kind: 'other'; name: string };
+  /** Where speech is recognised, once it has been loaded. */
+  running: { graphics: boolean; secondGraphics: boolean | null; problem: string | null } | null;
   /** Why AMD or Intel graphics aren't used, once they've been tried. */
   graphicsProblem: string | null;
   /** Where the engine and the model are kept. */
