@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Glossa: click any word in the subtitles</title>
+  <meta name="description" content="Free, open-source subtitles for learning a language, on anything you watch. Click any word to understand it.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Glossa: click any word. Understand it.">
+  <meta property="og:description" content="Free subtitles for learning a language, on anything you watch.">
+  <meta property="og:url" content="https://amngy.github.io/glossa/">
+  <meta property="og:image" content="https://amngy.github.io/glossa/media/social.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; form-action 'none'">
+  <link rel="icon" href="media/logo.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/commissioner.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script src="site.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <span class="brand"><img src="media/logo.svg" width="36" height="36" alt="">Glossa</span>
+    <a href="https://github.com/amngy/glossa">GitHub</a>
+  </header>
+
+  <main>
+    <section class="hero">
+      <h1>Click any word. <span>Understand it.</span></h1>
+      <p>Free subtitles for learning a language, on anything you watch.</p>
+      <div class="buttons">
+        <a class="button primary" href="https://github.com/amngy/glossa/releases/latest">Download for Windows</a>
+        <a class="button" href="#browser">Add it to your browser</a>
+      </div>
+    </section>
+
+    <figure class="film">
+      <video id="film" src="media/loop.mp4" poster="media/poster.webp" width="1280" height="720" muted loop playsinline controls
+        aria-label="Animation: sound turns into a Japanese subtitle, a click on the word 海 shows that it means sea, and the same works for a show, a game and a podcast."></video>
+      <figcaption>
+        <button type="button" id="motion" hidden>Pause</button>
+        <button type="button" id="sound" hidden>▶ Watch with sound (47 s)</button>
+      </figcaption>
+    </figure>
+
+    <ul class="facts">
+      <li>
+        <h2>Anything you watch</h2>
+        <p>YouTube and many other video sites. With the Windows app, anything that plays on your PC.</p>
+      </li>
+      <li>
+        <h2>Private</h2>
+        <p>Your PC’s sound never leaves your PC. No account, no ads, no tracking.
+          <a href="https://github.com/amngy/glossa/blob/main/docs/privacy.md">What is sent, and where</a></p>
+      </li>
+      <li>
+        <h2>Your words</h2>
+        <p>Save the words you want to keep, and take them to Anki.</p>
+      </li>
+    </ul>
+
+    <section class="get" aria-labelledby="get">
+      <h2 id="get">Get Glossa</h2>
+      <div class="cards">
+        <article>
+          <h3>Windows app</h3>
+          <ol>
+            <li><a href="https://github.com/amngy/glossa/releases/latest">Download</a> the file ending in <code>-windows.exe</code> and open it.</li>
+            <li>Windows warns about apps it doesn’t know. Click <b>More info</b>, then <b>Run anyway</b>.</li>
+            <li>Pick the language you listen to and press <b>Download</b>. It’s about 800&nbsp;MB, once.</li>
+            <li>For translations, choose <b>Built in</b> under <b>Translation</b> and press <b>Download</b>.</li>
+          </ol>
+          <p class="note">For Windows 11, with a fairly fast processor or an NVIDIA graphics card.</p>
+        </article>
+        <article id="browser">
+          <h3>Browser extension</h3>
+          <p>For YouTube and many other video sites, in Chrome, Edge or Brave.</p>
+          <p>In the Windows app’s settings, go to <b>Browser extension</b> and press <b>Set up</b>.</p>
+          <p>No Windows, or using Firefox? <a href="https://github.com/amngy/glossa/blob/main/docs/install.md#browser-extension">Install it by hand</a>.</p>
+        </article>
+      </div>
+      <p class="note">Glossa is new, and the Windows app has been tried on very few PCs. Subtitles made from sound,
+        translations and AI explanations contain mistakes.</p>
+    </section>
+  </main>
+
+  <footer>
+    <p><a href="https://github.com/amngy/glossa">Source code</a> (AGPL) ·
+      <a href="https://github.com/amngy/glossa/issues">Report a problem</a></p>
+    <p>This page sets no cookies and has no tracking. It’s hosted on GitHub Pages.</p>
+  </footer>
+</body>
+</html>
