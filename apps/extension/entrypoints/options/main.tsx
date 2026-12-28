@@ -448,8 +448,8 @@ function Options() {
                 </Field>
                 <p class="muted small">
                   These languages put the verb last, so a translation has to wait for the end of the sentence. The gloss
-                  translates each piece as it’s spoken, in the speaker’s order. It uses your translator: an AI model in one
-                  request, other translators piece by piece (with DeepL, that uses more of your quota).
+                  translates each piece as it’s spoken, in the speaker’s order. It needs an
+                  AI model as your translator.
                 </p>
                 <StylePicker settings={settings} onChange={change} />
                 <Field label={`Size: ${Math.round(settings.fontScale * 100)}%`} hint="Above 100%, the word card and the toolbar grow too.">
