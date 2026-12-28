@@ -364,7 +364,7 @@ fn listen(app: &AppHandle, language: &str, source: &str, processor: bool, second
             emit(app, json!({ "kind": "loading", "message": "Loading the second speech model…" }));
         }
         match load_second(&files, loaded) {
-            Ok(model) => passes = Some(Arc::new(parakeet::Worker::new(parakeet::CONTEXT, move |sound| model.listen(sound)))),
+            Ok(model) => passes = Some(Arc::new(parakeet::Worker::new(parakeet::HEARING, move |sound| model.listen(sound)))),
             // The lines are only less good without it.
             Err(error) => eprintln!("The second model isn't used: {error}"),
         }
@@ -376,7 +376,7 @@ fn listen(app: &AppHandle, language: &str, source: &str, processor: bool, second
             emit(app, json!({ "kind": "loading", "message": "Loading the second speech model…" }));
         }
         match load_japanese(&files, loaded) {
-            Ok(model) => passes = Some(Arc::new(parakeet::Worker::new(haas::CONTEXT, move |sound| model.listen(sound)))),
+            Ok(model) => passes = Some(Arc::new(parakeet::Worker::new(haas::HEARING, move |sound| model.listen(sound)))),
             Err(error) => eprintln!("The second model isn't used: {error}"),
         }
     } else {
@@ -561,10 +561,10 @@ mod tests {
             let wav = std::fs::read(path).unwrap();
             let data = wav.windows(4).position(|w| w == b"data").unwrap() + 8;
             let samples: Vec<f32> = wav[data..].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect();
-            let context = if haas::knows(&var("GLOSSA_TEST_LANGUAGE")) { haas::CONTEXT } else { parakeet::CONTEXT };
+            let hearing = if haas::knows(&var("GLOSSA_TEST_LANGUAGE")) { haas::HEARING } else { parakeet::HEARING };
             let passes = second.clone().map(|model| {
                 let listen = move |sound: &[f32]| model(sound);
-                Arc::new(lines::tests::Now(listen, Mutex::new(None), context)) as Arc<dyn parakeet::Passes>
+                Arc::new(lines::tests::Now(listen, Mutex::new(None), hearing)) as Arc<dyn parakeet::Passes>
             });
             let cutting = lines::Cutting { engine: loaded.engine.as_ref(), second: passes };
             let started = std::time::Instant::now();

@@ -29,8 +29,6 @@ const LONG_PAUSE: f32 = 1.5;
 const STEP: f32 = 1.2;
 /// It may be busy for a fifth of the time.
 const REST: f32 = 5.0;
-/// What it hears this close to the end of the sound isn't trusted yet: the word may go on.
-const EDGE: f32 = 0.5;
 /// A word stays as the second model heard it with this many seconds of sound after it.
 /// With 2 s, more words were wrong in Hungarian (18.3 % against 16.3 %).
 const FIXED: f32 = 3.0;
@@ -392,6 +390,7 @@ impl Lines {
     /// With it: finishes lines from its words, and shows the rest with what only the engine heard so far.
     fn settle(&mut self, over: bool, still: bool, out: &mut Vec<Heard>) {
         let until = if over { f32::INFINITY } else { self.heard };
+        let edge = self.second.as_ref().map_or(0.0, |second| second.hearing().edge);
         // Words both finished with long ago.
         let old = self.recent.iter().take_while(|word| word.end < self.heard - RECENT).count();
         if old > 0 {
@@ -399,7 +398,7 @@ impl Lines {
             self.forget_first(count);
             self.recent.drain(..old);
         }
-        let trusted = if over || still { self.words.len() } else { self.words.iter().take_while(|word| word.end <= until - EDGE).count() };
+        let trusted = if over || still { self.words.len() } else { self.words.iter().take_while(|word| word.end <= until - edge).count() };
         let mut words = self.words[..trusted].to_vec();
         let known: Vec<Unit> = self.recent.iter().chain(&words).cloned().collect();
         let mut rest = self.first();
@@ -451,7 +450,7 @@ impl Lines {
     fn listen_again(&mut self, still: bool) {
         let Some(second) = &self.second else { return };
         let now = self.now();
-        let from = (self.done - second.context()).max(now - WINDOW).max(0.0);
+        let from = (self.done - second.hearing().context).max(now - WINDOW).max(0.0);
         let unneeded = ((from * RATE as f32) as usize).saturating_sub(self.dropped).min(self.sound.len());
         self.sound.drain(..unneeded);
         self.dropped += unneeded;
@@ -591,7 +590,7 @@ impl Drop for Lines {
 
 #[cfg(test)]
 pub mod tests {
-    use super::super::parakeet::Answer;
+    use super::super::parakeet::{Answer, Hearing, HEARING};
     use super::*;
     use std::sync::Mutex;
 
@@ -611,8 +610,8 @@ pub mod tests {
         }
     }
 
-    /// Answers at once. The tests' samples hold their own time, so it knows which part it hears. Also has its context.
-    pub struct Now<F>(pub F, pub Mutex<Option<Answer>>, pub f32);
+    /// Answers at once. The tests' samples hold their own time, so it knows which part it hears. Also has its `Hearing`.
+    pub struct Now<F>(pub F, pub Mutex<Option<Answer>>, pub Hearing);
 
     impl<F: Fn(&[f32]) -> Result<Vec<Word>, String> + Send + Sync> Passes for Now<F> {
         fn start(&self, sound: Vec<f32>) {
@@ -624,7 +623,7 @@ pub mod tests {
         fn wait(&self) -> Option<Answer> {
             self.poll()
         }
-        fn context(&self) -> f32 {
+        fn hearing(&self) -> Hearing {
             self.2
         }
     }
@@ -640,7 +639,7 @@ pub mod tests {
             }
             Ok(heard)
         };
-        Some(Arc::new(Now(listen, Mutex::new(None), 10.0)))
+        Some(Arc::new(Now(listen, Mutex::new(None), HEARING)))
     }
 
     fn partial(at: f32, text: &str) -> (f32, Heard) {
@@ -721,7 +720,7 @@ pub mod tests {
             let word = |text: &str, start, end| Word { text: text.into(), joined: false, start, end };
             Ok(if sound.len() < 3 * RATE { vec![word("Of", 0.3, 0.5), word("course.", 0.5, 0.9)] } else { vec![word("Ich", 2.0, 2.3), word("auch.", 2.4, 2.8)] })
         };
-        let (_, out) = run(vec![partial(3.4, "Ich auch")], Some(Arc::new(Now(listen, Mutex::new(None), 10.0))), 6.0);
+        let (_, out) = run(vec![partial(3.4, "Ich auch")], Some(Arc::new(Now(listen, Mutex::new(None), HEARING))), 6.0);
         assert_eq!(finals(&out), ["Ich auch."]);
         assert!(!out.iter().any(|item| matches!(item, Heard::Partial(text) if text.contains("Of"))), "{out:?}");
     }
@@ -756,7 +755,7 @@ pub mod tests {
 
     #[test]
     fn a_failing_second_model_leaves_the_engines_words() {
-        let broken: Option<Arc<dyn Passes>> = Some(Arc::new(Now(|_: &[f32]| Err("no memory".into()), Mutex::new(None), 10.0)));
+        let broken: Option<Arc<dyn Passes>> = Some(Arc::new(Now(|_: &[f32]| Err("no memory".into()), Mutex::new(None), HEARING)));
         let (_, out) = run(vec![partial(1.0, "one two"), line(2.5, 0.2, 1.0, "one two"), partial(3.0, "three")], broken, 4.0);
         assert_eq!(finals(&out), ["one two"]);
         assert_eq!(out.last(), Some(&Heard::Partial("three".into())));
@@ -782,7 +781,7 @@ pub mod tests {
             }
             Ok(heard)
         };
-        Some(Arc::new(Now(listen, Mutex::new(None), 10.0)))
+        Some(Arc::new(Now(listen, Mutex::new(None), HEARING)))
     }
 
     #[test]
@@ -841,7 +840,7 @@ pub mod tests {
             let word = |text: &str, start, end| Word { text: text.into(), joined: false, start, end };
             Ok(vec![word(&format!("word{}", sound.len() / RATE), 1.0, 1.4), word("next", 1.5, 1.8)])
         };
-        let (_, out) = run(vec![partial(1.9, "work next"), partial(5.0, "work next and")], Some(Arc::new(Now(listen, Mutex::new(None), 10.0))), 9.0);
+        let (_, out) = run(vec![partial(1.9, "work next"), partial(5.0, "work next and")], Some(Arc::new(Now(listen, Mutex::new(None), HEARING))), 9.0);
         let shown: Vec<&str> = out.iter().map(|item| match item { Heard::Partial(text) | Heard::Final { text, .. } => text.as_str() }).collect();
         let last = shown.iter().filter_map(|text| text.split(' ').next()).collect::<std::collections::BTreeSet<_>>();
         assert!(last.len() <= 4, "{shown:?}");

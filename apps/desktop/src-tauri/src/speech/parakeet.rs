@@ -14,8 +14,17 @@ const LANGUAGES: [&str; 25] = [
     "uk",
 ];
 
-/// See `Passes::context`. On six minutes of a talk show, this took it from 9.5 % wrong words to 5.8 %.
-pub const CONTEXT: f32 = 10.0;
+/// How lines.rs uses a second model. Both in seconds.
+#[derive(Clone, Copy)]
+pub struct Hearing {
+    /// It hears this much from before the line too.
+    pub context: f32,
+    /// What it hears this close to the end of the sound isn't trusted yet: the word may go on.
+    pub edge: f32,
+}
+
+/// On six minutes of a talk show, the context took it from 9.5 % wrong words to 5.8 %.
+pub const HEARING: Hearing = Hearing { context: 10.0, edge: 0.5 };
 
 pub fn knows(language: &str) -> bool {
     LANGUAGES.contains(&language.split(['-', '_']).next().unwrap_or_default())
@@ -43,8 +52,7 @@ pub trait Passes: Send + Sync {
     fn start(&self, sound: Vec<f32>);
     fn poll(&self) -> Option<Answer>;
     fn wait(&self) -> Option<Answer>;
-    /// The model should hear this many seconds from before the line too.
-    fn context(&self) -> f32;
+    fn hearing(&self) -> Hearing;
 }
 
 /// Longer than this for a few seconds of sound, and it hangs.
@@ -55,11 +63,11 @@ pub struct Worker {
     sounds: Option<Sender<Vec<f32>>>,
     thread: Option<JoinHandle<()>>,
     answers: Mutex<Receiver<Answer>>,
-    context: f32,
+    hearing: Hearing,
 }
 
 impl Worker {
-    pub fn new(context: f32, listen: impl Fn(&[f32]) -> Result<Vec<Word>, String> + Send + 'static) -> Self {
+    pub fn new(hearing: Hearing, listen: impl Fn(&[f32]) -> Result<Vec<Word>, String> + Send + 'static) -> Self {
         let (sounds, waiting) = channel::<Vec<f32>>();
         let (sender, answers) = channel();
         let thread = std::thread::spawn(move || {
@@ -71,7 +79,7 @@ impl Worker {
                 }
             }
         });
-        Self { sounds: Some(sounds), thread: Some(thread), answers: Mutex::new(answers), context }
+        Self { sounds: Some(sounds), thread: Some(thread), answers: Mutex::new(answers), hearing }
     }
 }
 
@@ -104,7 +112,7 @@ impl Passes for Worker {
         }))
     }
 
-    fn context(&self) -> f32 {
-        self.context
+    fn hearing(&self) -> Hearing {
+        self.hearing
     }
 }

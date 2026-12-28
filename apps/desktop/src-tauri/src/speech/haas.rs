@@ -8,7 +8,7 @@
 
 use super::engine::{describe, open_library, text};
 use super::graphics::{connect, next_request, say, to_bytes, to_samples, Answer, Link};
-use super::parakeet::Word;
+use super::parakeet::{Hearing, Word};
 use libloading::Library;
 use std::ffi::{c_char, c_void, CString};
 use std::path::{Path, PathBuf};
@@ -34,15 +34,17 @@ const LONGEST: usize = 28;
 const THREADS: i32 = 4;
 
 /// The graphics card needs this much free memory before the model is loaded there, in bytes: 2 GB for the model and
-/// some for the video. Once it's loaded, less than `FULL` means that something else wants the memory.
+/// some for the video. Once it's loaded, less than `FULL` means that something else wants the memory: Windows then
+/// moves memory out of the card, and with 0.4 GB as the limit a 5 GB model loaded beside it went unnoticed.
 const NEEDED: u64 = 3_000_000_000;
-const FULL: u64 = 400_000_000;
+const FULL: u64 = 600_000_000;
 /// This many answers in a row that took longer than this mean that the card is busy. Usually one takes 0.1 s.
 const BUSY: (usize, Duration) = (3, Duration::from_millis(500));
 
-/// See `Passes::context`. After a pause, it often leaves out the start of a sentence if it hears much from before the
-/// pause: with 10 s, 8.8 % of the characters were wrong in read speech, with 2 s 3.6 %. With none, some came twice.
-pub const CONTEXT: f32 = 2.0;
+/// After a pause, it often leaves out the start of a sentence if it hears much from before the pause: with 10 s,
+/// 8.8 % of the characters were wrong in read speech, with 2 s 3.6 %. With none, some came twice. Its words can be
+/// trusted closer to the end than Parakeet's: with 0.3 s, a slow line is finished 0.25 s sooner.
+pub const HEARING: Hearing = Hearing { context: 2.0, edge: 0.3 };
 
 pub fn knows(language: &str) -> bool {
     language.split(['-', '_']).next() == Some("ja")
