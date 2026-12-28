@@ -96,7 +96,8 @@ The speech engine is [NVIDIA's NeMo-Speech.cpp](https://github.com/NVIDIA/NeMo-S
 [Haas-ja v1.5](https://huggingface.co/third-intelligence/Haas-ja-v1.5) by Third Intelligence
 ([Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0)),
 [converted by sakasegawa](https://huggingface.co/sakasegawa/Haas-ja-v1.5-GGUF) for
-[speech.cpp](https://github.com/nyosegawa/speech.cpp) (MIT). The translation models are Mozilla's
+[speech.cpp](https://github.com/nyosegawa/speech.cpp) (MIT, Copyright (c) 2026 Sakasegawa), which includes
+[ggml](https://github.com/ggml-org/ggml) (MIT, Copyright (c) 2023-2026 The ggml authors). The translation models are Mozilla's
 ([MPL 2.0](https://www.mozilla.org/MPL/2.0/)). All downloads are checked by SHA-256.
 
 ## For developers
