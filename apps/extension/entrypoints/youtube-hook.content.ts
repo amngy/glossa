@@ -127,7 +127,7 @@ export default defineContentScript({
               timestampOffset: this.timestampOffset,
               // Each ad plays from its own MediaSource on the same video, so this marks the ad's appends.
               ad: !!p?.classList.contains('ad-showing'),
-              dubbed: !!audioTrackInfo(p?.getAudioTrack?.())?.isAutoDubbed,
+              dubbed: isDubbed(p),
               videoId: p?.getVideoData?.()?.video_id,
               // Copied, because the player may reuse its buffer once the append is done.
               data: view.slice().buffer,
@@ -158,6 +158,8 @@ export default defineContentScript({
       return undefined;
     }
 
+    const isDubbed = (p: YouTubePlayer | null): boolean => !!audioTrackInfo(p?.getAudioTrack?.())?.isAutoDubbed;
+
     // YouTube may default to an AI-dubbed track; transcribing that would give the wrong language. Once per video.
     let pickedFor: string | undefined;
     function pickOriginalAudio(p: YouTubePlayer) {
@@ -187,7 +189,7 @@ export default defineContentScript({
         vssId: t.vssId,
       }));
       const videoId = response?.videoDetails?.videoId ?? p?.getVideoData?.()?.video_id ?? null;
-      post({ type: 'tracks', videoId, tracks });
+      post({ type: 'tracks', videoId, tracks, dubbed: isDubbed(p) });
     }
 
     function loadTrack(track: CaptionTrackInfo) {
@@ -218,6 +220,11 @@ export default defineContentScript({
         case 'seek':
           player()?.seekTo?.(event.data.seconds, true);
           break;
+        case 'original-audio': {
+          const p = player();
+          if (p && isDubbed(p)) pickOriginalAudio(p);
+          break;
+        }
         case 'audio-tap':
           // Streams already running are read from their init segment; the receiver resyncs at the next cluster.
           if (event.data.on && !tapAudio) for (const message of inits.values()) post({ ...message, replayed: true });

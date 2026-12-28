@@ -1,5 +1,5 @@
-import { localSpeechTag, spokenText, startLocalOnly, type SpokenLine } from '@glossa/core';
-import type { AsrEvent } from './asr';
+import { decodePcm, localSpeechTag, spokenText, startLocalOnly, type SpokenLine } from '@glossa/core';
+import type { AsrEvent, PageAudio } from './asr';
 
 /**
  * Speech recognition with Chrome's own on-device engine (Chrome 139+), for people who don't want to
@@ -9,6 +9,9 @@ import type { AsrEvent } from './asr';
 
 /** The `pack` value that asks the offscreen document for this engine instead of a speech pack. */
 export const CHROME_SPEECH = 'chrome';
+
+/** The rate of sound from the page. */
+const SAMPLE_RATE = 16000;
 
 type Availability = 'unavailable' | 'downloadable' | 'downloading' | 'available';
 
@@ -56,12 +59,19 @@ export async function installChromeSpeech(language: string): Promise<void> {
   if (!(await Promise.race([speech.install({ langs: [tag], processLocally: true }), timeout]))) throw new Error('Chrome could not download the speech pack.');
 }
 
+/** Sound from the page is played to Chrome this much later (seconds), so that a late block leaves no gap. */
+const PAGE_DELAY = 0.3;
+/** With more than this (seconds) waiting, the rest is skipped, or lines would come ever later. */
+const MAX_PAGE_DELAY = 2;
+
 /** Same shape as AsrSession (asr-capture.ts), so the offscreen document treats both alike. */
 export class ChromeSpeechSession {
   private stream: MediaStream | null = null;
   private playback: AudioContext | null = null;
   private recognition: Recognition | null = null;
   private stopped = false;
+  /** Where sound from the page goes (`hear`), and when its next block plays there. */
+  private fromPage: { context: AudioContext; track: MediaStreamAudioDestinationNode; next: number } | null = null;
   /** Wall-clock time of the first result seen at each result index; Chrome gives no audio times. */
   private readonly began = new Map<number, number>();
 
@@ -71,7 +81,8 @@ export class ChromeSpeechSession {
     private readonly onEnd: () => void,
   ) {}
 
-  async start(streamId: string, language: string, phrases: string[] = []): Promise<void> {
+  /** Without `streamId`, the page sends its video's sound (`hear`). */
+  async start(streamId: string | undefined, language: string, phrases: string[] = []): Promise<void> {
     const tag = localSpeechTag(language);
     if (!tag) throw new Error('Chrome’s on-device speech recognition doesn’t cover this language.');
     this.emit({ kind: 'loading', message: 'Starting Chrome’s speech recognition…' });
@@ -83,17 +94,12 @@ export class ChromeSpeechSession {
           : 'Download this language’s speech pack in Glossa’s settings first.',
       );
     }
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: { mandatory: { chromeMediaSource: 'tab', chromeMediaSourceId: streamId } },
-      video: false,
-    } as unknown as MediaStreamConstraints);
+    const stream = streamId ? await this.captureTab(streamId) : this.openPageStream();
+    if (this.stopped) return stream.getTracks().forEach((track) => track.stop());
     this.stream = stream;
     const track = stream.getAudioTracks()[0];
     if (!track) throw new Error('This tab has no audio to listen to.');
     track.addEventListener('ended', () => this.stop());
-    // Tab audio is muted for the viewer while it's captured, unless it's played back here.
-    this.playback = new AudioContext();
-    this.playback.createMediaStreamSource(stream).connect(this.playback.destination);
 
     const Recognizer = api();
     if (!Recognizer) throw new Error('This browser has no speech recognition.');
@@ -130,6 +136,43 @@ export class ChromeSpeechSession {
     this.emit({ kind: 'listening', language });
   }
 
+  private async captureTab(streamId: string): Promise<MediaStream> {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { mandatory: { chromeMediaSource: 'tab', chromeMediaSourceId: streamId } },
+      video: false,
+    } as unknown as MediaStreamConstraints);
+    // Tab audio is muted for the viewer while it's captured, unless it's played back here.
+    this.playback = new AudioContext();
+    this.playback.createMediaStreamSource(stream).connect(this.playback.destination);
+    return stream;
+  }
+
+  private openPageStream(): MediaStream {
+    const context = new AudioContext({ sampleRate: SAMPLE_RATE });
+    const track = context.createMediaStreamDestination();
+    this.playback = context;
+    this.fromPage = { context, track, next: 0 };
+    this.emit({ kind: 'capture' });
+    return track.stream;
+  }
+
+  /** Sound of the video captured in the page. */
+  hear(audio: PageAudio): void {
+    if (this.stopped || !this.fromPage) return;
+    if ('error' in audio) return this.fail(audio.error);
+    const { context, track, next } = this.fromPage;
+    if (next > context.currentTime + MAX_PAGE_DELAY) return;
+    const samples = decodePcm(audio.pcm);
+    const block = context.createBuffer(1, samples.length, SAMPLE_RATE);
+    block.getChannelData(0).set(samples);
+    const source = context.createBufferSource();
+    source.buffer = block;
+    source.connect(track);
+    const at = next > context.currentTime ? next : context.currentTime + PAGE_DELAY;
+    source.start(at);
+    this.fromPage.next = at + block.duration;
+  }
+
   /**
    * Chrome hears an ad or a replay too, and its lines are dropped later. A result that began there would go on with
    * the video's words, so recognition starts afresh afterwards ('end' above).
@@ -138,13 +181,14 @@ export class ChromeSpeechSession {
     if (!hold && !this.stopped) this.recognition?.stop();
   }
 
-  stop(): void {
+  /** `taken`: because another tab is transcribed now. */
+  stop(taken = false): void {
     if (this.stopped) return;
     this.stopped = true;
     this.recognition?.stop();
     this.stream?.getTracks().forEach((track) => track.stop());
     void this.playback?.close();
-    this.emit({ kind: 'stopped' });
+    this.emit({ kind: 'stopped', taken });
     this.onEnd();
   }
 

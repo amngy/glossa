@@ -1,6 +1,7 @@
 import { browser, type ContentScriptContext } from '#imports';
 import {
   addTranscribedCues,
+  encodePcm,
   BrowserTranslator,
   endsSentence,
   HeardSpans,
@@ -66,6 +67,8 @@ const TRANSLATION_DISPLAY_ORDER: TranslationDisplay[] = ['show', 'blur', 'hide']
 const LINGER_SECONDS = 2;
 /** Recognised lines arrive after they're spoken, so the last one stays up this long, until the next is heard. */
 const TRANSCRIPT_LINGER_SECONDS = 4;
+const LISTENING_NOTICE = 'Listening. Lines show up a few seconds after they’re spoken.';
+const CLICK_NOTICE = 'Click the page once, so that Glossa can hear the video.';
 /** Transcribed lines up to this far ahead of the playhead are translated as soon as they arrive. */
 const TRANSLATE_AHEAD_SECONDS = 60;
 /** Lines of a subtitle track that start this soon are translated while the video plays, so they're there on time. */
@@ -160,6 +163,8 @@ export abstract class SubtitleController {
   /** The recognised lines as the engine cut them, at pauses. */
   private spoken: Cue[] = [];
   protected transcribing = false;
+  /** Transcription started without the viewer asking for this video (`autoTranscribe`). */
+  protected startedByItself = false;
   /** Off from `clearTranscript` until the next `listening`, so lines from the last video's recogniser are dropped. */
   private takingLines = false;
   private liveLine: LiveLine | null = null;
@@ -328,6 +333,9 @@ export abstract class SubtitleController {
 
   /** Called when speech recognition starts, so a site can leave its own tracks alone. */
   protected onTranscriptionStart(): void {}
+
+  /** Called when another tab is transcribed instead of this one. */
+  protected onListeningTaken(): void {}
 
   /** Where this video's recognised lines are saved, or null to not save them (the default). */
   protected transcriptCacheKey(): string | null {
@@ -567,28 +575,33 @@ export abstract class SubtitleController {
     return subtitleContext([...earlier, { start: now, end: now, text: sentence }], earlier.length, CARD_CONTEXT);
   }
 
-  // -------------------------------------------- listening in Firefox
+  // -------------------------------------------- listening from the page
 
-  private stopHearing: () => void = () => {};
+  private hearing: AbortController | null = null;
+  /** The browser lets Glossa hear the video only after a click in the page. */
+  private needsClick = false;
   private listeningCheck: ReturnType<typeof setInterval> | undefined;
 
-  /** Firefox has no tab capture, so the video's sound goes to the recogniser from here. */
+  /** Without tab capture, the video's sound goes to the recogniser from here. */
   private async hearVideo(): Promise<void> {
-    const send = (audio: { samples: Float32Array; startWall: number } | { error: string }) =>
+    const send = (audio: { pcm: string; startWall: number } | { error: string }) =>
       void browser.runtime.sendMessage({ glossaPageAudio: true, ...audio } satisfies PageAudio).catch(() => {});
-    let stopped = false;
-    this.stopHearing = () => (stopped = true);
+    this.hearing?.abort();
+    const { signal } = (this.hearing = new AbortController());
     try {
       // Just started, Glossa finds the video with the page's next frame.
       for (let tries = 0; !this.video && tries < 20; tries++) await new Promise((resolve) => setTimeout(resolve, 100));
       const video = this.video;
       // Of a page's frames, the one with the video.
-      if (!video || stopped) return;
-      const stop = await hearVideo(video, (samples, startWall) => send({ samples, startWall }));
-      if (stopped) stop();
-      else this.stopHearing = stop;
+      if (!video || signal.aborted) return;
+      await hearVideo(video, (samples, startWall) => send({ pcm: encodePcm(samples), startWall }), signal, () => {
+        this.needsClick = true;
+        this.store.set({ notice: CLICK_NOTICE });
+      });
+      if (this.needsClick && !signal.aborted) this.store.set({ notice: LISTENING_NOTICE });
+      this.needsClick = false;
     } catch (error) {
-      if (!stopped) send({ error: errorMessage(error) });
+      if (!signal.aborted) send({ error: errorMessage(error) });
     }
   }
 
@@ -625,7 +638,7 @@ export abstract class SubtitleController {
         this.transcript = { lang: event.language, label: 'Transcribed audio', cues: this.joinSpoken(event.language) };
         this.onTranscriptionStart();
         this.showTranscript();
-        this.store.set({ notice: 'Listening. Lines show up a few seconds after they’re spoken.' });
+        this.store.set({ notice: this.needsClick ? CLICK_NOTICE : LISTENING_NOTICE });
         break;
       }
       case 'lines':
@@ -672,15 +685,19 @@ export abstract class SubtitleController {
         break;
       case 'error':
         this.transcribing = false;
-        this.stopHearing();
+        this.hearing?.abort();
         this.recognisingAhead = false;
         this.stopWaiting();
         this.endLiveLine();
-        this.store.set({ status: 'error', error: event.message, notice: undefined });
+        // The viewer didn't ask for it, so the site's subtitles stay on screen.
+        if (this.startedByItself) this.store.set({ notice: (this.stopNotice = event.message) });
+        else this.store.set({ status: 'error', error: event.message, notice: undefined });
         break;
       case 'stopped': {
         this.transcribing = false;
-        this.stopHearing();
+        this.startedByItself = false;
+        if (event.taken) this.onListeningTaken();
+        this.hearing?.abort();
         this.recognisingAhead = false;
         this.stopWaiting();
         this.endLiveLine();

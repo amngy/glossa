@@ -12,6 +12,7 @@ import {
   type SubtitleTrack,
 } from '@glossa/core';
 import { errorMessage, SubtitleController, TRANSCRIPT_KEY } from '@/components/overlay/controller';
+import { sendMessage } from '@/lib/messages';
 import type { TrackOption } from '@/components/overlay/state';
 import { toBase64, type AheadAudio } from '@/lib/asr';
 import {
@@ -60,6 +61,20 @@ export function chooseDefaultTrack(tracks: CaptionTrackInfo[]): CaptionTrackInfo
   return manual ?? automatic ?? tracks[0];
 }
 
+/**
+ * The language to transcribe a video in without being asked: the one YouTube's automatic captions are in, or undefined
+ * for a video without any captions (the viewer's last pick then counts). Null leaves the video alone: it has written
+ * subtitles in that language, it's in the viewer's own, or its written subtitles don't say which language is spoken.
+ */
+export function languageToTranscribe(tracks: CaptionTrackInfo[], nativeLanguage: string): string | undefined | null {
+  if (tracks.length === 0) return undefined;
+  const automatic = tracks.find((t) => t.kind === 'asr');
+  if (!automatic) return null;
+  const spoken = baseLanguage(automatic.languageCode);
+  if (spoken === baseLanguage(nativeLanguage)) return null;
+  return tracks.some((t) => t.kind !== 'asr' && baseLanguage(t.languageCode) === spoken) ? null : spoken;
+}
+
 /** Connects YouTube's player to the overlay: loads its captions through the page hook and sizes the overlay. */
 export class YouTubeController extends SubtitleController {
   override readonly hasLineList = true;
@@ -71,6 +86,13 @@ export class YouTubeController extends SubtitleController {
   /** Captions the player downloaded for this video, as it may not download an active track again. */
   private readonly captionBodies = new Map<string, { url: URL; lang: string; kind: string; body: string }>();
   private captionTracks: CaptionTrackInfo[] = [];
+  /** The player has said which captions this video has; until then `captionTracks` is empty. */
+  private tracksKnown = false;
+  private dubbed = false;
+  /** `autoTranscribe`: the video it was already decided for, so that stopping lasts until the next one. */
+  private autoDecidedFor: string | null = null;
+  /** Another tab is transcribed, so it's tried again when the viewer plays this video or comes back to the tab. */
+  private autoWaiting = false;
   /** A subtitle file the viewer loaded, for videos without captions. */
   private fileTrack: SubtitleTrack | null = null;
   private sawCaptionsForVideo = false;
@@ -104,6 +126,14 @@ export class YouTubeController extends SubtitleController {
       document.documentElement.removeAttribute('data-glossa-active');
     });
 
+    const retryAuto = () => {
+      if (!this.autoWaiting || document.hidden) return;
+      this.autoWaiting = false;
+      this.autoDecidedFor = null;
+    };
+    this.ctx.addEventListener(document, 'visibilitychange', retryAuto);
+    this.ctx.addEventListener(window, 'play' as keyof WindowEventMap, retryAuto, { capture: true });
+
     this.injectPageStyles();
     this.onNavigate();
     this.postToPage({ type: 'replay' });
@@ -125,6 +155,9 @@ export class YouTubeController extends SubtitleController {
     this.requestedTrackKey = null;
     this.captionBodies.clear();
     this.captionTracks = [];
+    this.tracksKnown = false;
+    this.autoDecidedFor = null;
+    this.autoWaiting = false;
     this.fileTrack = null;
     this.clearTranscript();
     this.sawCaptionsForVideo = false;
@@ -160,7 +193,7 @@ export class YouTubeController extends SubtitleController {
     if (event.source !== window || event.origin !== location.origin) return;
     const data = event.data as PageMessage | undefined;
     if (data?.source !== FROM_PAGE) return;
-    if (data.type === 'tracks') this.onTracks(data.videoId, data.tracks);
+    if (data.type === 'tracks') this.onTracks(data.videoId, data.tracks, data.dubbed);
     else if (data.type === 'timedtext') void this.onCaptions(data.url, data.body);
     else if (data.type === 'audio-append') this.onAudioAppend(data);
   }
@@ -227,7 +260,7 @@ export class YouTubeController extends SubtitleController {
     void browser.runtime.sendMessage({ ...audio, playhead: this.video?.currentTime } satisfies AheadAudio).catch(() => {});
   }
 
-  private onTracks(videoId: string | null, tracks: CaptionTrackInfo[]): void {
+  private onTracks(videoId: string | null, tracks: CaptionTrackInfo[], dubbed: boolean): void {
     if (!this.videoId) return;
     if (videoId !== this.videoId) {
       // The player hasn't switched to the new video yet.
@@ -235,6 +268,8 @@ export class YouTubeController extends SubtitleController {
       return;
     }
     this.captionTracks = tracks;
+    this.tracksKnown = true;
+    this.dubbed = dubbed;
     this.store.set({ tracks: this.trackOptions() });
     if (tracks.length === 0) {
       if (!this.fileTrack && !this.transcript) this.store.set({ status: 'no-subtitles' });
@@ -245,6 +280,48 @@ export class YouTubeController extends SubtitleController {
       const preferred = chooseDefaultTrack(tracks);
       if (preferred) this.loadTrack(preferred);
     }
+  }
+
+  // ------------------------------------------------- transcribing by itself
+
+  /** `autoTranscribe`: once per video, as soon as it plays in a tab the viewer sees. An ad before it already counts. */
+  private transcribeByItself(video: HTMLVideoElement | null, ad: boolean): void {
+    const { settings } = this.store.get();
+    if (!settings.autoTranscribe || !settings.enabled) {
+      if (this.startedByItself && this.transcribing) void sendMessage('asrStop', null).catch(() => {});
+      this.startedByItself = false;
+      this.autoDecidedFor = null;
+      return;
+    }
+    if (!this.videoId || this.autoDecidedFor === this.videoId || !video || video.paused || document.hidden) return;
+    if (!this.tracksKnown) {
+      // During a long ad, the player may have been asked too early each time.
+      if (!ad && this.trackRequestAttempts >= 10) {
+        this.trackRequestAttempts = 0;
+        this.requestTracks();
+      }
+      return;
+    }
+    this.autoDecidedFor = this.videoId;
+    if (this.transcribing || this.fileTrack) return;
+    const language = languageToTranscribe(this.captionTracks, settings.nativeLanguage);
+    if (language === null) return;
+    // YouTube's captions, and so the language, are the original's.
+    if (this.dubbed) this.postToPage({ type: 'original-audio' });
+    const videoId = this.videoId;
+    this.startedByItself = true;
+    void sendMessage('asrAuto', { language, title: document.title }).then(
+      (answer) => {
+        if (answer === 'started') return;
+        this.startedByItself = false;
+        if (this.videoId === videoId) this.autoWaiting = answer === 'busy';
+      },
+      () => (this.startedByItself = false),
+    );
+  }
+
+  protected override onListeningTaken(): void {
+    this.autoWaiting = true;
   }
 
   private trackOptions(): TrackOption[] {
@@ -496,6 +573,7 @@ export class YouTubeController extends SubtitleController {
       controlsVisible: !!player && (mobile ? !!video?.paused : !player.classList.contains('ytp-autohide')),
       adShowing: !!player?.classList.contains('ad-showing'),
     });
+    this.transcribeByItself(video, this.store.get().adShowing);
     return video;
   }
 
