@@ -1,7 +1,7 @@
 /* The style picker on the settings pages of the extension, the web player and the desktop app. */
 .styles {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(116px, 1fr));
   gap: 12px;
   min-width: 0;
   margin: 0 0 6px;

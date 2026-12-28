@@ -2,7 +2,7 @@ import { browser } from '#imports';
 import { useEffect, useState } from 'preact/hooks';
 import { chromeSpeechAvailability, installChromeSpeech } from '@/lib/chrome-speech';
 import { sendMessage } from '@/lib/messages';
-import { installPack, isPackInstalled, PACKS, removePack, type Pack } from '@/lib/packs';
+import { installPack, isPackInstalled, removePack, type Pack } from '@/lib/packs';
 
 const CHANGED = 'glossa-packs';
 
@@ -18,7 +18,7 @@ export function usePackInstalled(pack: Pack): boolean | undefined {
   return installed;
 }
 
-function PackRow({ pack }: { pack: Pack }) {
+export function PackRow({ pack, title, description }: { pack: Pack; title?: string; description?: string }) {
   const installed = usePackInstalled(pack);
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -43,9 +43,9 @@ function PackRow({ pack }: { pack: Pack }) {
   return (
     <div class="pack">
       <div>
-        <strong>{pack.name}</strong> <span class="muted">· {pack.sizeMB} MB</span>
+        <strong>{title ?? pack.name}</strong> <span class="muted">· {pack.sizeMB} MB</span>
         <span class="muted small block">
-          {pack.description} Downloads once from {pack.host}, then works offline.
+          {description ?? pack.description} Downloads once from {pack.host}, then works offline.
           {pack.license && (
             <>
               {' '}
@@ -81,16 +81,6 @@ function PackRow({ pack }: { pack: Pack }) {
       )}
       {error && <p class="error">{error}</p>}
     </div>
-  );
-}
-
-export function OptionalPacks() {
-  return (
-    <>
-      {PACKS.map((pack) => (
-        <PackRow key={pack.id} pack={pack} />
-      ))}
-    </>
   );
 }
 

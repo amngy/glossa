@@ -1,39 +1,32 @@
 import { browser } from '#imports';
-import { normalizeOpenAIBaseUrl } from '@glossa/core';
+import { DEFAULT_ANTHROPIC_MODEL, normalizeOpenAIBaseUrl } from '@glossa/core';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { OPENAI_PRESETS, type OpenAIPreset } from '@/lib/ai-presets';
 import { sendMessage } from '@/lib/messages';
 import { originPattern, requestOrigins } from '@/lib/permissions';
 import type { Settings } from '@/lib/settings';
-import { Field } from './field';
+import { Field, More } from './field';
 
 /** Setup for the AI services with an API key, and for Ollama and other servers of the viewer's own. Both speak OpenAI's API. */
 
 const SERVICES = OPENAI_PRESETS.filter((preset) => preset.needsKey);
-const LOCAL = OPENAI_PRESETS.filter((preset) => !preset.needsKey);
+export const LOCAL = OPENAI_PRESETS.filter((preset) => !preset.needsKey);
 
-const presetFor = (baseUrl: string): OpenAIPreset | undefined =>
+export const presetFor = (baseUrl: string): OpenAIPreset | undefined =>
   OPENAI_PRESETS.find((preset) => normalizeOpenAIBaseUrl(preset.baseUrl) === normalizeOpenAIBaseUrl(baseUrl));
 
 /** Whether the address is one of the known services, not a server of the viewer's own. */
 export const isHostedService = (baseUrl: string): boolean => !!presetFor(baseUrl)?.needsKey;
 
-/** What each of the two choices starts with. */
+/** What a new choice of a service starts with. */
 export const FIRST_SERVICE = { baseUrl: SERVICES[0]!.baseUrl, model: SERVICES[0]!.model };
-export const FIRST_LOCAL = { baseUrl: LOCAL[0]!.baseUrl, model: LOCAL[0]!.model };
 
 interface SetupProps {
   ai: Settings['ai'];
   apiKey: string;
   changeAi: (patch: Partial<Settings['ai']>) => void;
   changeApiKey: (apiKey: string) => void;
-}
-
-/** One key is kept for all servers, so it must never be carried over to a different one. */
-function choose({ changeAi, changeApiKey }: SetupProps, preset: OpenAIPreset | undefined): void {
-  changeApiKey('');
-  changeAi({ baseUrl: preset?.baseUrl ?? '', model: preset?.model ?? '' });
 }
 
 function renderHint(text: string): ComponentChildren {
@@ -110,35 +103,76 @@ function ModelField({ ai, changeAi, models, hint }: { ai: Settings['ai']; change
   );
 }
 
-/** ChatGPT, Gemini, DeepSeek and others: pick one, paste its key. */
-export function AiServiceSetup(props: SetupProps) {
-  const { ai, apiKey, changeAi, changeApiKey } = props;
+/** ChatGPT, Claude, Gemini and others: pick one, paste its key. */
+export function AiServiceSetup({
+  ai,
+  apiKey,
+  changeAi,
+  changeApiKey,
+  anthropicKey,
+  changeAnthropicKey,
+}: SetupProps & { anthropicKey: string; changeAnthropicKey: (apiKey: string) => void }) {
+  const claude = ai.provider === 'anthropic';
   const preset = presetFor(ai.baseUrl) ?? SERVICES[0]!;
-  const { models, find } = useModels(ai.baseUrl, apiKey, !!apiKey);
+  const { models, find } = useModels(claude ? '' : ai.baseUrl, apiKey, !!apiKey);
+  const keyUrl = claude ? 'https://console.anthropic.com/' : preset.keyUrl;
+
+  const chooseService = (id: string) => {
+    // One key is kept for all of these but Claude, so it must never be carried over to a different one.
+    changeApiKey('');
+    const next = SERVICES.find((service) => service.id === id);
+    changeAi(next ? { provider: 'openai-compatible', baseUrl: next.baseUrl, model: next.model } : { provider: 'anthropic', model: '' });
+  };
+
   return (
     <>
-      <Field label="Service" hint={preset.hint}>
-        <select value={preset.id} onChange={(event) => choose(props, SERVICES.find(({ id }) => id === event.currentTarget.value))}>
-          {SERVICES.map((service) => (
+      <Field label="Service" hint={claude ? 'Pay per use.' : preset.hint}>
+        <select value={claude ? 'claude' : preset.id} onChange={(event) => chooseService(event.currentTarget.value)}>
+          {SERVICES.slice(0, 1).map((service) => (
+            <option key={service.id} value={service.id}>
+              {service.label}
+            </option>
+          ))}
+          <option value="claude">Claude (Anthropic)</option>
+          {SERVICES.slice(1).map((service) => (
             <option key={service.id} value={service.id}>
               {service.label}
             </option>
           ))}
         </select>
       </Field>
-      <Field label="API key" hint={preset.keyUrl && <Link href={preset.keyUrl}>Get a key from {new URL(preset.keyUrl).hostname}</Link>}>
-        <input type="password" autocomplete="off" value={apiKey} onInput={(event) => changeApiKey(event.currentTarget.value.trim())} />
+      <Field label="API key" hint={keyUrl && <Link href={keyUrl}>Get a key from {new URL(keyUrl).hostname}</Link>}>
+        <input
+          type="password"
+          autocomplete="off"
+          value={claude ? anthropicKey : apiKey}
+          onInput={(event) => (claude ? changeAnthropicKey : changeApiKey)(event.currentTarget.value.trim())}
+        />
       </Field>
-      <ModelField ai={ai} changeAi={changeAi} models={models} hint={preset.model ? `Suggested: ${preset.model}, which is quick and cheap.` : 'Copy a name from openrouter.ai/models, or list them.'} />
-      {apiKey && models.state !== 'found' && (
-        <div class="row">
-          <button class="button" type="button" disabled={models.state === 'loading'} onClick={find}>
-            {models.state === 'loading' ? 'Asking…' : 'List the models'}
-          </button>
-          {models.state === 'failed' && (
-            <span class="error">{models.status === 401 || models.status === 403 ? `${preset.label} doesn’t accept this key.` : `Couldn’t get the list from ${preset.label}.`}</span>
+      {claude ? (
+        <More key="claude" label="Another model" about={ai.model || DEFAULT_ANTHROPIC_MODEL} used={!!ai.model}>
+          <Field label="Model" hint={`Leave empty to use ${DEFAULT_ANTHROPIC_MODEL}.`}>
+            <input type="text" placeholder={DEFAULT_ANTHROPIC_MODEL} value={ai.model} onInput={(event) => changeAi({ model: event.currentTarget.value.trim() })} />
+          </Field>
+        </More>
+      ) : (
+        <More key={preset.id} label="Another model" about={ai.model} used={ai.model !== preset.model || !preset.model}>
+          <ModelField ai={ai} changeAi={changeAi} models={models} hint={preset.model ? `Suggested: ${preset.model}, which is quick and cheap.` : 'Copy a name from openrouter.ai/models, or list them.'} />
+          {apiKey && models.state !== 'found' && (
+            <div class="row">
+              <button class="button" type="button" disabled={models.state === 'loading'} onClick={find}>
+                {models.state === 'loading' ? 'Asking…' : 'List the models'}
+              </button>
+              {models.state === 'failed' && (
+                <span class="error">
+                  {models.status === 401 || models.status === 403
+                    ? `${preset.label} doesn’t accept this key. Copy it again from ${new URL(keyUrl!).hostname}.`
+                    : `Couldn’t get the list from ${preset.label}. Check your internet connection, or type the name.`}
+                </span>
+              )}
+            </div>
           )}
-        </div>
+        </More>
       )}
     </>
   );
@@ -177,8 +211,8 @@ function NotFound({ preset, status }: { preset: OpenAIPreset | undefined; status
 /** Ollama, LM Studio or another server: finds what's running and lists its models. */
 export function LocalServerSetup(props: SetupProps) {
   const { ai, apiKey, changeAi, changeApiKey } = props;
-  const [other, setOther] = useState(!presetFor(ai.baseUrl));
-  const preset = other ? undefined : presetFor(ai.baseUrl);
+  // Set once: the page shows this anew for another program, not while an address is typed.
+  const [preset] = useState(() => presetFor(ai.baseUrl));
   const { models, find } = useModels(ai.baseUrl, apiKey, true);
 
   // The first model there, if the one that's set isn't.
@@ -190,23 +224,7 @@ export function LocalServerSetup(props: SetupProps) {
   const empty = models.state === 'found' && models.names.length === 0;
   return (
     <>
-      <Field label="Program" hint={preset && renderHint(preset.hint)}>
-        <select
-          value={preset?.id ?? ''}
-          onChange={(event) => {
-            const next = LOCAL.find(({ id }) => id === event.currentTarget.value);
-            setOther(!next);
-            choose(props, next);
-          }}
-        >
-          {LOCAL.map((program) => (
-            <option key={program.id} value={program.id}>
-              {program.label}
-            </option>
-          ))}
-          <option value="">Another server</option>
-        </select>
-      </Field>
+      {preset && <p class="muted small">{renderHint(preset.hint)}</p>}
       {!preset && (
         <>
           <Field label="Server address" hint="Any server with an OpenAI-compatible API, on this computer or your network.">

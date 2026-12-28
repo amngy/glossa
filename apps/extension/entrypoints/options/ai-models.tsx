@@ -10,6 +10,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { sendMessage } from '@/lib/messages';
 import type { OnDeviceStatus } from '@/lib/on-device';
 import { DEFAULT_ON_DEVICE_MODEL, findOnDeviceModel, ON_DEVICE_MODELS } from '@/lib/on-device-models';
+import { More } from './field';
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -122,7 +123,7 @@ export function OnDeviceModelSetup({ value, onChange }: { value: string; onChang
     };
   }, [model.id]);
 
-  if (!supported) return <p class="error">Needs Chrome or Edge: this browser gives extensions no way to run it on the graphics card. Use Ollama instead, the next choice.</p>;
+  if (!supported) return <p class="error">Needs Chrome or Edge: this browser gives extensions no way to run it on the graphics card. Choose Ollama instead.</p>;
 
   const download = () => {
     setError(null);
@@ -136,27 +137,25 @@ export function OnDeviceModelSetup({ value, onChange }: { value: string; onChang
 
   return (
     <>
-      <div class="model-sizes" role="radiogroup" aria-label="Model size">
-        {ON_DEVICE_MODELS.map((option) => (
-          <label key={option.id} class="model-size">
-            <input type="radio" name="on-device-model" checked={option.id === model.id} onChange={() => onChange(option.id)} />
-            <span>
-              <strong>
-                {option.label}
-                {option.id === DEFAULT_ON_DEVICE_MODEL && ' (recommended)'}
-              </strong>{' '}
-              <span class="muted">
-                · {option.name} · {option.size} GB
+      <More label="Other sizes" about={`${model.label}, ${model.size} GB`} used={model.id !== DEFAULT_ON_DEVICE_MODEL}>
+        <div class="model-sizes" role="radiogroup" aria-label="Model size">
+          {ON_DEVICE_MODELS.map((option) => (
+            <label key={option.id} class="model-size">
+              <input type="radio" name="on-device-model" checked={option.id === model.id} onChange={() => onChange(option.id)} />
+              <span>
+                <strong>
+                  {option.label}
+                  {option.id === DEFAULT_ON_DEVICE_MODEL && ' (recommended)'}
+                </strong>{' '}
+                <span class="muted">
+                  · {option.name} · {option.size} GB
+                </span>
+                <span class="muted small block">{option.description}</span>
               </span>
-              <span class="muted small block">{option.description}</span>
-            </span>
-          </label>
-        ))}
-      </div>
-
-      <p class="muted small">
-        For better translations than these, run <code>gemma4:e4b</code> with Ollama and pick it below.
-      </p>
+            </label>
+          ))}
+        </div>
+      </More>
 
       {!status && !error && <p class="muted">Checking…</p>}
       {status && !status.supported && <p class="error">{status.reason}</p>}
