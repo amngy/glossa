@@ -54,26 +54,16 @@ describe('LiveLine', () => {
 });
 
 describe('translatablePart', () => {
-  const part = (settled: string, lang: string) => translatablePart(settled, lang, false);
-  it('goes up to the last comma or full stop', () => {
-    expect(part('私も今英語の', 'ja')).toBe('');
-    expect(part('私も今英語の勉強頑張ってるんだけど、不自然な', 'ja')).toBe('私も今英語の勉強頑張ってるんだけど、');
-    expect(part('Ha holnap is esni fog, inkább ', 'hu')).toBe('Ha holnap is esni fog,');
-    expect(part('It costs 3.5 euros', 'en')).toBe('');
+  const heard = (text: string, settled = '') => ({ text, settled });
+  it('takes the newest guess without its last two words, once that is three words', () => {
+    expect(translatablePart(heard('I went to the '), 'en', false)).toBe('');
+    expect(translatablePart(heard('I went to the market'), 'en', false)).toBe('I went to');
   });
-  it('waits for more than a word or two, unless they are a whole sentence', () => {
-    expect(part('えー、間違えるのが', 'ja')).toBe('');
-    expect(part('Also, ich glaube ', 'de')).toBe('');
-    expect(part('Genau. Das sehe ', 'de')).toBe('Genau.');
+  it('takes a short whole sentence, and any Korean', () => {
+    expect(translatablePart(heard('Right. I think '), 'en', false)).toBe('Right.');
+    expect(translatablePart(heard('저는 어제 친구를 '), 'ko', false)).toBe('저는');
   });
-  it('translates long speech without punctuation, but not where the verb comes last', () => {
-    expect(part('one two three four five six seven eight nine ', 'en')).toBe('');
-    expect(part('one two three four five six seven eight nine ten ', 'en')).toBe('one two three four five six seven eight');
-    expect(part('今週末は友達と一緒に駅の近くの新しい店へ買い物に行こうと思っていて', 'ja')).toBe('');
-  });
-  it('holds back only the last two words for an AI model, and for Korean with any translator', () => {
-    expect(translatablePart('I went to the ', 'en', true)).toBe('I went');
-    expect(translatablePart('I went ', 'en', true)).toBe('');
-    expect(part('저는 어제 친구를 만나서 ', 'ko')).toBe('저는 어제');
+  it('gives an AI model only settled words', () => {
+    expect(translatablePart(heard('I went to the market', 'I went to '), 'en', true)).toBe('I');
   });
 });

@@ -431,8 +431,8 @@ function Options() {
                 <label class="switch">
                   <input
                     type="checkbox"
-                    checked={settings.showPreviousTranslation}
-                    onChange={(event) => change({ showPreviousTranslation: event.currentTarget.checked })}
+                    checked={settings.translatePrevious}
+                    onChange={(event) => change({ translatePrevious: event.currentTarget.checked })}
                   />
                   Translate the line before too (transcribed speech keeps it above the current line)
                 </label>

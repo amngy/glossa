@@ -635,7 +635,7 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
         {previous && previousIndex !== undefined && (
           <div class="glossa-previous">
             <Line cue={previous} index={previousIndex} state={state} controller={controller} anchorFor={anchorFor} />
-            {settings.showPreviousTranslation && <Translation index={previousIndex} state={state} controller={controller} />}
+            {settings.translatePrevious && <Translation index={previousIndex} state={state} controller={controller} />}
           </div>
         )}
         {cue && (
