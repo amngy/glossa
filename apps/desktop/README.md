@@ -50,7 +50,7 @@ Optional extras in Settings, all on your computer:
   about 1 GB more memory.
 - **More accurate lines in Japanese** (705 MB): the same with a model made for Japanese. About 2 GB more memory. With
   less than 3 GB free on the graphics card, or once the card gets full or busy, it runs on the processor. On 32 minutes
-  of recordings, wrong characters went from 28 % to 4 % for read speech and from 25 % to 17 % for free talk.
+  of recordings, wrong characters went from 28 % to 4 % for read speech and from 25 % to 16 % for free talk.
 - **Speech over music** (15 MB): turns music down before recognising speech. It helps when the music is as loud as
   the voices.
 
