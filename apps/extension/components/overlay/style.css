@@ -14,9 +14,9 @@
   /* The lines' colours: Marble here, the other styles and High contrast below, the viewer's own in subtitle-styles.ts. */
   --glossa-panel-color: 8 18 44;
   --glossa-text: #fff;
-  --glossa-text-previous: #dfe5f2;
+  --glossa-text-previous: #aab4cc;
   --glossa-translation: #c9d9ff;
-  --glossa-translation-previous: #b9c6e6;
+  --glossa-translation-previous: #a3b4dc;
   --glossa-gloss: #b7c4d6;
   --glossa-provisional: #b3bdd4;
   --glossa-meaning: #ffb3a3;
@@ -28,6 +28,8 @@
   --glossa-corner: 3px;
   /* Extra height of a panel, in font sizes. */
   --glossa-air: 0;
+  /* Size of the finished line above the current one, in font sizes. */
+  --glossa-previous-size: 0.64;
   /* `--glossa-solid` and `--glossa-scale` come from the viewer's settings (look.ts). */
   --glossa-panel: rgb(var(--glossa-panel-color) / var(--glossa-solid, 0.92));
   --glossa-panel-previous: rgb(var(--glossa-panel-color) / calc(var(--glossa-solid, 0.92) * 0.935));
@@ -83,21 +85,21 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
-  min-height: calc(var(--glossa-font-size) * (3 + var(--glossa-air)));
+  min-height: calc(var(--glossa-font-size) * (3 + var(--glossa-air)) - var(--glossa-past-edge, 0px));
   pointer-events: none;
 }
 
 .glossa-growing .glossa-room-translated {
-  min-height: calc(var(--glossa-font-size) * (5.1 + var(--glossa-air)));
+  min-height: calc(var(--glossa-font-size) * (5.1 + var(--glossa-air)) - var(--glossa-past-edge, 0px));
 }
 
 /* The room grows with the row, or the empty part would take up the meaning and the word would move down. */
 .glossa-growing.glossa-has-meaning .glossa-room {
-  min-height: calc(var(--glossa-font-size) * (3 + var(--glossa-air) + var(--glossa-meaning-room)));
+  min-height: calc(var(--glossa-font-size) * (3 + var(--glossa-air) + var(--glossa-meaning-room)) - var(--glossa-past-edge, 0px));
 }
 
 .glossa-growing.glossa-has-meaning .glossa-room-translated {
-  min-height: calc(var(--glossa-font-size) * (5.1 + var(--glossa-air) + var(--glossa-meaning-room)));
+  min-height: calc(var(--glossa-font-size) * (5.1 + var(--glossa-air) + var(--glossa-meaning-room)) - var(--glossa-past-edge, 0px));
 }
 
 .glossa-growing .glossa-current,
@@ -132,19 +134,30 @@
   color: var(--glossa-text);
 }
 
-/* The finished line above the one being recognised: smaller and fainter, still clickable. */
+/* The finished line above the current one: smaller, lighter and fainter, so that it reads as over, but still clickable.
+ * Its translation stays about as large as the line: it's often still being read. */
 .glossa-previous {
+  margin-bottom: calc(var(--glossa-font-size) * 0.14);
+  animation: glossa-move-up 0.18s ease-out;
   background: var(--glossa-panel-previous);
   color: var(--glossa-text-previous);
 }
 
 .glossa-previous .glossa-line {
-  font-size: calc(var(--glossa-font-size) * 0.72);
+  font-size: calc(var(--glossa-font-size) * var(--glossa-previous-size));
+  font-weight: 400;
 }
 
 .glossa-previous .glossa-translation {
   font-size: calc(var(--glossa-font-size) * 0.56);
   color: var(--glossa-translation-previous);
+}
+
+@keyframes glossa-move-up {
+  from {
+    opacity: 0.4;
+    transform: translateY(35%);
+  }
 }
 
 .glossa-line {
@@ -216,11 +229,11 @@ rt {
 
 /* The subtitles hang from the bottom, so they're let down by what the row grew: the word stays where it was. */
 .glossa-has-meaning {
-  margin-bottom: calc(var(--glossa-font-size) * var(--glossa-meaning-room) * -1);
+  margin-bottom: calc(-1 * min(var(--glossa-font-size) * var(--glossa-meaning-room), var(--glossa-from-edge, 100vh)));
 }
 
 .glossa-has-meaning-above {
-  margin-bottom: calc(var(--glossa-font-size) * 0.72 * var(--glossa-meaning-room) * -1);
+  margin-bottom: calc(-1 * min(var(--glossa-font-size) * var(--glossa-previous-size) * var(--glossa-meaning-room), var(--glossa-from-edge, 100vh)));
 }
 
 .glossa-meaning {
@@ -256,6 +269,11 @@ rt {
 
 .glossa-blurred:hover {
   filter: none;
+}
+
+/* What isn't translated yet, piece by piece, after what is. */
+.glossa-rest {
+  color: var(--glossa-gloss);
 }
 
 /* Source-order gloss: pieces in the speaker's order, between the line and its translation. */
@@ -780,7 +798,7 @@ rt {
 
 .glossa-style-glass {
   --glossa-panel-color: 12 13 16;
-  --glossa-text-previous: #e2e5ea;
+  --glossa-text-previous: #d8dce2;
   --glossa-translation: #e6e9ee;
   --glossa-translation-previous: #d8dce2;
   --glossa-gloss: #d8dce2;
@@ -797,9 +815,9 @@ rt {
 
 .glossa-style-cinema {
   --glossa-panel-color: 0 0 0;
-  --glossa-text-previous: #f0f0f0;
+  --glossa-text-previous: #cacaca;
   --glossa-translation: #ffe27a;
-  --glossa-translation-previous: #f2d879;
+  --glossa-translation-previous: #d8c26c;
   --glossa-gloss: #e4e4e4;
   --glossa-provisional: #dcdcdc;
   --glossa-meaning: #ffc4b8;
@@ -810,6 +828,10 @@ rt {
   font-weight: 600;
 }
 
+.glossa-style-cinema .glossa-previous .glossa-line {
+  font-weight: 500;
+}
+
 .glossa-style-cinema .glossa-translation {
   font-weight: 500;
 }
@@ -817,9 +839,9 @@ rt {
 .glossa-style-papyrus {
   --glossa-panel-color: 246 239 224;
   --glossa-text: #2a1f14;
-  --glossa-text-previous: #55453a;
+  --glossa-text-previous: #695a4e;
   --glossa-translation: #6a4a2c;
-  --glossa-translation-previous: #6a4a2c;
+  --glossa-translation-previous: #73563a;
   --glossa-gloss: #6a5a4c;
   --glossa-provisional: #6f5f50;
   --glossa-meaning: #a8290f;
@@ -843,7 +865,7 @@ rt {
 .glossa-style-vase {
   --glossa-panel-color: 18 12 9;
   --glossa-text: #f3cfae;
-  --glossa-text-previous: #d9b394;
+  --glossa-text-previous: #ba967c;
   --glossa-translation: #e08a5b;
   --glossa-translation-previous: #dc8c60;
   --glossa-gloss: #cfa281;
@@ -919,7 +941,8 @@ rt {
   color: #fff;
 }
 
-.glossa-high-contrast .glossa-word-provisional {
+.glossa-high-contrast .glossa-word-provisional,
+.glossa-high-contrast .glossa-rest {
   color: #d0d0d0;
 }
 
@@ -991,6 +1014,10 @@ rt {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .glossa-previous {
+    animation: none;
+  }
+
   .glossa-word,
   .glossa-blurred,
   .glossa-row-text,

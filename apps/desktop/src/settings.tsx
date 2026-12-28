@@ -373,6 +373,29 @@ function BuiltInTranslator({ from, to }: { from: string; to: string }) {
   );
 }
 
+/** The built-in translator loses the meaning of much spoken Japanese; Gemma, run by Ollama, keeps most of it. */
+function BetterJapanese() {
+  return (
+    <>
+      <p>The built-in translator is rough for Japanese. Gemma, a free AI model that runs on your PC, is much better:</p>
+      <ol class="steps">
+        <li>Install Ollama from ollama.com and start it.</li>
+        <li>
+          Open Terminal and type <code>ollama pull gemma4:e4b</code>. That downloads Gemma, up to 10 GB.
+        </li>
+        <li>
+          Under <strong>AI model</strong> below, choose “ChatGPT, Gemini, DeepSeek, Ollama…”, set <strong>Server</strong> to Ollama and{' '}
+          <strong>Model name</strong> to <code>gemma4:e4b</code>.
+        </li>
+        <li>
+          Set <strong>Translator</strong> above to “The AI model below”.
+        </li>
+      </ol>
+      <p class="muted">Gemma needs a lot of graphics memory, so close other programs that use your graphics card.</p>
+    </>
+  );
+}
+
 function App({ initial, initialSecrets, secretsError }: { initial: Settings; initialSecrets: Secrets; secretsError?: string }) {
   const [settings, setSettings] = useState(initial);
   const [secrets, setSecrets] = useState(initialSecrets);
@@ -415,6 +438,7 @@ function App({ initial, initialSecrets, secretsError }: { initial: Settings; ini
           </select>
         </Field>
         {settings.translator === 'browser' && <BuiltInTranslator from={settings.spokenLanguage} to={settings.nativeLanguage} />}
+        {settings.translator === 'browser' && settings.spokenLanguage.split('-')[0] === 'ja' && <BetterJapanese />}
         {settings.translator === 'libretranslate' && (
           <>
             <Field label="LibreTranslate URL" hint="docker run -p 5000:5000 libretranslate/libretranslate">
