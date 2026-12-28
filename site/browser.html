@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Glossa for your browser</title>
+  <meta name="description" content="Add Glossa to Chrome, Edge or Brave step by step: subtitles you can click on YouTube and other video sites.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Glossa for your browser">
+  <meta property="og:description" content="Add Glossa to Chrome, Edge or Brave step by step: subtitles you can click on YouTube and other video sites.">
+  <meta property="og:url" content="https://amngy.github.io/glossa/browser.html">
+  <meta property="og:image" content="https://amngy.github.io/glossa/media/social.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; form-action 'none'">
+  <link rel="icon" href="media/logo.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/commissioner.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="./"><img src="media/logo.svg" width="36" height="36" alt="">Glossa</a>
+    <nav>
+      <a href="windows.html">Windows app</a>
+      <a href="browser.html" aria-current="page">Browser</a>
+      <a href="help.html">Help</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <h1>Glossa for your browser</h1>
+      <p>Subtitles you can click, on YouTube and many other video sites.</p>
+      <p class="meta">Free<span data-version></span> · Chrome, Edge or Brave on a computer</p>
+    </section>
+
+    <p class="lead">Glossa isn’t in the browser stores, so you add it yourself. It takes a few minutes, once.</p>
+
+    <section aria-labelledby="with-app">
+      <h2 id="with-app">If you have the Windows app: the easy way</h2>
+      <p>Open the app’s Settings, go to <b>Browser extension</b> and press <b>Set up</b>. It shows you three steps, with buttons that copy what to paste. The app also keeps the extension up to date.</p>
+      <figure class="shot">
+        <img src="media/help/app-extension.webp" width="1100" height="811" loading="lazy" alt="The app’s three steps: open the extensions page, turn on Developer mode, click Load unpacked and paste the folder">
+      </figure>
+    </section>
+
+    <section aria-labelledby="by-hand">
+      <h2 id="by-hand">Without the app</h2>
+      <ol class="steps">
+        <li>
+          <h3>Download it</h3>
+          <div class="buttons start"><a class="button primary" href="https://github.com/amngy/glossa/releases/latest" data-file="-chrome.zip">Download for Chrome, Edge or Brave</a></div>
+        </li>
+        <li>
+          <h3>Unpack it</h3>
+          <p>Open your downloads, right-click the file and choose <b>Extract All</b> (on a Mac, double-click it). <b>Keep that folder:</b> the browser uses it from there.</p>
+        </li>
+        <li>
+          <h3>Open the extensions page</h3>
+          <p>Type <code>chrome://extensions</code> in the address bar (<code>edge://extensions</code> in Edge) and press Enter. Turn on <b>Developer mode</b> and leave it on.</p>
+        </li>
+        <li>
+          <h3>Add the folder</h3>
+          <p>Click <b>Load unpacked</b> and choose the folder you unpacked.</p>
+          <figure class="shot">
+        <img src="media/help/extensions.webp" width="1100" height="125" loading="lazy" alt="The extensions page with Developer mode switched on and the button Load unpacked">
+        <figcaption>Chrome’s extensions page. Edge and Brave look a bit different.</figcaption>
+      </figure>
+        </li>
+      </ol>
+    </section>
+
+    <section aria-labelledby="first">
+      <h2 id="first">Your first video</h2>
+      <ol class="steps">
+        <li>
+          <h3>Pick your language</h3>
+          <p>Glossa’s settings open by themselves. Under <b>Translate into</b>, choose your own language.</p>
+          <figure class="shot narrow">
+        <img src="media/help/popup.webp" width="560" height="881" loading="lazy" alt="Glossa’s small window in the browser: Translate into English, and buttons for Saved words and Settings">
+        <figcaption>Later, click Glossa’s button in the toolbar (look under the puzzle piece).</figcaption>
+      </figure>
+        </li>
+        <li>
+          <h3>Open a YouTube video with subtitles</h3>
+          <p>Reload the page if it was already open. Glossa’s subtitles take the place of YouTube’s.</p>
+          <figure class="shot">
+        <img src="media/help/toolbar.webp" width="1100" height="285" loading="lazy" alt="A Japanese subtitle with its English translation, and Glossa’s toolbar above it">
+      </figure>
+        </li>
+        <li>
+          <h3>Click any word</h3>
+          <figure class="shot">
+        <img src="media/help/card.webp" width="1100" height="633" loading="lazy" alt="A word card open over the subtitle, saying that 電車 means train">
+      </figure>
+        </li>
+      </ol>
+      <p><b>On other video sites,</b> click Glossa’s button and choose <b>Subtitles for the video on this page</b>.</p>
+    </section>
+
+    <section aria-labelledby="firefox">
+      <h2 id="firefox">Firefox</h2>
+      <p>This version only partly works in Firefox: <b>Firefox forgets it every time you close it</b>, and the built-in translator, subtitles from sound and some voices don’t work there. Use Chrome, Edge or Brave if you can.</p>
+      <details>
+        <summary>Add it to Firefox anyway</summary>
+        <ol>
+          <li><a class="button" href="https://github.com/amngy/glossa/releases/latest" data-file="-firefox.zip">Download for Firefox</a></li>
+          <li>Type <code>about:debugging#/runtime/this-firefox</code> in the address bar and press Enter.</li>
+          <li>Click <b>Load Temporary Add-on</b> and choose the file you downloaded.</li>
+        </ol>
+      </details>
+    </section>
+
+    <p class="after">Something not working? <a href="help.html">See Help</a>.</p>
+  </main>
+
+  <footer>
+    <p><a href="help.html">Help</a> · <a href="help.html#privacy">Privacy</a> · <a href="https://github.com/amngy/glossa">For developers: source code</a></p>
+    <p>Glossa is free and open source. This site sets no cookies and has no tracking. It’s hosted on GitHub Pages.</p>
+  </footer>
+</body>
+</html>

@@ -188,42 +188,6 @@ button {
   display: none !important;
 }
 
-.facts {
-  list-style: none;
-  padding: 0;
-  margin: 3.5rem 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
-  gap: 2rem;
-}
-
-/* The two red dots of the logo. */
-.facts h2::before {
-  content: '';
-  display: block;
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: 50%;
-  background: var(--dot);
-  box-shadow: 0.85rem 0 var(--dot);
-  margin-bottom: 0.9rem;
-}
-
-.facts h2 {
-  font-size: 1.3rem;
-}
-
-.facts p {
-  margin: 0.5rem 0 0;
-  color: var(--muted);
-}
-
-.get > h2 {
-  font-size: 2rem;
-  text-align: center;
-  margin-bottom: 1.5rem;
-}
-
 .cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
@@ -256,18 +220,11 @@ li::marker {
 
 code {
   font-size: 0.95em;
-  white-space: nowrap;
 }
 
 .note {
   color: var(--muted);
   font-size: 0.95rem;
-}
-
-.get > .note {
-  text-align: center;
-  max-width: 40rem;
-  margin: 1.5rem auto 0;
 }
 
 footer {
@@ -277,4 +234,251 @@ footer {
   border-top: 1px solid var(--border);
   margin-top: 3rem;
   padding-block: 1.5rem 2.5rem;
+}
+
+/* Pages with more on them: the menu, pictures, numbered steps and questions. */
+.top {
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+a.brand {
+  color: var(--text);
+  text-decoration: none;
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+}
+
+nav a {
+  text-decoration: none;
+  font-weight: 600;
+}
+
+nav a[aria-current] {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+}
+
+main > section,
+main > .steps,
+main > .box {
+  margin-block: 3rem;
+}
+
+main > section > h2 {
+  font-size: 1.8rem;
+  margin-bottom: 1.25rem;
+}
+
+#how,
+#choose,
+#private {
+  text-align: center;
+}
+
+.button {
+  display: inline-block;
+}
+
+.buttons.start {
+  justify-content: flex-start;
+}
+
+.meta {
+  font-size: 0.95rem !important;
+  margin-bottom: 0 !important;
+}
+
+.lead,
+.after,
+.promise p {
+  text-align: center;
+}
+
+.three {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 1.5rem;
+  text-align: center;
+}
+
+.three li {
+  margin: 0;
+}
+
+.three .shot img {
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+}
+
+.three h3 {
+  font-size: 1.25rem;
+  margin-top: 0.75rem;
+}
+
+.three p {
+  margin: 0.4rem 0 0;
+  color: var(--muted);
+}
+
+.shot {
+  margin: 1.25rem 0 0;
+}
+
+.shot img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin-inline: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #f4f6f7;
+}
+
+.shot.narrow img {
+  width: 17.5rem;
+}
+
+.shot figcaption {
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.9rem;
+  margin-top: 0.5rem;
+}
+
+.box {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 1.25rem 1.5rem;
+}
+
+.box h2 {
+  font-size: 1.2rem;
+}
+
+.box ul {
+  margin-bottom: 0;
+}
+
+.steps {
+  list-style: none;
+  padding: 0;
+  counter-reset: step;
+}
+
+.steps > li {
+  counter-increment: step;
+  position: relative;
+  padding-left: 3.25rem;
+  margin: 0 0 2.5rem;
+}
+
+.steps > li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: -0.15rem;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.steps h2,
+.steps h3 {
+  font-size: 1.3rem;
+}
+
+.steps p {
+  margin: 0.5rem 0 0;
+}
+
+.steps .buttons {
+  margin-top: 0.75rem;
+}
+
+.tips li {
+  margin-bottom: 0.6rem;
+}
+
+code {
+  overflow-wrap: anywhere;
+}
+
+/* A drawing of the Windows warning, not a picture of it. */
+.warnings {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1rem;
+}
+
+.warning {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: min(100%, 20rem);
+  padding: 1.25rem;
+  border-radius: 6px;
+  background: #0a5ea8;
+  color: #fff;
+  font-size: 0.95rem;
+}
+
+.warning strong {
+  font-size: 1.2rem;
+}
+
+.warning .row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: auto;
+}
+
+.fake {
+  border: 2px solid #fff;
+  padding: 0.3rem 0.9rem;
+}
+
+.warning .link {
+  text-decoration: underline;
+  align-self: flex-start;
+}
+
+.press {
+  outline: 3px solid #ffd23f;
+  outline-offset: 4px;
+}
+
+details {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.75rem 1.1rem;
+  margin-bottom: 0.6rem;
+}
+
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+details[open] summary {
+  margin-bottom: 0.5rem;
+}
+
+details > :last-child {
+  margin-bottom: 0;
 }
