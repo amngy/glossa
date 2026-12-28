@@ -173,5 +173,6 @@ export function startBackground(): void {
     companionPing: notHere,
     companionTranscribe: notHere,
     asrStatus: async () => ({ tabId: null }),
+    reopenTab: async () => null,
   });
 }

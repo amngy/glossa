@@ -14,7 +14,7 @@ import { installedSpeechPack, type Pack } from '@/lib/packs';
 import { getSettings, updateSettings, watchSettings, type Settings } from '@/lib/settings';
 import { originPattern } from '@/lib/permissions';
 import { needsSpokenLanguage, rememberSpokenLanguage, spokenLanguageFor } from '@/lib/spoken-language';
-import { findDirectVideo, isYouTube, startTranscribing, TAB_CAPTURE, usesLookAhead } from '@/lib/transcribe';
+import { findDirectVideo, isYouTube, REOPEN_TAB, startTranscribing, TAB_CAPTURE, usesLookAhead } from '@/lib/transcribe';
 import {
   addVideoSite,
   grantedVideoSites,
@@ -213,6 +213,12 @@ function Transcribe({ tab, settings, spoken }: { tab: Browser.tabs.Tab; settings
         </>
       )}
       {message && <p class="popup-hint muted">{message}</p>}
+      {message === REOPEN_TAB && (
+        // Done by the background worker: the popup closes as soon as another tab comes to the front.
+        <button class="button popup-wide" onClick={() => void sendMessage('reopenTab', { tabId })}>
+          Reopen this tab for me
+        </button>
+      )}
     </section>
   );
 }
