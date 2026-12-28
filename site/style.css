@@ -45,17 +45,9 @@
   box-sizing: border-box;
 }
 
+/* The marble repeats down the page without a seam, so it has no edge at any length, also in a full-page screenshot. */
 html {
-  background: var(--bg);
-}
-
-/* A fixed layer, because phones don't keep a fixed background still. */
-body::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  background: var(--marble) center / cover;
+  background: var(--marble) top center / max(100%, 120rem) auto repeat-y var(--bg);
 }
 
 body {
