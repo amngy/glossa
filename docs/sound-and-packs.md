@@ -12,6 +12,9 @@ For videos without subtitles:
 
 After the first time, <kbd>Alt</kbd>+<kbd>T</kbd> starts and stops it (not in Firefox).
 
+If Chrome refuses a tab you've already used, Glossa says so and offers to reopen it. A YouTube tab that was open
+while Glossa was installed or updated is reloaded once before it starts.
+
 **What to expect**
 
 - Lines appear a few seconds after they're spoken. Press <kbd>A</kbd> to go back, or turn on

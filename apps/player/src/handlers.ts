@@ -184,5 +184,6 @@ export function startHandlers(): void {
     companionPing: unavailable,
     companionTranscribe: unavailable,
     asrStatus: async () => ({ tabId: null }),
+    reopenTab: async () => null,
   });
 }
