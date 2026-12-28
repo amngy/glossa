@@ -40,13 +40,28 @@ const CLEANER: Download = Download {
     bytes: 14_623_619,
 };
 
+/// The second model for Japanese, which the viewer can add, and its own engine (haas.rs).
+const JAPANESE_FILE: &str = "Haas-629M-ja-v1.5-Q8_0.gguf";
+const JAPANESE: Download = Download {
+    url: "https://huggingface.co/sakasegawa/Haas-ja-v1.5-GGUF/resolve/ddee7137f2df76c246607664c136d2a29aba30a2/Haas-629M-ja-v1.5-Q8_0.gguf",
+    sha256: "33e969d6609e7f511b2bdadbbe32630ce86ec68f179c9d8ee51639d07aea294b",
+    bytes: 683_840_800,
+};
+const JAPANESE_ENGINE_NAME: &str = "speech-0.20.3-windows-x64-vulkan";
+const JAPANESE_ENGINE: Download = Download {
+    url: "https://github.com/nyosegawa/speech.cpp/releases/download/v0.20.3/speech-0.20.3-windows-x64-vulkan.zip",
+    sha256: "e4e7c6d9d8e4d136f0dd5227088a5bcbe2f360810c33c42697c047a409d72089",
+    bytes: 21_526_457,
+};
+
 /// What the viewer can download.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Part {
     /// The engine and its model.
     Speech,
     Second,
+    Japanese,
     Cleaner,
 }
 
@@ -152,6 +167,39 @@ impl Files {
             return Ok(());
         }
         fetch_file(SECOND.url, SECOND.sha256, &self.second_model(), cancel, |done| progress(done, SECOND.bytes)).await
+    }
+
+    pub fn japanese_model(&self) -> PathBuf {
+        self.0.join(JAPANESE_FILE)
+    }
+
+    /// Runs on the processor too.
+    pub fn japanese_library(&self) -> PathBuf {
+        self.0.join(JAPANESE_ENGINE_NAME).join("speech.dll")
+    }
+
+    /// The bytes still to download for the second model for Japanese. 0 when it's here.
+    pub fn japanese_missing(&self) -> u64 {
+        let engine = if self.japanese_library().is_file() { 0 } else { JAPANESE_ENGINE.bytes };
+        engine + if self.japanese_model().is_file() { 0 } else { JAPANESE.bytes }
+    }
+
+    pub async fn fetch_japanese(&self, cancel: &AtomicBool, progress: impl Fn(u64, u64)) -> Result<(), String> {
+        let total = self.japanese_missing();
+        let mut before = 0;
+        if !self.japanese_library().is_file() {
+            let archive = self.0.join(format!("{JAPANESE_ENGINE_NAME}.zip"));
+            fetch_file(JAPANESE_ENGINE.url, JAPANESE_ENGINE.sha256, &archive, cancel, |done| progress(done, total)).await?;
+            unpack(&archive, &self.0, JAPANESE_ENGINE_NAME)?;
+            if !self.japanese_library().is_file() {
+                return Err("The speech engine’s archive doesn’t hold what Glossa expects.".into());
+            }
+            before = JAPANESE_ENGINE.bytes;
+        }
+        if !self.japanese_model().is_file() {
+            fetch_file(JAPANESE.url, JAPANESE.sha256, &self.japanese_model(), cancel, |done| progress(before + done, total)).await?;
+        }
+        Ok(())
     }
 
     pub fn cleaner(&self) -> PathBuf {
