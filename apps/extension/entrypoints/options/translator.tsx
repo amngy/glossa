@@ -4,6 +4,7 @@ import { languageOptions } from '@/lib/languages';
 import { requestOrigins } from '@/lib/permissions';
 import { downloadedModels, downloadTranslator, removeModel, TRANSLATION_MODEL_ORIGINS, translationModelsFor, translatorStatus, type TranslatorStatus } from '@/lib/translation-models';
 import { forgetError, startDownload, stopDownload, useDownload } from './downloads';
+import { readAhead, useKept } from './kept';
 
 const megabytes = (bytes: number) => `${Math.max(1, Math.round(bytes / 1e6))} MB`;
 /** One at a time. */
@@ -17,11 +18,19 @@ function modelName(model: string): string {
   return `${name(from)} → ${name(to)}`;
 }
 
+const statusKey = (from: string, to: string) => `translator:${from}>${to}`;
+
+export const readTranslatorAhead = (from: string, to: string) =>
+  Promise.all([
+    readAhead('translator-models', downloadedModels()),
+    ...(from ? [readAhead(statusKey(from, to), translatorStatus(apiLanguage(from), apiLanguage(to)))] : []),
+  ]);
+
 /** Firefox: downloads languages for Glossa's own translator, and removes them. */
 export function LocalTranslatorSetup({ from: initial, to }: { from: string; to: string }) {
   const [from, setFrom] = useState(initial);
-  const [status, setStatus] = useState<TranslatorStatus | null>(null);
-  const [models, setModels] = useState<{ model: string; bytes: number }[]>([]);
+  const [status, setStatus] = useKept<TranslatorStatus | null>(statusKey(from, to), null);
+  const [models, setModels] = useKept<{ model: string; bytes: number }[]>('translator-models', []);
   const { download: loading, error } = useDownload(DOWNLOAD);
   const [removeError, setRemoveError] = useState<string | null>(null);
 
@@ -35,7 +44,6 @@ export function LocalTranslatorSetup({ from: initial, to }: { from: string; to: 
     if (from) void translatorStatus(...pair).then(setStatus);
   };
   useEffect(() => {
-    setStatus(null);
     setRemoveError(null);
     refresh();
   }, [from, to, !!loading]);

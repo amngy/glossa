@@ -11,6 +11,7 @@ import { sendMessage } from '@/lib/messages';
 import type { OnDeviceStatus } from '@/lib/on-device';
 import { DEFAULT_ON_DEVICE_MODEL, findOnDeviceModel, ON_DEVICE_MODELS } from '@/lib/on-device-models';
 import { startDownload, useDownload } from './downloads';
+import { useKept } from './kept';
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -30,7 +31,7 @@ function Progress({ label, fraction }: { label: string; fraction: number }) {
 
 /** Setup for the browser's own model (Gemini Nano in Chrome). */
 export function BuiltInModelSetup({ language }: { language: string }) {
-  const [availability, setAvailability] = useState<BrowserModelAvailability | 'checking'>('checking');
+  const [availability, setAvailability] = useKept<BrowserModelAvailability | 'checking'>(`browser-model:${language}`, 'checking');
   const { download: loading, error } = useDownload('browser-model');
   const languages = { input: [], output: language };
 
@@ -82,15 +83,14 @@ export function BuiltInModelSetup({ language }: { language: string }) {
 
 /** Size picker, download and removal for Glossa's on-device model. */
 export function OnDeviceModelSetup({ value, onChange }: { value: string; onChange: (model: string) => void }) {
-  const [status, setStatus] = useState<OnDeviceStatus | null>(null);
-  const [error, setError] = useState<string | null>(null);
+    const [error, setError] = useState<string | null>(null);
   const model = findOnDeviceModel(value);
+  const [status, setStatus] = useKept<OnDeviceStatus | null>(`on-device:${model.id}`, null);
   const supported = !!browser.offscreen;
 
   useEffect(() => {
     if (!supported) return;
     let active = true;
-    setStatus(null);
     const check = () =>
       sendMessage('onDeviceStatus', { model: model.id }).then(
         (value) => {

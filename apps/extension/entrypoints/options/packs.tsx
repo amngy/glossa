@@ -4,12 +4,17 @@ import { chromeSpeechAvailability, installChromeSpeech } from '@/lib/chrome-spee
 import { sendMessage } from '@/lib/messages';
 import { installPack, isPackInstalled, PACKS, removePack, type Pack } from '@/lib/packs';
 import { DOWNLOAD_ENDED, startDownload, useDownload } from './downloads';
+import { readAhead, useKept } from './kept';
 
 const CHANGED = 'glossa-packs';
 
+const installedKey = (pack: Pack) => `installed:${pack.id}`;
+
+export const readPacksAhead = () => Promise.all(PACKS.map((pack) => readAhead(installedKey(pack), isPackInstalled(pack))));
+
 /** Whether `pack` is installed; undefined while it's being checked. Follows installs and removals on the page. */
 export function usePackInstalled(pack: Pack): boolean | undefined {
-  const [installed, setInstalled] = useState<boolean>();
+  const [installed, setInstalled] = useKept<boolean | undefined>(installedKey(pack), undefined);
   useEffect(() => {
     const check = () => void isPackInstalled(pack).then(setInstalled);
     check();
@@ -95,7 +100,7 @@ export function OptionalPacks() {
 
 /** Opt-in switch for Chrome's on-device speech recognition, and the one-time language pack download. */
 export function ChromeSpeechSetup({ enabled, language, onToggle }: { enabled: boolean; language: string; onToggle: (on: boolean) => void }) {
-  const [status, setStatus] = useState<string>();
+  const [status, setStatus] = useKept<string | undefined>(`chrome-speech:${language}`, undefined);
   const key = `chrome-speech:${language}`;
   const { download, error } = useDownload(key);
   const busy = !!download;
