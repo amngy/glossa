@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { followMedia, isExternal } from './native';
+import { followMedia, isExternal, routeFetchThroughApp } from './native';
 
 const app = vi.hoisted(() => ({ calls: [] as unknown[], send: (_payload: unknown) => {} }));
+const sent = vi.hoisted(() => vi.fn(async (_input: unknown, _init?: RequestInit) => new Response()));
+vi.mock('@tauri-apps/plugin-http', () => ({ fetch: sent }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: async (...call: unknown[]) => (app.calls.push(call), true) }));
 vi.mock('@tauri-apps/api/event', () => ({
   listen: async (_name: string, listener: (event: { payload: unknown }) => void) => void (app.send = (payload) => listener({ payload })),
@@ -36,5 +38,22 @@ describe('isExternal', () => {
     expect(isExternal('http://ipc.localhost/speech_status', origin)).toBe(false);
     expect(isExternal('http://tauri.localhost/assets/a.js', origin)).toBe(false);
     expect(isExternal('/assets/a.js', origin)).toBe(false);
+  });
+});
+
+describe('routeFetchThroughApp', () => {
+  it('sends other servers no origin: Ollama refuses the app’s own', async () => {
+    const pageFetch = globalThis.fetch;
+    vi.stubGlobal('location', { origin: 'http://tauri.localhost' });
+    try {
+      routeFetchThroughApp();
+      await fetch('http://localhost:11434/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const init = sent.mock.lastCall![1]!;
+      expect(init.method).toBe('POST');
+      expect([...new Headers(init.headers)]).toEqual([['content-type', 'application/json'], ['origin', '']]);
+    } finally {
+      vi.unstubAllGlobals();
+      globalThis.fetch = pageFetch;
+    }
   });
 });

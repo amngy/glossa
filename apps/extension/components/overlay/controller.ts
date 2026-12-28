@@ -45,7 +45,7 @@ import { downloadPage, downloadsInSettings } from '@/lib/local-translator';
 import { sendMessage } from '@/lib/messages';
 import { noVoice, speak as speakAloud } from '@/lib/speech';
 import { hearVideo } from '@/lib/page-audio';
-import { MAX_SUBTITLE_POSITION, updateSettings, watchSettings, type Settings, type TranslationDisplay } from '@/lib/settings';
+import { MAX_SUBTITLE_POSITION, SCREEN_EDGE_POSITION, updateSettings, watchSettings, type Settings, type TranslationDisplay } from '@/lib/settings';
 import type { Store } from '@/lib/store';
 import { loadTranscript, saveTranscript } from '@/lib/transcript-store';
 import { getKnown, getVocab, saveWord, setKnown, vocabKey, watchKnown, watchVocab } from '@/lib/vocab-store';
@@ -179,7 +179,7 @@ export abstract class SubtitleController {
   private liveBusy = false;
   private liveEndTimer: number | undefined;
   /** Translations shown while a line's own translation loads, by cue index. */
-  private readonly drafts = new Map<number, string>();
+  private readonly drafts = new Map<number, { draft: string; covers?: string }>();
   /** Lines waiting for the AI model. */
   private readonly lineQueue = new LineQueue({ together: LINES_TOGETHER, parallel: 2 }, () => this.currentLine(), (lines) => this.translateTogether(lines), (line) => !isPartOfSentence(this.store.get().track?.cues ?? [], line));
   /** Where the video was when the lines ahead were last looked at. */
@@ -545,7 +545,7 @@ export abstract class SubtitleController {
     const now = this.video ? this.time(this.video) : 0;
     const context = subtitleContext([...earlier, { start: now, end: now, text }], earlier.length, { after: 0 });
     return this.translate(text, track.lang, { context }).then(
-      (value) => this.liveGeneration === generation && this.setLineTranslation(LIVE_INDEX, { state: 'done', value }),
+      (value) => this.liveGeneration === generation && this.setLineTranslation(LIVE_INDEX, { state: 'done', value, covers: text }),
       (error: unknown) =>
         this.liveGeneration === generation && this.setLineTranslation(LIVE_INDEX, { state: 'error', message: errorMessage(error) }),
     );
@@ -638,13 +638,15 @@ export abstract class SubtitleController {
         const cacheKey = this.transcriptCacheKey();
         if (cacheKey) void saveTranscript(cacheKey, { lang: this.transcript.lang, spoken: this.spoken }).catch(() => {});
         // The live line's translation stands in for the finished line's until that arrives.
-        if (event.kind === 'lines' && draft?.state === 'done' && cues.length > 0) this.drafts.set(cues.length - 1, draft.value);
+        if (event.kind === 'lines' && draft?.state === 'done' && cues.length > 0) this.drafts.set(cues.length - 1, { draft: draft.value, covers: draft.covers });
         if (this.store.get().trackKey === TRANSCRIPT_KEY) {
           this.extendTrack(cues);
           this.translateAhead();
           // The finished line keeps the live line's gloss and gets its last piece.
           if (event.kind === 'lines' && cues.length > 0) this.requestGloss(cues.length - 1, cues.at(-1)!.text);
           this.store.set({ notice: undefined });
+          // It takes the live line's place at once: until the next frame, no line or an older one would show.
+          if (event.kind === 'lines' && this.video) this.showLineAt(this.video, this.time(this.video));
           // A recognised line arrives after it was spoken, so "pause after every line" pauses when it arrives.
           const video = this.video;
           if (event.kind === 'lines' && this.store.get().settings.autoPause && video && !video.paused && cues.length > 0) {
@@ -762,7 +764,7 @@ export abstract class SubtitleController {
         status: cues.length > 0 ? 'ready' : 'no-subtitles',
         lineTranslations: new Map([...state.lineTranslations].filter(([index, line]) => {
           // A line that grew shows its old translation until the new one arrives.
-          if (index >= kept && line.state === 'done' && !this.drafts.has(index)) this.drafts.set(index, line.value);
+          if (index >= kept && line.state === 'done' && !this.drafts.has(index)) this.drafts.set(index, { draft: line.value, covers: old[index]!.text });
           return index < kept || index === LIVE_INDEX;
         })),
         glosses: new Map([...state.glosses].filter(([index]) => index < kept || index === LIVE_INDEX)),
@@ -861,13 +863,6 @@ export abstract class SubtitleController {
       const time = this.time(video);
       const active = findActiveCueIndex(cues, time);
 
-      let display = active;
-      const linger = state.trackKey === TRANSCRIPT_KEY && this.transcribing ? TRANSCRIPT_LINGER_SECONDS : video.paused ? LINGER_SECONDS : 0;
-      if (display === -1 && linger > 0) {
-        const previous = findCueIndexAtOrBefore(cues, time);
-        if (previous !== -1 && time - cues[previous]!.end < linger) display = previous;
-      }
-
       const paused = this.autoPausedIndex;
       if (paused !== -1 && (!cues[paused] || time < cues[paused].start - 0.05)) this.autoPausedIndex = -1; // viewer went back
       if (
@@ -886,11 +881,7 @@ export abstract class SubtitleController {
 
       this.waitForLine(video, cues, time);
 
-      const lineIndex = findCueIndexAtOrBefore(cues, time);
-      if (display !== state.displayIndex || lineIndex !== state.lineIndex) {
-        this.store.set({ displayIndex: display, lineIndex, reachedIndex: Math.max(state.reachedIndex, lineIndex) });
-        if (display !== state.displayIndex) this.translateAround(display);
-      }
+      this.showLineAt(video, time);
       if (!video.paused) this.translateNextLines(time);
     }
 
@@ -901,6 +892,19 @@ export abstract class SubtitleController {
       this.nextFrame();
     }, rest);
   };
+
+  /** Puts the line on screen that belongs there at `time`. */
+  private showLineAt(video: HTMLVideoElement, time: number): void {
+    const state = this.store.get();
+    const cues = state.track?.cues ?? [];
+    const lineIndex = findCueIndexAtOrBefore(cues, time);
+    let display = findActiveCueIndex(cues, time);
+    const linger = state.trackKey === TRANSCRIPT_KEY && this.transcribing ? TRANSCRIPT_LINGER_SECONDS : video.paused ? LINGER_SECONDS : 0;
+    if (display === -1 && lineIndex !== -1 && time - cues[lineIndex]!.end < linger) display = lineIndex;
+    if (display === state.displayIndex && lineIndex === state.lineIndex) return;
+    this.store.set({ displayIndex: display, lineIndex, reachedIndex: Math.max(state.reachedIndex, lineIndex) });
+    if (display !== state.displayIndex) this.translateAround(display);
+  }
 
   /**
    * How long nothing on screen can be due to change, in milliseconds; 0 looks again with the next frame. Asking
@@ -1261,7 +1265,7 @@ export abstract class SubtitleController {
     if (settings.translator === 'browser') {
       if (!isBrowserTranslatorSupported()) return;
       const generation = this.trackGeneration;
-      this.setLineTranslation(index, { state: 'loading', draft: this.drafts.get(index) });
+      this.setLineTranslation(index, { state: 'loading', ...this.drafts.get(index) });
       void this.browserTranslator.availability(track.lang, settings.nativeLanguage).then((availability) => {
         if (this.trackGeneration !== generation) return;
         if (availability === 'available') this.translateLine(index, track.lang, cue);
@@ -1288,7 +1292,7 @@ export abstract class SubtitleController {
   private translateLine(index: number, lang: string, cue: Cue): void {
     const draft = this.drafts.get(index);
     this.drafts.delete(index);
-    this.setLineTranslation(index, { state: 'loading', draft });
+    this.setLineTranslation(index, { state: 'loading', ...draft });
     if (this.store.get().settings.translator === 'ai') return this.lineQueue.add(index);
     const current = this.stillWanted(index, cue);
     this.translate(cue.text, lang, { context: subtitleContext(this.store.get().track?.cues ?? [], index) }).then(
@@ -1651,7 +1655,7 @@ export abstract class SubtitleController {
 
   /** Moves the subtitles while the viewer drags them; `save` stores the position once they let go. */
   moveSubtitles(position: number, save: boolean): void {
-    const subtitlePosition = Math.round(Math.min(MAX_SUBTITLE_POSITION, Math.max(0, position)) * 10) / 10;
+    const subtitlePosition = Math.round(Math.min(MAX_SUBTITLE_POSITION, Math.max(SCREEN_EDGE_POSITION, position)) * 10) / 10;
     this.store.set((state) => ({ settings: { ...state.settings, subtitlePosition } }));
     if (save) void updateSettings({ subtitlePosition });
   }

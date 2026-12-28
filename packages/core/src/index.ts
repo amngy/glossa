@@ -14,7 +14,7 @@ export { findActiveCueIndex, findBestOverlap, findCueIndexAtOrBefore, nextCueCha
 export { subtitleContext, type SubtitleContextOptions } from './subtitles/context';
 
 export { tokenize, normalizeWord, type Token } from './text/segment';
-export { glossChunks, settledGlossChunks, wantsSourceOrderGloss } from './text/gloss';
+export { glossAfter, glossChunks, settledGlossChunks, wantsSourceOrderGloss } from './text/gloss';
 export { baseLanguage, languageName, languageFromFileName, languageFromSubtitleCode, COMMON_LANGUAGES } from './text/language';
 export { packVoiceInput, pickVoice, type VoiceLike } from './text/voice';
 export { findText, type TextRange } from './text/search';
@@ -96,7 +96,7 @@ export { LlmExplainer, LlmGlosser, LlmTranslator, cleanTranslation, parseGlossRe
 export {
   TRANSLATOR_SYSTEM_PROMPT,
   DICTIONARY_SYSTEM_PROMPT,
-  GLOSS_SYSTEM_PROMPT,
+  glossSystemPrompt,
   TUTOR_SYSTEM_PROMPT,
   buildDictionaryPrompt,
   buildExplainPrompt,

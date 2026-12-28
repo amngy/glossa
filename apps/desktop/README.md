@@ -27,6 +27,7 @@ Glossa has no window of its own. Its icon by the clock has **Start** or **Stop l
   shortcut in Settings. A game in exclusive full screen may minimise; borderless full screen doesn't.
 - **Look:** style, colors, size, background and high contrast are in Settings.
 - **Move the subtitles** by dragging "Glossa" in the toolbar, which appears when your mouse is near.
+  They go as far down as the very bottom of the screen.
 - **Nothing shows for one app?** Set **Listen to** in Settings to your output device. Microsoft Teams may need
   this.
 

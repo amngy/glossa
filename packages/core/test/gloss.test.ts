@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildGlossPrompt, glossChunks, LlmGlosser, parseGlossReply, settledGlossChunks, wantsSourceOrderGloss, type ChatModel } from '../src';
+import { buildGlossPrompt, glossAfter, glossChunks, glossSystemPrompt, LlmGlosser, parseGlossReply, settledGlossChunks, wantsSourceOrderGloss, type ChatModel } from '../src';
 
 describe('glossChunks', () => {
   it('splits Japanese into phrases, punctuation with the phrase before', () => {
@@ -21,6 +21,23 @@ describe('glossChunks', () => {
     // All of it settled, but the last piece may still grow.
     expect(settledGlossChunks('어제 역에서 친구를', 'ko', 10)).toEqual(['어제', '역에서']);
     expect(settledGlossChunks('어제 역에서 친구를', 'ko')).toEqual(['어제', '역에서', '친구를']);
+  });
+});
+
+describe('glossAfter', () => {
+  const pieces = (...sources: string[]) => sources.map((source) => ({ source }));
+
+  it('leaves out the pieces that are translated already', () => {
+    const line = pieces('今日も', '動画を', '見てくれて');
+    expect(glossAfter(line, '')).toEqual(line);
+    expect(glossAfter(line, '今日も')).toEqual(pieces('動画を', '見てくれて'));
+    // Half a piece is translated: it still says something new.
+    expect(glossAfter(line, '今日も動画を見')).toEqual(pieces('見てくれて'));
+    expect(glossAfter(line, '今日も動画を見てくれて')).toEqual([]);
+  });
+
+  it('counts without the spaces between words', () => {
+    expect(glossAfter(pieces('मैं', 'स्टेशन पर', 'दोस्त से'), 'मैं स्टेशन पर')).toEqual(pieces('दोस्त से'));
   });
 });
 
@@ -51,6 +68,16 @@ describe('gloss prompt and reply', () => {
     ]);
     expect(parseGlossReply('1. "at the station"', chunks)).toEqual(['at the station', '', '']);
     expect(parseGlossReply('1. time: 3 o’clock', ['三時'])).toEqual(['time: 3 o’clock']);
+    expect(parseGlossReply('1. das\n2. gloss: glücklich sein', ['これが', '幸せだっていう'])).toEqual(['das', 'glücklich sein']);
+    expect(parseGlossReply('Gloss: met', ['会いました'])).toEqual(['met']);
+    expect(parseGlossReply('1. Video (object)\n2. (at the station)', ['動画を', '駅で'])).toEqual(['Video', '(at the station)']);
+  });
+
+  it('insists on the language of the glosses unless it is English', () => {
+    expect(glossSystemPrompt('en')).not.toContain('Every gloss is in');
+    expect(glossSystemPrompt('de')).toContain('Every gloss is in German');
+    expect(buildGlossPrompt({ chunks: ['友達に'], from: 'ja', to: 'de' })).toContain('Antworte auf Deutsch.');
+    expect(buildGlossPrompt({ chunks: ['友達に'], from: 'ja', to: 'en' })).not.toContain('Write the');
   });
 
   it('takes an unnumbered reply for a single piece', () => {

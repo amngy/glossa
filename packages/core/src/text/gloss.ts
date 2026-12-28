@@ -44,6 +44,15 @@ export function glossChunks(text: string, lang: string): string[] {
   return chunks;
 }
 
+/** The pieces that start or go on after the first part of the line, `covered`, which is translated already. */
+export function glossAfter<T extends { source: string }>(pieces: readonly T[], covered: string): readonly T[] {
+  const length = (text: string) => text.replace(/\s+/g, '').length;
+  const translated = length(covered);
+  let end = 0;
+  const first = pieces.findIndex((piece) => (end += length(piece.source)) > translated);
+  return first === -1 ? [] : pieces.slice(first);
+}
+
 /**
  * The pieces of a line that can be glossed now. While the line is still being spoken, only pieces
  * inside its first `settledLength` characters, and never its last piece, which may still grow

@@ -19,7 +19,8 @@ Manifest V3) on top of YouTube and other video sites. Public repo: https://githu
   `src/shim/imports.ts` there. A new `#imports` use in the overlay's import graph needs a stand-in there.
   Rust needs `libwebkit2gtk-4.1-dev` to build on Linux; `pnpm build` only builds its pages.
 - `site/`: the public website (plain HTML, no build), published to GitHub Pages by `pages.yml`, which points the
-  download buttons at the latest release's files (`scripts/site-downloads.mjs`). No requests to other hosts, no
+  download buttons at the latest release's files (`scripts/site-downloads.mjs`) and gives every file a version in its
+  address (`scripts/site-versions.mjs`), so browsers don't mix old and new ones. No requests to other hosts, no
   tracking. It is written for people who aren't technical, and describes the latest release only, so check its steps
   and pictures at each release.
 - `packages/translator`: the built-in translator (Rust, Mozilla's Firefox models), a dependency of the Windows app and
