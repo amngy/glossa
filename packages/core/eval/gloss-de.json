@@ -1,0 +1,12 @@
+{
+  "to": "de",
+  "cases": [
+    { "id": "ja-filming", "from": "ja", "text": "ということで、今日は家じゃないところで撮ってるんだよね。", "expect": [["und|also|so"], ["sag|hei|also|so"], ["also|daher|dadurch|deshalb|so"], ["heute"], ["haus|heim|wohnung"], ["ort|wo|stell|platz"], ["film|aufnehm|aufnahme|dreh"]] },
+    { "id": "ja-thanks", "from": "ja", "text": "今日も動画を見てくれてありがとうございます。", "expect": [["heute"], ["^(das |die |ein |dieses )?videos?$"], ["ansehen|anschau|geseh|schau|sehen"], ["dank"], ["dank|sehr|viel|bitte"]] },
+    { "id": "ja-feeling", "from": "ja", "text": "これが幸せだっていう道が決まっている気がして。", "expect": [["^(das|dies)"], ["glück"], ["weg"], ["festgelegt|bestimmt|feststeh|steht fest|entschieden"], ["gefühl|gemüt"], ["."]] },
+    { "id": "ja-station", "from": "ja", "text": "昨日、駅で友達に会いました。", "expect": [["gestern"], ["bahnhof|station"], ["freund"], ["getroffen|traf"]] },
+    { "id": "ko-station", "from": "ko", "text": "어제 역에서 친구를 만났어요.", "expect": [["gestern"], ["bahnhof|station"], ["^[^()]*freund[^()]*$"], ["^[^()]*(getroffen|traf)[^()]*$"]] },
+    { "id": "ko-plan", "from": "ko", "text": "저는 내일 부산에 갈 거예요.", "expect": [["ich"], ["morgen"], ["busan"], ["geh|fahr|reis|werd"], ["werd|geh|fahr|will"]] },
+    { "id": "hi-station", "from": "hi", "text": "मैं कल स्टेशन पर अपने दोस्त से मिला था।", "expect": [["ich"], ["gestern"], ["bahnhof|station"], ["mein|eigen"], ["freund"], ["getroffen|traf|hatte"]] }
+  ]
+}

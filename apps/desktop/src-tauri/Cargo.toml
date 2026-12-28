@@ -25,7 +25,8 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 [dependencies]
 glossa-network = { path = "network" }
 tauri = { version = "2", features = ["tray-icon"] }
-tauri-plugin-http = "2"
+# `unsafe-headers` lets the pages leave out the Origin header (src/native.ts).
+tauri-plugin-http = { version = "2", features = ["unsafe-headers"] }
 tauri-plugin-global-shortcut = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -57,6 +58,7 @@ windows = { version = "0.62", features = [
     "Win32_System_JobObjects",
     "Win32_System_LibraryLoader",
     "Win32_System_ProcessStatus",
+    "Win32_System_Memory",
     "Win32_System_Registry",
     "Win32_System_Threading",
     "Win32_UI_Shell",
