@@ -13,7 +13,7 @@ your computer and shows each line at the bottom of the screen, with the same wor
 ## Use
 
 1. On the first start, choose the language you listen to and press **Download** (745 to 845 MB, once).
-2. Under **Translation**, press **Download** for the built-in translator (11 to 100 MB), or pick another one.
+2. Under **Translation and AI**, press **Download** for the built-in translator (11 to 100 MB), or pick another one.
    For better translations and for explanations, let Glossa run [Gemma](#gemma-on-your-pc).
 3. Play something. Words show up grey while they're spoken and turn white once they're settled.
 
@@ -28,6 +28,7 @@ Glossa has no window of its own. Its icon by the clock has **Start** or **Stop l
   shortcut in Settings. A game in exclusive full screen may minimise; borderless full screen doesn't.
 - **Look:** style, colors, size, background and high contrast are in Settings.
 - **Move the subtitles** by dragging "Glossa" in the toolbar, which appears when your mouse is near.
+  They go as far down as the very bottom of the screen.
 - **Nothing shows for one app?** Set **Listen to** in Settings to your output device. Microsoft Teams may need
   this.
 
@@ -45,7 +46,7 @@ and context better. It needs a processor with AVX2 (most since 2013).
 ### Gemma on your PC
 
 Google's free AI model, which Glossa runs by itself. It takes the lines before into account, is much better than the
-built-in translator for Japanese, and explains words. Under **AI explanations → On this computer**, press **Download
+built-in translator for Japanese, and explains words. In Settings, under **Translation and AI → On this computer**, press **Download
 Gemma** (4.2 GB, once). Your lines stay on your PC.
 
 Glossa loads it when you start listening, and times a line. The built-in translator does the subtitles while Gemma
@@ -56,17 +57,19 @@ about 3 GB free (NVIDIA, AMD or Intel) is quick enough. Without one, Gemma mostl
 
 ### Better lines
 
-Two optional extras in Settings, both on your computer:
+Two optional extras under **Watching → More options**, both on your computer:
 
-- **More accurate lines** (714 MB): corrects words and punctuation while a line is spoken. European languages only,
+- **Check each sentence a second time** (714 MB): corrects words and punctuation while a line is spoken. European languages only,
   about 1 GB more memory.
-- **Speech over music** (15 MB): turns music down before recognising speech. It helps when the music is as loud as
+- **Turn down music** (15 MB): turns music down before recognising speech. It helps when the music is as loud as
   the voices.
+
+**Delete downloads**, in the same place, removes speech recognition from your PC.
 
 ## The browser extension
 
 On YouTube and other video sites the extension does more, since it uses the video's own subtitles. Under
-**Settings → Browser extension**, press **Set up** (Chrome, Edge or Brave). You do three steps in the browser, once:
+**Settings → Browser and keyboard**, press **Set up** (Chrome, Edge or Brave). You do three steps in the browser, once:
 open its extensions page, turn on **Developer mode**, and choose the folder with **Load unpacked**. Glossa copies the
 address and the folder for you.
 

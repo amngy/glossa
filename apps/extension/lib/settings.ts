@@ -26,6 +26,8 @@ export type SubtitleStyle = 'marble' | 'glass' | 'cinema' | 'papyrus' | 'vase';
 
 /** Highest the subtitles can be moved, in percent of the video's height, so they stay on screen. */
 export const MAX_SUBTITLE_POSITION = 80;
+/** Subtitles dragged to the edge of the screen, which only the desktop app allows. Below any real distance to it. */
+export const SCREEN_EDGE_POSITION = -60;
 
 export interface Settings {
   enabled: boolean;

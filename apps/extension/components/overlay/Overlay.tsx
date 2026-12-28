@@ -1,17 +1,17 @@
-import { baseLanguage, languageName, rubyIn, tokenize, type Cue, type RubySpan } from '@glossa/core';
+import { baseLanguage, glossAfter, languageName, rubyIn, tokenize, type Cue, type RubySpan } from '@glossa/core';
 import type { RefObject } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Logo } from '@/components/Logo';
 import { languageOptions, likelyLanguages, type LanguageOption } from '@/lib/languages';
 import { downloadPage } from '@/lib/local-translator';
-import { MAX_SUBTITLE_POSITION } from '@/lib/settings';
+import { MAX_SUBTITLE_POSITION, SCREEN_EDGE_POSITION } from '@/lib/settings';
 import { useStore, type Store } from '@/lib/store';
 import { vocabKey } from '@/lib/vocab-store';
 import { LIVE_INDEX, PREVIOUS_LINE_SECONDS, TRANSCRIPT_KEY, type SubtitleController } from './controller';
 import { DownloadIcon, FileIcon, HistoryIcon, ListIcon, MouseIcon, NextIcon, PauseLineIcon, PreviousIcon, ReplayIcon, SettingsIcon, SparkleIcon, TranslateIcon } from './icons';
 import { LineList } from './LineList';
 import { useLook } from './look';
-import type { CardAnchor, CardState, LineTranslation, OverlayState } from './state';
+import type { CardAnchor, CardState, GlossPiece, LineTranslation, OverlayState } from './state';
 import { WordCard } from './WordCard';
 import { findWord, positionOf } from './word-focus';
 
@@ -27,8 +27,14 @@ function startMove(event: PointerEvent, controller: SubtitleController, rootRef:
   const handle = event.currentTarget as HTMLElement;
   const height = rootRef.current.getBoundingClientRect().height || 1;
   const startY = event.clientY;
-  const startPosition = Math.min(maxRaise, controller.store.get().settings.subtitlePosition);
-  const positionAt = (y: number) => Math.min(maxRaise, startPosition + ((startY - y) / height) * 100);
+  const lowest = lowestPosition(controller.store.get(), rootRef.current);
+  const startPosition = Math.max(lowest, Math.min(maxRaise, controller.store.get().settings.subtitlePosition));
+  const positionAt = (y: number) => {
+    const position = Math.min(maxRaise, startPosition + ((startY - y) / height) * 100);
+    if (position > lowest) return position;
+    // Dragged as far as they go: they stay at the edge, however tall the lines are later.
+    return lowest < 0 ? SCREEN_EDGE_POSITION : 0;
+  };
   handle.setPointerCapture(event.pointerId);
   const move = (e: PointerEvent) => controller.moveSubtitles(positionAt(e.clientY), false);
   const end = (e: PointerEvent) => {
@@ -40,6 +46,16 @@ function startMove(event: PointerEvent, controller: SubtitleController, rootRef:
   handle.addEventListener('pointermove', move);
   handle.addEventListener('pointerup', end);
   handle.addEventListener('pointercancel', end);
+}
+
+/** The position at which the lines as they are now reach the screen's edge; 0 where they stop at their usual spot. */
+function lowestPosition({ toScreenEdge, controlsHeight, playerHeight }: OverlayState, root: HTMLElement): number {
+  if (!toScreenEdge || !playerHeight) return 0;
+  // Room kept free under a short line (style.css) can go below the edge too.
+  const room = root.querySelector('.glossa-growing .glossa-room');
+  const last = room?.lastElementChild;
+  const empty = room && last ? Math.max(0, room.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom) : 0;
+  return -((controlsHeight + empty) / playerHeight) * 100;
 }
 
 export function useAnchor(subsRef: RefObject<HTMLDivElement>, rootRef: RefObject<HTMLDivElement>) {
@@ -291,16 +307,29 @@ export function Translation({ index, state, controller }: { index: number; state
 
   const line = lineTranslation(index, state, controller);
   const blurred = settings.translationDisplay === 'blur' ? ' glossa-blurred' : '';
+  const text = line?.state === 'done' ? line.value : line?.state === 'loading' ? line.draft : undefined;
+  // The rest of the line, piece by piece, goes on in the same row until the whole line is translated. A row of its
+  // own would push the translation down and let it jump back up at the end.
+  const whole = line?.state === 'done' && line.covers === undefined;
+  const covers = line && 'covers' in line ? line.covers : undefined;
+  const rest = whole || settings.sourceGloss !== 'pending' ? [] : glossAfter(state.glosses.get(index) ?? [], text ? (covers ?? '') : '');
+  if (text || rest.length > 0) {
+    return (
+      <div class={`glossa-translation${blurred}`}>
+        {text}
+        {rest.length > 0 && (
+          <span class="glossa-rest">
+            {text && ' · '}
+            <GlossPieces pieces={rest} />
+          </span>
+        )}
+      </div>
+    );
+  }
 
   switch (line?.state) {
-    case 'done':
-      return <div class={`glossa-translation${blurred}`}>{line.value}</div>;
     case 'loading':
-      return line.draft ? (
-        <div class={`glossa-translation${blurred}`}>{line.draft}</div>
-      ) : (
-        <div class="glossa-translation glossa-muted">…</div>
-      );
+      return <div class="glossa-translation glossa-muted">…</div>;
     case 'needs-click':
       return (
         <button class="glossa-translation glossa-translation-action" onMouseDown={keepFocus} onClick={() => controller.translateLineNow(index)}>
@@ -352,23 +381,31 @@ function LanguageOptions({ current }: { current: string }) {
   );
 }
 
-/**
- * The line glossed piece by piece in the speaker's order (#46), for verb-final speech whose fluent
- * translation has to wait for the end of the sentence. By default only until that translation is there.
- */
-function Gloss({ index, state }: { index: number; state: OverlayState }) {
-  const { settings } = state;
-  const pieces = state.glosses.get(index);
-  if (!pieces?.length || settings.sourceGloss === 'off' || settings.translationDisplay === 'hide') return null;
-  if (settings.sourceGloss === 'pending' && index !== LIVE_INDEX && state.lineTranslations.get(index)?.state === 'done') return null;
-  const blurred = settings.translationDisplay === 'blur' ? ' glossa-blurred' : '';
+function GlossPieces({ pieces }: { pieces: readonly GlossPiece[] }) {
   return (
-    <div class={`glossa-gloss${blurred}`} aria-label="Word-order gloss">
+    <>
       {pieces.map((piece, i) => (
         <span key={i} class="glossa-gloss-piece" title={piece.source}>
           {piece.gloss || '…'}
         </span>
       ))}
+    </>
+  );
+}
+
+/**
+ * The line glossed piece by piece in the speaker's order (#46), for verb-final speech whose fluent
+ * translation has to wait for the end of the sentence. This row is for viewers who always want it; by default
+ * the pieces fill in the translation's row until the line is translated (`Translation`).
+ */
+function Gloss({ index, state }: { index: number; state: OverlayState }) {
+  const { settings } = state;
+  const pieces = state.glosses.get(index);
+  if (!pieces?.length || settings.sourceGloss !== 'always' || settings.translationDisplay === 'hide') return null;
+  const blurred = settings.translationDisplay === 'blur' ? ' glossa-blurred' : '';
+  return (
+    <div class={`glossa-gloss${blurred}`} aria-label="Word-order gloss">
+      <GlossPieces pieces={pieces} />
     </div>
   );
 }
@@ -604,7 +641,13 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
   const baseline = state.controlsHeight > 0 ? state.controlsHeight : state.playerHeight * 0.035;
   const roomAbove = ((state.playerHeight - subsHeight - baseline) / state.playerHeight) * 100;
   const maxRaise = Math.max(0, Math.min(MAX_SUBTITLE_POSITION, roomAbove));
-  const raise = Math.min(maxRaise, Math.max(0, settings.subtitlePosition));
+  const raise = Math.min(maxRaise, Math.max(state.toScreenEdge ? SCREEN_EDGE_POSITION : 0, settings.subtitlePosition));
+  // Lowered past the edge, the block stays on the screen and gives up the room kept free under its lines instead:
+  // a line that then grows pushes what's above it up.
+  const fromEdge = state.controlsHeight + (raise / 100) * state.playerHeight;
+  const edge = state.toScreenEdge
+    ? { '--glossa-from-edge': `${Math.max(0, fromEdge)}px`, '--glossa-past-edge': `${Math.max(0, -fromEdge)}px` }
+    : {};
   const listOpen = state.listOpen && controller.hasLineList && !!track;
   const above = state.controlsHeight > 0 ? `${state.controlsHeight}px` : '3.5%';
   const box = state.box;
@@ -618,7 +661,7 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
       <div
         ref={subsRef}
         class={`glossa-subs${state.hovering || state.controlsVisible || state.picking ? ' glossa-show-toolbar' : ''}${state.card ? ' glossa-has-card' : ''}${showsMeaning(state) ? (state.card!.cueIndex === cueIndex ? ' glossa-has-meaning' : ' glossa-has-meaning-above') : ''}${growing ? ' glossa-growing' : ''}`}
-        style={{ bottom: `calc(${above} + ${raise}%)` }}
+        style={{ bottom: state.toScreenEdge ? `max(0px, calc(${above} + ${raise}%))` : `calc(${above} + ${raise}%)`, ...edge }}
         // Not for touch: a tap would count as hovering until the next tap somewhere else, and keep the video
         // paused after a word card closes (pause while hovering). Phones show the toolbar while paused instead.
         onPointerEnter={(event) => event.pointerType !== 'touch' && controller.hoverStart()}
@@ -633,7 +676,8 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
           maxRaise={maxRaise}
         />
         {previous && previousIndex !== undefined && (
-          <div class="glossa-previous">
+          // Another line moves up there, rather than this one changing.
+          <div key={`previous-${previousIndex}`} class="glossa-previous">
             <Line cue={previous} index={previousIndex} state={state} controller={controller} anchorFor={anchorFor} />
             {settings.translatePrevious && <Translation index={previousIndex} state={state} controller={controller} />}
           </div>
