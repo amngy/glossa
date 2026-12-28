@@ -70,7 +70,7 @@ In the Windows app's settings, go to **Browser extension** and press **Set up**.
 
 <a name="desktop-companion-optional-windows"></a>
 
-**More:** [Everything it can do](docs/features.md) · [Video sites](docs/sites.md) ·
+**More:** [Website](https://amngy.github.io/glossa/) · [Everything it can do](docs/features.md) · [Video sites](docs/sites.md) ·
 [Subtitles from sound](docs/sound-and-packs.md) · [Web player](docs/web-player.md) ·
 [Build it yourself](docs/development.md) · [Report a problem](https://github.com/amngy/glossa/issues) ·
 [Contribute](CONTRIBUTING.md)
