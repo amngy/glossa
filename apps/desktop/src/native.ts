@@ -154,12 +154,19 @@ export function isExternal(url: string, origin: string): boolean {
  * Sends the page's requests to other servers (translators, AI models, Wiktionary) through the Rust side.
  * The app's own pages have an origin no server expects, so browsers' cross-origin rules would block most
  * of them; the requests themselves are the same as the extension's.
+ *
+ * They say no origin, like any program's on the PC. The app's own (http://tauri.localhost on Windows) is one
+ * Ollama refuses with a 403.
  */
 export function routeFetchThroughApp(): void {
   const pageFetch = globalThis.fetch.bind(globalThis);
   globalThis.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input);
-    return isExternal(url, location.origin) ? tauriFetch(input, init) : pageFetch(input, init);
+    if (!isExternal(url, location.origin)) return pageFetch(input, init);
+    const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+    // An empty one takes it out (Cargo feature `unsafe-headers` of tauri-plugin-http).
+    headers.set('Origin', '');
+    return tauriFetch(input, { ...init, headers });
   };
 }
 
