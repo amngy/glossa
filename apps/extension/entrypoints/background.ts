@@ -15,7 +15,7 @@ import { syncServerRules } from '@/lib/server-rules';
 import { getSettings, updateSettings, watchSettings } from '@/lib/settings';
 import { originPattern } from '@/lib/permissions';
 import { spokenLanguageFor } from '@/lib/spoken-language';
-import { findDirectVideo, startTranscribing, TAB_CAPTURE, usesLookAhead } from '@/lib/transcribe';
+import { findDirectVideo, startTranscribing, TAB_CAPTURE, usesLookAhead, youTubeVideo } from '@/lib/transcribe';
 import { syncVideoSites, watchVideoSites } from '@/lib/video-sites';
 import { translatorStatus } from '@/lib/translation-models';
 import { changeWords } from '@/lib/vocab-store';
@@ -23,6 +23,8 @@ import { changeWords } from '@/lib/vocab-store';
 export default defineBackground(() => {
   /** The tab whose audio is being transcribed. Lost if the browser restarts this worker; the popup then offers Start again. */
   let asrTab: number | null = null;
+  /** The YouTube video transcribed there, if it's one. */
+  let asrVideo: string | null = null;
   const companion = new CompanionSpeechModel();
   const dictionary = new WiktionaryDictionary();
   // Best effort: the browser may stop this worker when idle, which clears the cache.
@@ -79,6 +81,7 @@ export default defineBackground(() => {
         notice = 'The desktop companion can’t take this audio, so the speech pack is used. Loading it…';
       }
     }
+    asrVideo = youTubeVideo((await browser.tabs.get(tabId).catch(() => undefined))?.url);
     await askOffscreen({ type: 'asr-start', tabId, streamId, src, fromTab, language, pack, notice, phrases });
     return null;
   }
@@ -263,7 +266,8 @@ export default defineBackground(() => {
     if (tabId === asrTab) void askOffscreen({ type: 'asr-stop' }).catch(() => {});
   };
   browser.tabs.onUpdated.addListener((tabId, change) => {
-    if (change.url) stopIfListening(tabId);
+    // YouTube rewrites a video's address while it plays, e.g. just after a click on it.
+    if (change.url && !(asrVideo && youTubeVideo(change.url) === asrVideo)) stopIfListening(tabId);
   });
   browser.tabs.onRemoved.addListener(stopIfListening);
 
