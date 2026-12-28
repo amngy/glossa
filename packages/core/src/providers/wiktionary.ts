@@ -26,14 +26,17 @@ interface RawSection {
   definitions?: RawDefinition[];
 }
 
+/** Comments, style sheets, scripts and footnote numbers: what's inside them isn't part of a definition. */
+const NOT_TEXT = /<!--[\s\S]*?-->|<(style|script)\b[^>]*>[\s\S]*?<\/\1\s*>|<sup\b[^>]*\bclass="[^"]*\breference\b[^>]*>[\s\S]*?<\/sup>/gi;
+
 function htmlToText(html: string): string {
-  return decodeEntities(stripTags(html)).replace(/\s+/g, ' ').trim();
+  return decodeEntities(stripTags(html.replace(NOT_TEXT, ''))).replace(/\s+/g, ' ').trim();
 }
 
 /** The base word of a definition that only says which form this is; undefined if it also gives a meaning. */
 function baseWord(html: string): string | undefined {
   const link = /form-of-definition-link.*?href="\/wiki\/([^"#]+)/s.exec(html)?.[1];
-  if (!link || stripTags(html.slice(html.lastIndexOf('</span>'))).trim()) return undefined;
+  if (!link || htmlToText(html.slice(html.lastIndexOf('</span>'))) !== '') return undefined;
   try {
     return decodeURIComponent(decodeEntities(link)).replaceAll('_', ' ');
   } catch {

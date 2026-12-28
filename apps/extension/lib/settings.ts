@@ -56,7 +56,7 @@ export interface Settings {
   };
   translationDisplay: TranslationDisplay;
   /** With transcribed speech, also translate the line kept above the current one. */
-  showPreviousTranslation: boolean;
+  translatePrevious: boolean;
   sourceGloss: SourceGloss;
   pauseOnHover: boolean;
   autoPause: boolean;
@@ -114,7 +114,7 @@ export const DEFAULT_SETTINGS: Settings = {
   libreTranslateUrl: 'http://localhost:5000',
   ai: { provider: 'none', model: '', baseUrl: 'http://localhost:11434/v1', onDeviceModel: DEFAULT_ON_DEVICE_MODEL },
   translationDisplay: 'show',
-  showPreviousTranslation: false,
+  translatePrevious: true,
   sourceGloss: 'pending',
   pauseOnHover: true,
   autoPause: false,
