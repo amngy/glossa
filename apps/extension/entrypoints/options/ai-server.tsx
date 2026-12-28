@@ -35,6 +35,8 @@ function renderHint(text: string): ComponentChildren {
 }
 
 function Link({ href, children }: { href: string; children: ComponentChildren }) {
+  // The desktop app's window opens no links, so the text has to name the address.
+  if (import.meta.env.DESKTOP) return <>{children}</>;
   return (
     <a href={href} target="_blank" rel="noreferrer noopener">
       {children}

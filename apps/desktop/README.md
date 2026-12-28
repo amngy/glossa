@@ -24,6 +24,8 @@ For a build of the newest change instead, open the newest green run of
    765 MB with AMD or Intel graphics, or 845 MB with an NVIDIA graphics card, once.
 2. Under **Translation**, press **Download** for the built-in translator: 11 to 50 MB for English and one other
    language, up to twice that between two others. Or choose LibreTranslate, DeepL or an AI model.
+   For explanations from a free model on your own PC, install [Ollama](https://ollama.com), then choose
+   **On this computer** under **AI explanations**.
 3. Play something. Words show up grey while they're spoken and turn white once they're settled.
 
 Glossa has no window of its own. Its icon by the clock has a menu: **Start** or **Stop listening**, **History**,

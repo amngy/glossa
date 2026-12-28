@@ -1,13 +1,13 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { ComponentChildren } from 'preact';
 import { render } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import '@/assets/page.css';
 import '@/entrypoints/options/style.css';
 import { apiLanguage, languageName } from '@glossa/core';
 import { PageHeader } from '@/components/Logo';
 import { StylePicker } from '@/components/StylePicker';
-import { OPENAI_PRESETS } from '@/lib/ai-presets';
+import { AiSection } from '@/entrypoints/options/translation-ai';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import { sendMessage } from '@/lib/messages';
 import { getSecrets, getSettings, updateSecrets, updateSettings, type Secrets, type Settings } from '@/lib/settings';
@@ -382,7 +382,8 @@ function App({ initial, initialSecrets, secretsError }: { initial: Settings; ini
     setSettings((current) => ({ ...current, ...patch }));
     return updateSettings(patch);
   };
-  const saveAi = (patch: Partial<Settings['ai']>) => save({ ai: { ...settings.ai, ...patch } });
+  /** The last change being stored, for requests that read the settings. */
+  const saving = useRef<Promise<unknown>>(Promise.resolve());
   const saveSecret = (patch: Partial<Secrets>) => {
     setSecrets((current) => ({ ...current, ...patch }));
     updateSecrets(patch).then(
@@ -390,7 +391,6 @@ function App({ initial, initialSecrets, secretsError }: { initial: Settings; ini
       (error: unknown) => setKeyError(String(error)),
     );
   };
-  const preset = OPENAI_PRESETS.find((p) => p.baseUrl === settings.ai.baseUrl);
 
   return (
     <main class="options">
@@ -437,61 +437,13 @@ function App({ initial, initialSecrets, secretsError }: { initial: Settings; ini
         </label>
       </Section>
 
-      <Section title="AI model" intro="Optional. Explains words and lines in context, and can translate.">
-        <Field label="Model">
-          <select value={settings.ai.provider} onChange={(event) => saveAi({ provider: event.currentTarget.value as Settings['ai']['provider'] })}>
-            <option value="none">None</option>
-            <option value="openai-compatible">ChatGPT, Gemini, DeepSeek, Ollama or another service or server</option>
-            <option value="anthropic">Claude (Anthropic API key)</option>
-            {(settings.ai.provider === 'built-in' || settings.ai.provider === 'on-device') && (
-              <option value={settings.ai.provider}>Browser model (not in the desktop app)</option>
-            )}
-          </select>
-        </Field>
-        {settings.ai.provider === 'openai-compatible' && (
-          <>
-            <Field label="Server">
-              <select
-                value={preset?.id ?? 'custom'}
-                onChange={(event) => {
-                  const next = OPENAI_PRESETS.find((p) => p.id === event.currentTarget.value);
-                  if (!next) return;
-                  // The key belongs to the server before.
-                  saveSecret({ openaiCompatibleApiKey: '' });
-                  saveAi({ baseUrl: next.baseUrl, model: next.model });
-                }}
-              >
-                {OPENAI_PRESETS.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.label}
-                  </option>
-                ))}
-                {!preset && <option value="custom">Other</option>}
-              </select>
-            </Field>
-            <Field label="Server URL" hint={preset?.hint}>
-              <input type="url" value={settings.ai.baseUrl} onChange={(event) => saveAi({ baseUrl: event.currentTarget.value.trim() })} />
-            </Field>
-            <Field label="Model name">
-              <input type="text" value={settings.ai.model} placeholder={preset?.model} onChange={(event) => saveAi({ model: event.currentTarget.value.trim() })} />
-            </Field>
-            <Field label={preset?.needsKey ? 'API key' : 'API key (if the server needs one)'} hint={preset?.keyUrl && `Get a key from ${preset.keyUrl.replace('https://', '')}`}>
-              <input type="password" value={secrets.openaiCompatibleApiKey} onChange={(event) => saveSecret({ openaiCompatibleApiKey: event.currentTarget.value.trim() })} />
-            </Field>
-          </>
-        )}
-        {settings.ai.provider === 'anthropic' && (
-          <>
-            <Field label="Anthropic API key">
-              <input type="password" value={secrets.anthropicApiKey} onChange={(event) => saveSecret({ anthropicApiKey: event.currentTarget.value.trim() })} />
-            </Field>
-            <Field label="Model (empty for the default)">
-              <input type="text" value={settings.ai.model} onChange={(event) => saveAi({ model: event.currentTarget.value.trim() })} />
-            </Field>
-          </>
-        )}
-        {settings.ai.provider !== 'none' && <TestButton label="Test AI model" run={() => sendMessage('testAi', null)} />}
-      </Section>
+      <AiSection
+        settings={settings}
+        secrets={secrets}
+        change={(patch) => void (saving.current = save(patch))}
+        changeSecret={saveSecret}
+        saved={() => saving.current}
+      />
 
       <Section title="Look">
         <StylePicker settings={settings} onChange={save} />

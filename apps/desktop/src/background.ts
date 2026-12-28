@@ -5,12 +5,14 @@ import {
   chineseReadings,
   DeepLTranslator,
   LibreTranslateTranslator,
+  listOpenAIModels,
   LlmDictionary,
   LlmExplainer,
   LlmGlosser,
   LlmTranslator,
   LruCache,
   OpenAICompatibleChatModel,
+  ProviderError,
   WiktionaryDictionary,
   type ChatModel,
   type Translator,
@@ -136,7 +138,13 @@ export function startBackground(): void {
         .explain({ kind: 'word', word: 'amigos', sentence: '¡Hola, amigos!', lang: 'es', explainIn: settings.nativeLanguage })
         .catch((error: unknown) => Promise.reject(describeError(error)));
     },
-    aiModels: notHere,
+    async aiModels({ baseUrl, apiKey }) {
+      try {
+        return { state: 'found', names: await listOpenAIModels({ baseUrl, apiKey }) };
+      } catch (error) {
+        return { state: 'failed', status: error instanceof ProviderError ? error.status : undefined };
+      }
+    },
     async testTranslator() {
       const settings = await getSettings();
       return (await createTranslator())
