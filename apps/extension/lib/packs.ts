@@ -1,3 +1,5 @@
+import { baseLanguage } from '@glossa/core';
+
 /**
  * Optional packs: data Glossa doesn't ship, which the viewer installs on request (issue #37). A pack is
  * a pinned list of files with checksums. Nothing is downloaded until `installPack` is called from a
@@ -25,6 +27,8 @@ export interface Pack {
   license?: { name: string; url: string };
   /** An optional permission the pack's feature needs; Settings asks for it when the pack is installed. */
   permission?: 'tabCapture';
+  /** The languages a speech pack understands, where it's not nearly all of them. */
+  languages?: readonly string[];
 }
 
 export const JAPANESE_READINGS: Pack = {
@@ -51,6 +55,52 @@ export const JAPANESE_READINGS: Pack = {
   ],
 };
 
+/** NVIDIA's Parakeet models in ONNX files made for sherpa-onnx, 8-bit quantized, pinned to a commit. */
+function parakeetPack(id: string, name: string, description: string, repo: string, revision: string, model: string, languages: readonly string[], files: [string, number, string][]): Pack {
+  return {
+    id,
+    name,
+    description,
+    sizeMB: Math.round(files.reduce((sum, [, bytes]) => sum + bytes, 0) / 1e6),
+    host: 'huggingface.co',
+    baseUrl: `https://huggingface.co/csukuangfj/${repo}/resolve/${revision}/`,
+    license: { name: 'CC BY 4.0, NVIDIA', url: `https://huggingface.co/nvidia/${model}` },
+    files: files.map(([file, bytes, sha256]) => ({ name: file, bytes, sha256 })),
+    permission: 'tabCapture',
+    languages,
+  };
+}
+
+export const PARAKEET_EUROPEAN = parakeetPack(
+  'parakeet-european',
+  'Speech recognition (European languages)',
+  'The best choice for 25 European languages, such as English, German, Spanish and Hungarian: a third of the small models’ mistakes, and faster. Uses up to 1.8 GB of memory while it runs.',
+  'sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8',
+  '1b9656b62082e659d631466eedad15e7fa75b2e0',
+  'parakeet-tdt-0.6b-v3',
+  ['bg', 'hr', 'cs', 'da', 'nl', 'en', 'et', 'fi', 'fr', 'de', 'el', 'hu', 'it', 'lv', 'lt', 'mt', 'pl', 'pt', 'ro', 'sk', 'sl', 'es', 'sv', 'ru', 'uk'],
+  [
+    ['encoder.int8.onnx', 653312901, '75746d7d8c3c386eb12e4a853f97bc821c577f2635aba078777ed3466c5dfd2f'],
+    ['decoder.int8.onnx', 11845274, '0222a86147299d4dee90edf95b6d13827edb42ad8b7c9cf0b2582f030937c0b5'],
+    ['joiner.int8.onnx', 6355277, 'cbd02f3696e9944970111fb439d9c3fd365a80374565f13f2b9c7007d253fc98'],
+    ['tokens.txt', 93939, 'd58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d'],
+  ],
+);
+
+export const PARAKEET_JAPANESE = parakeetPack(
+  'parakeet-japanese',
+  'Speech recognition (Japanese)',
+  'The best choice for Japanese: about a third fewer mistakes than the small models, and faster. Uses up to 1.8 GB of memory while it runs.',
+  'sherpa-onnx-nemo-parakeet-tdt_ctc-0.6b-ja-35000-int8',
+  'bef18eb066808c90bd0f5df5be685767b0732de8',
+  'parakeet-tdt_ctc-0.6b-ja',
+  ['ja'],
+  [
+    ['model.int8.onnx', 655542604, '3addd00ef5bd1742078389e540b77394e4a508bdf2f4c9ad1b4a76d93e76598e'],
+    ['tokens.txt', 28557, '732f64c53909f2620c713f4106b487d92e6f54a6915b3cd3d1dbd32f9f4f392a'],
+  ],
+);
+
 /** The same files for every Whisper size; only the sizes and checksums of the model files differ. */
 function whisperPack(size: 'tiny' | 'base', revision: string, sizeMB: number, description: string, files: [string, number, string][]): Pack {
   return {
@@ -67,7 +117,7 @@ function whisperPack(size: 'tiny' | 'base', revision: string, sizeMB: number, de
   };
 }
 
-export const WHISPER_TINY = whisperPack('tiny', 'ff4177021cc41f7db950912b73ea4fdf7d01d8e7', 43.6, 'Turns a video’s sound into subtitles on your device. Fastest, least accurate.', [
+export const WHISPER_TINY = whisperPack('tiny', 'ff4177021cc41f7db950912b73ea4fdf7d01d8e7', 43.6, 'Turns a video’s sound into subtitles on your device, in nearly every language. Fastest, least accurate.', [
   ['config.json', 2243, '46aeea0a406afbeb563fc8e59ca10609203df4299af6a83f73752fef369efd2d'],
   ['generation_config.json', 3772, 'f5c67e5a4f7102f8cb4d058bc95da276bbc19eeec997267c3bb0f25ef68facd1'],
   ['preprocessor_config.json', 339, 'a6a76d28c93edb273669eb9e0b0636a2bddbb1272c3261e47b7ca6dfdbac1b8d'],
@@ -77,7 +127,7 @@ export const WHISPER_TINY = whisperPack('tiny', 'ff4177021cc41f7db950912b73ea4fd
   ['onnx/decoder_model_merged_quantized.onnx', 30719241, '25e807a962b6349356d0ea5d0dfe530b7e5bf0e2a484aeca0359d03143faddd3'],
 ]);
 
-export const WHISPER_BASE = whisperPack('base', '1846881b6b3a3024392c1eea3ad983695bc23925', 79.7, 'Turns a video’s sound into subtitles on your device. More accurate, about half as fast.', [
+export const WHISPER_BASE = whisperPack('base', '1846881b6b3a3024392c1eea3ad983695bc23925', 79.7, 'Turns a video’s sound into subtitles on your device, in nearly every language. More accurate, about half as fast.', [
   ['config.json', 2243, 'f4d0608f7d918166da7edb3e188de5ef1bfe70d9802e785d271fd88111e9cf4b'],
   ['generation_config.json', 3832, '61070cf8de25b1e9256e8e102ded49d8d24a8369ed36ef84fdf21549e68125a0'],
   ['preprocessor_config.json', 339, 'a6a76d28c93edb273669eb9e0b0636a2bddbb1272c3261e47b7ca6dfdbac1b8d'],
@@ -87,8 +137,8 @@ export const WHISPER_BASE = whisperPack('base', '1846881b6b3a3024392c1eea3ad9836
   ['onnx/decoder_model_merged_quantized.onnx', 53693315, 'fa3ef9902734ce5ae6f9ef2bdb2ba9a6c4b5785b09f4f420ce036573dc9d090b'],
 ]);
 
-/** Best first: the first installed one is used for speech recognition. */
-export const SPEECH_PACKS: readonly Pack[] = [WHISPER_BASE, WHISPER_TINY];
+/** Best first: the first installed one that knows the language is used for speech recognition. */
+export const SPEECH_PACKS: readonly Pack[] = [PARAKEET_EUROPEAN, PARAKEET_JAPANESE, WHISPER_BASE, WHISPER_TINY];
 
 const VOICE_REPO = 'https://huggingface.co/open-world-group/Supertonic-3-ONNX';
 const VOICE_REVISION = '0642207fc25f1a390cde0d7a4536de477d372b4a';
@@ -155,43 +205,99 @@ export async function isPackInstalled(pack: Pack): Promise<boolean> {
   return pack.files.every((file) => keys.includes(keyOf(pack, file.name)));
 }
 
+/** Reads a download straight into one buffer: collecting the pieces first would take twice the memory. */
+async function readBody(response: Response, size: number, onRead: (bytes: number) => void): Promise<ArrayBuffer> {
+  const bytes = new Uint8Array(size);
+  let read = 0;
+  const reader = response.body!.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    // A file of the wrong size can't match its checksum.
+    if (read + value.length > size) {
+      await reader.cancel();
+      return new ArrayBuffer(0);
+    }
+    bytes.set(value, read);
+    read += value.length;
+    onRead(read);
+  }
+  return bytes.buffer;
+}
+
+/** Chrome can't store a value of some hundred MB, so big files are stored in pieces of this size. */
+const PIECE = 64 * 1024 * 1024;
+
+/** What's stored for a file in pieces, once they are all there. */
+interface InPieces {
+  bytes: number;
+}
+
+const pieceKey = (pack: Pack, name: string, start: number) => `${keyOf(pack, name)}/${start}`;
+
+/** Deletes what's stored of a pack, pieces included. */
+function deleteAll(store: IDBObjectStore, pack: Pack): void {
+  store.delete(IDBKeyRange.bound(`${pack.id}/`, `${pack.id}/\uffff`));
+}
+
 /**
- * Downloads and verifies every file, then stores them all in one transaction, so a pack is installed
- * completely or not at all. `onProgress` gets a fraction from 0 to 1.
+ * Downloads and verifies every file. A pack counts as installed once the last transaction is through, so it's
+ * installed completely or not at all. `onProgress` gets a fraction from 0 to 1.
  */
 export async function installPack(pack: Pack, onProgress: (fraction: number) => void = () => {}): Promise<void> {
   const total = pack.files.reduce((sum, file) => sum + file.bytes, 0);
   let done = 0;
-  const downloaded: { file: PackFile; bytes: ArrayBuffer }[] = [];
-  for (const file of pack.files) {
-    const response = await fetch(pack.baseUrl + file.name);
-    if (!response.ok) throw new Error(`Couldn’t download ${file.name} from ${pack.host} (${response.status}).`);
-    const bytes = await response.arrayBuffer();
-    if ((await sha256Hex(bytes)) !== file.sha256) {
-      throw new Error(`${file.name} from ${pack.host} didn’t match its checksum. Nothing was installed.`);
+  const values: { file: PackFile; value: ArrayBuffer | InPieces }[] = [];
+  try {
+    for (const file of pack.files) {
+      const response = await fetch(pack.baseUrl + file.name);
+      if (!response.ok) throw new Error(`Couldn’t download ${file.name} from ${pack.host} (${response.status}).`);
+      const bytes = await readBody(response, file.bytes, (read) => onProgress((done + read) / total));
+      if ((await sha256Hex(bytes)) !== file.sha256) {
+        throw new Error(`${file.name} from ${pack.host} didn’t match its checksum. Nothing was installed.`);
+      }
+      if (bytes.byteLength <= PIECE) values.push({ file, value: bytes });
+      else {
+        for (let start = 0; start < bytes.byteLength; start += PIECE) {
+          await withStore('readwrite', (store) => void store.put(bytes.slice(start, start + PIECE), pieceKey(pack, file.name, start)));
+        }
+        values.push({ file, value: { bytes: bytes.byteLength } });
+      }
+      done += file.bytes;
     }
-    downloaded.push({ file, bytes });
-    done += file.bytes;
-    onProgress(done / total);
+    await withStore('readwrite', (store) => {
+      for (const { file, value } of values) store.put(value, keyOf(pack, file.name));
+    });
+  } catch (error) {
+    await withStore('readwrite', (store) => deleteAll(store, pack)).catch(() => {});
+    throw error;
   }
-  await withStore('readwrite', (store) => {
-    for (const { file, bytes } of downloaded) store.put(bytes, keyOf(pack, file.name));
-  });
 }
 
 export async function removePack(pack: Pack): Promise<void> {
-  await withStore('readwrite', (store) => {
-    for (const file of pack.files) store.delete(keyOf(pack, file.name));
-  });
+  await withStore('readwrite', (store) => deleteAll(store, pack));
 }
 
-/** The best installed speech pack, if any. */
-export async function installedSpeechPack(): Promise<Pack | undefined> {
-  for (const pack of SPEECH_PACKS) if (await isPackInstalled(pack)) return pack;
+/** The best installed speech pack for `language`, if any. */
+export async function installedSpeechPack(language: string): Promise<Pack | undefined> {
+  for (const pack of SPEECH_PACKS) if (understands(pack, language) && (await isPackInstalled(pack))) return pack;
   return undefined;
+}
+
+/** Whether a speech pack knows this language. */
+export function understands(pack: Pack, language: string): boolean {
+  return !pack.languages || pack.languages.includes(baseLanguage(language));
 }
 
 /** The bytes of one installed file, or undefined if it isn't installed. */
 export async function readPackFile(pack: Pack, name: string): Promise<ArrayBuffer | undefined> {
-  return withStore<ArrayBuffer>('readonly', (store) => store.get(keyOf(pack, name)));
+  const value = await withStore<ArrayBuffer | InPieces>('readonly', (store) => store.get(keyOf(pack, name)));
+  if (!value || value instanceof ArrayBuffer) return value;
+  const whole = new Uint8Array(value.bytes);
+  for (let start = 0; start < value.bytes; start += PIECE) {
+    const piece = await withStore<ArrayBuffer>('readonly', (store) => store.get(pieceKey(pack, name, start)));
+    if (!piece) return undefined;
+    whole.set(new Uint8Array(piece), start);
+  }
+  return whole.buffer;
 }

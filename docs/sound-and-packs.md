@@ -12,10 +12,11 @@ time, <kbd>Alt</kbd>+<kbd>T</kbd> starts or stops it without the popup (change t
 `chrome://extensions/shortcuts`; not in Firefox). The browser only lets Glossa listen after a click or a shortcut, so it
 never starts listening by itself.
 
-- **On your device.** The tab's audio goes to Whisper running as WebAssembly on your CPU. Nothing is sent
+- **On your device.** The tab's audio goes to a speech model (NVIDIA's Parakeet or OpenAI's Whisper, whichever
+  pack you installed) running as WebAssembly on your CPU. Nothing is sent
   anywhere, and the audio isn't saved. Only the lines of text are kept, for as long as the page is open;
   on YouTube they're also saved in the browser (see below).
-- **Or Chrome's built-in recognition (Google Chrome only).** Instead of a Whisper pack, turn on "Use
+- **Or Chrome's built-in recognition (Google Chrome only).** Instead of a speech pack, turn on "Use
   Chrome's built-in speech recognition" in Settings → Optional packs and download its language pack (about
   60 MB, from Google, once per language). It runs on your device, the engine behind Chrome's Live Caption;
   Glossa never uses Chrome's cloud recognizer. Brave and Chromium offer the download but never finish it.
@@ -35,13 +36,23 @@ never starts listening by itself.
   aren't saved. Settings → Optional packs → "Delete saved transcripts" removes them. While the transcript
   is shown, the download button in Glossa's toolbar saves its lines as a `.vtt` subtitle file, which Glossa
   (or any player) can load again.
-- **Accuracy.** Small models make mistakes. Eight short Japanese sentences played through a tab: the base
-  model got three exactly right and tiny one or two; the rest sounded right but had the wrong kanji or
-  words. Expect more from clear speech without music. Whisper can also repeat itself in a loop; Glossa then stops it
-  and tries the piece again in two halves.
-- **Speed.** About 5× faster than real time with the base model and 9× with tiny on one desktop CPU
-  thread, so it keeps up with a video. Glossa uses half of the processor's threads, four at most, which is
-  about twice as fast as one; Firefox only allows one. On a slow computer it falls behind and skips what it can't process.
+- **Accuracy.** Install the pack for your language if there is one: with several installed, Glossa uses the best one that
+  knows the language. Wrong, missed and made-up words in our test recordings (one each, two
+  in Japanese, where it's characters):
+
+  | | Whisper base | Parakeet |
+  | --- | --- | --- |
+  | English talk show | 18 % | 6 % |
+  | The same with music as loud as the voices | 31 % | 10 % |
+  | German, read | 21 % | 5 % |
+  | Hungarian, read | 70 % | 12 % |
+  | Japanese talks | 37–40 % | 16–23 % |
+
+  Whisper can also repeat itself in a loop; Glossa then stops it and tries the piece again in two halves.
+- **Speed.** Eight seconds of speech take Parakeet about 0.8 seconds on four processor threads and Whisper base 2.5.
+  Glossa uses half of the processor's threads, four at most; Firefox only allows one, which is about a third as fast.
+  On a slow computer it falls behind and skips what it can't process. Parakeet takes about 4 seconds to start and
+  up to 1.8 GB of memory while it listens.
 - **Ahead of time on YouTube (experimental).** Turn on "transcribe ahead" in Settings → Optional packs.
   Glossa then reads the audio YouTube's player has already downloaded, usually seconds to half a minute
   before it plays, so lines can be ready before they're spoken. No tab capture and no extra download:
@@ -95,9 +106,15 @@ pack in the same place to free the space. Packs are data only; the extension nev
 | Pack | Size | From | Used for |
 | --- | --- | --- | --- |
 | Japanese readings | 17 MB | jsDelivr (npm `@sglkc/kuromoji`, IPAdic) | Furigana over kanji, or romaji |
-| Speech recognition (tiny) | 44 MB | Hugging Face (`onnx-community/whisper-tiny`) | Subtitles from sound |
-| Speech recognition (base) | 80 MB | Hugging Face (`onnx-community/whisper-base`) | Subtitles from sound, more accurate |
+| Speech recognition (European languages) | 672 MB | Hugging Face (`csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8`) | Subtitles from sound: Bulgarian, Croatian, Czech, Danish, Dutch, English, Estonian, Finnish, French, German, Greek, Hungarian, Italian, Latvian, Lithuanian, Maltese, Polish, Portuguese, Romanian, Russian, Slovak, Slovenian, Spanish, Swedish, Ukrainian |
+| Speech recognition (Japanese) | 656 MB | Hugging Face (`csukuangfj/sherpa-onnx-nemo-parakeet-tdt_ctc-0.6b-ja-35000-int8`) | Subtitles from sound in Japanese |
+| Speech recognition (tiny) | 44 MB | Hugging Face (`onnx-community/whisper-tiny`) | Subtitles from sound, nearly all languages |
+| Speech recognition (base) | 80 MB | Hugging Face (`onnx-community/whisper-base`) | The same, more accurate |
 | Offline voice | 207 MB | Hugging Face (`open-world-group/Supertonic-3-ONNX`) | Listen, when your system has no voice for the language |
+
+The European and Japanese speech packs are NVIDIA's [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3)
+and [Parakeet TDT-CTC 0.6B Japanese](https://huggingface.co/nvidia/parakeet-tdt_ctc-0.6b-ja), both under CC BY 4.0,
+converted to 8-bit ONNX files by the sherpa-onnx project.
 
 The offline voice is [Supertonic 3](https://huggingface.co/open-world-group/Supertonic-3-ONNX) by Supertone, in a
 third-party repackaging. Its weights are under the OpenRAIL-M licence, which restricts what they may be used for;

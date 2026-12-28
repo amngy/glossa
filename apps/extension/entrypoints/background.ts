@@ -242,10 +242,11 @@ export default defineBackground(() => {
     const server = directSrc && originPattern(directSrc);
     if (server && !(await browser.permissions.contains({ origins: [server] }))) directSrc = null;
     // Without the audio permission, the popup asks for it (a shortcut can't).
-    const ahead = usesLookAhead(tab, settings, directSrc) && (settings.companion || !!(await installedSpeechPack()));
+    const language = await spokenLanguageFor(tab.url, settings);
+    const ahead = usesLookAhead(tab, settings, directSrc) && (settings.companion || !!(await installedSpeechPack(language)));
     if (!ahead && !(await browser.permissions.contains(TAB_CAPTURE))) return void browser.action.openPopup().catch(() => {});
     const tabId = tab.id;
-    startTranscribing(tab, settings, await spokenLanguageFor(tab.url, settings), asrStart, directSrc).catch((error: unknown) => {
+    startTranscribing(tab, settings, language, asrStart, directSrc).catch((error: unknown) => {
       const event = { kind: 'error', message: error instanceof Error ? error.message : String(error) } as const;
       void browser.tabs.sendMessage(tabId, { glossaAsr: true, tabId, event } satisfies AsrEnvelope).catch(() => {});
     });

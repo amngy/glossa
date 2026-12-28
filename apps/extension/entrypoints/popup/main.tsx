@@ -2,6 +2,7 @@ import '@/assets/page.css';
 import './style.css';
 import { browser, type Browser } from '#imports';
 import { render } from 'preact';
+import { languageName } from '@glossa/core';
 import { useEffect, useState } from 'preact/hooks';
 import { OPENAI_PRESETS } from '@/lib/ai-presets';
 import { applyUpdate, updateWaiting } from '@/lib/app-update';
@@ -125,16 +126,20 @@ function Transcribe({ tab, settings, spoken }: { tab: Browser.tabs.Tab; settings
   /** The video file the page plays, if it's a plain `<video src>` that look-ahead can read. */
   const [directSrc, setDirectSrc] = useState<string | null | undefined>(undefined);
   const tabId = tab.id;
-  // Look-ahead needs a Whisper pack or the companion, not Chrome speech.
+  // Look-ahead needs a speech pack or the companion, not Chrome speech.
   const ahead = usesLookAhead(tab, settings, directSrc);
   const fileServer = directSrc ? originPattern(directSrc) : null;
 
   useEffect(() => {
-    void installedSpeechPack().then((installed) => setPack(installed ?? null));
     if (settings.lookAhead) void findDirectVideo(tab).then(setDirectSrc);
     else setDirectSrc(null);
     void sendMessage('asrStatus', null).then(({ tabId: current }) => setActive(current === tabId), () => {});
   }, [tabId]);
+
+  // Some packs only know some languages.
+  useEffect(() => {
+    void installedSpeechPack(language).then((installed) => setPack(installed ?? null));
+  }, [language]);
 
   if (tabId === undefined || pack === undefined || directSrc === undefined) return null;
 
@@ -145,7 +150,10 @@ function Transcribe({ tab, settings, spoken }: { tab: Browser.tabs.Tab; settings
   if (!engine && !aheadReady && !settings.companion) {
     return (
       <section class="popup-page">
-        <p class="popup-hint muted">No subtitles? Glossa can write them from the video’s sound, on this device.</p>
+        {!needsSpokenLanguage(tab.url) && <SpokenLanguageField {...spoken} />}
+        <p class="popup-hint muted">
+          No subtitles? Glossa can write them from the video’s sound, on this device, once a speech pack for {languageName(language)} is installed.
+        </p>
         <button class="button popup-wide" onClick={() => void browser.tabs.create({ url: `${browser.runtime.getURL('/options.html')}#packs` })}>
           Add speech recognition in Settings
         </button>

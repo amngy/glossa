@@ -77,7 +77,12 @@ How much context helps (67 lines nobody can translate right alone: he or she, du
 | `qwen3.5:9b` | 35 | 39–43 | 48–50 |
 | `qwen3.5:4b` | 34 | 38–41 | 49–51 |
 | `gemma4:e2b-it-qat` | 31–32 | 35–37 | 47–49 |
+| `claude-sonnet-5-6` (one run) | – | 67 | 66 |
+| `claude-haiku-5-5` (one run) | – | 53 | 61 of 65 |
 | `Hy-MT3-1.8B` (Q4_K_M) | 32–33 | 40–43 | Takes single lines only |
+
+The Claude rows are corrected by hand: the check failed nine right answers such as "I wonder why she…", which it now
+lets through. The rows above them weren't recounted.
 
 Tencent's [Hy-MT3 1.8B](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF) is the fastest of them (0.08 s a line, 1.7 GB of
 graphics memory), but its Hungarian is poor. Pulled into Ollama 0.40.3 it gets a broken template and answers

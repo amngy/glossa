@@ -40,6 +40,9 @@ export {
   type Utterance,
 } from './asr/transcribe';
 export { loopingRound, quietestSplit, withoutLoops } from './asr/loops';
+export { withoutWeights } from './asr/onnx-weights';
+export { collapse, hearGaps, piecesToSegments, readTokens, transduce, type SpeechPiece, type TransducerNetworks } from './asr/parakeet';
+export { melPicture } from './asr/mel';
 export { VOICE_FRAME, VoiceDetector } from './asr/voice';
 export { ReadinessGate, type ReadinessAction, type ReadinessOptions } from './asr/readiness';
 export { isWebmInit, WebmDemuxer, type WebmFrame, type WebmTrack } from './asr/webm';

@@ -46,10 +46,10 @@ interface AheadStream {
 
 /**
  * Listens to one tab's audio and turns it into recognised lines: tab audio → utterances (cut at pauses)
- * → Whisper in a worker → lines with wall-clock times. The tab keeps playing for the viewer.
+ * → the speech model in a worker → lines with wall-clock times. The tab keeps playing for the viewer.
  * Without a stream, the page sends the audio instead (`feed`): frames YouTube's player has buffered
  * ahead of the playhead, decoded here, so lines carry media times and can be ready before they're spoken.
- * Those can go to the desktop companion instead of Whisper; the background worker holds its connection.
+ * Those can go to the desktop companion instead; the background worker holds its connection.
  * Captured audio can go to the companion too, as one live stream that it cuts into lines itself.
  */
 export class AsrSession {
