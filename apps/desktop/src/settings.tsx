@@ -13,6 +13,8 @@ import { sendMessage } from '@/lib/messages';
 import { getSecrets, getSettings, updateSecrets, updateSettings, type Secrets, type Settings } from '@/lib/settings';
 import { startBackground } from './background';
 import { BrowserExtension } from './browser-extension';
+import { gemmaStatus, type GemmaStatus } from './gemma';
+import { GemmaSetup } from './gemma-setup';
 import './settings.css';
 import { cancelTranslatorDownload, downloadTranslator, onTranslatorProgress, provideTranslator, translatorStatus, type TranslatorStatus } from './translator';
 import { Words } from './words';
@@ -388,7 +390,7 @@ function BuiltInTranslator({ from, to }: { from: string; to: string }) {
   );
 }
 
-function App({ initial, initialSecrets, secretsError }: { initial: Settings; initialSecrets: Secrets; secretsError?: string }) {
+function App({ initial, initialSecrets, secretsError, gemma }: { initial: Settings; initialSecrets: Secrets; secretsError?: string; gemma: GemmaStatus | null }) {
   const [settings, setSettings] = useState(initial);
   const [secrets, setSecrets] = useState(initialSecrets);
   const [keyError, setKeyError] = useState(secretsError);
@@ -458,6 +460,13 @@ function App({ initial, initialSecrets, secretsError }: { initial: Settings; ini
         change={(patch) => void (saving.current = save(patch))}
         changeSecret={saveSecret}
         saved={() => saving.current}
+        gemma={
+          gemma?.supported && (
+            <GemmaSetup status={gemma} translates={settings.translator === 'ai'} translate={() => void (saving.current = save({ translator: 'ai' }))}>
+              <BuiltInTranslator from={settings.spokenLanguage} to={settings.nativeLanguage} />
+            </GemmaSetup>
+          )
+        }
       />
 
       <Section title="Look">
@@ -501,7 +510,8 @@ async function main(): Promise<void> {
     (value) => ({ value, error: undefined }),
     (error: unknown) => ({ value: { anthropicApiKey: '', openaiCompatibleApiKey: '', deeplApiKey: '', libreTranslateApiKey: '' }, error: String(error) }),
   );
-  render(<App initial={settings} initialSecrets={secrets.value} secretsError={secrets.error} />, document.getElementById('root')!);
+  const gemma = await gemmaStatus().catch(() => null);
+  render(<App initial={settings} initialSecrets={secrets.value} secretsError={secrets.error} gemma={gemma} />, document.getElementById('root')!);
 }
 
 void main();

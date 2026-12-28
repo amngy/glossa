@@ -14,7 +14,7 @@ your computer and shows each line at the bottom of the screen, with the same wor
 
 1. On the first start, choose the language you listen to and press **Download** (745 to 845 MB, once).
 2. Under **Translation**, press **Download** for the built-in translator (11 to 100 MB), or pick another one.
-   For explanations from a free model on your PC, install [Ollama](https://ollama.com) and choose **On this computer**.
+   For better translations and for explanations, let Glossa run [Gemma](#gemma-on-your-pc).
 3. Play something. Words show up grey while they're spoken and turn white once they're settled.
 
 Glossa has no window of its own. Its icon by the clock has **Start** or **Stop listening**, **History**,
@@ -41,6 +41,18 @@ Every line since you started Glossa, with its translation (clock button, or <kbd
 Mozilla's [Firefox models](https://github.com/mozilla/translations), running on your processor: free, about 55
 languages, no internet after the download. It translates sentence by sentence, so DeepL or an AI model handle slang
 and context better. It needs a processor with AVX2 (most since 2013).
+
+### Gemma on your PC
+
+Google's free AI model, which Glossa runs by itself. It takes the lines before into account, is much better than the
+built-in translator for Japanese, and explains words. Under **AI explanations → On this computer**, press **Download
+Gemma** (4.2 GB, once). Your lines stay on your PC.
+
+Glossa loads it when you start listening, and times a line. The built-in translator does the subtitles while Gemma
+loads, when it takes more than a second for a line, and when Windows is short of memory; Glossa then says so. A graphics card with
+about 3 GB free (NVIDIA, AMD or Intel) is quick enough. Without one, Gemma mostly just explains words.
+
+**Delete Gemma from this PC** frees the space again. If you already use Ollama or LM Studio, you can choose those instead.
 
 ### Better lines
 

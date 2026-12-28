@@ -9,6 +9,7 @@ import { browser, ContentScriptContext } from '#imports';
 import { startBackground } from './background';
 import { startClickThrough } from './click-through';
 import { DesktopController } from './controller';
+import { prepareGemma } from './gemma';
 import { LineHistory } from './history';
 import { startKeyboardLookup } from './keyboard';
 import {
@@ -72,7 +73,15 @@ async function main(): Promise<void> {
 
   await startKeyboardLookup(store, controller);
 
-  await onAsr((event) => controller.receive(event));
+  await onAsr((event) => {
+    controller.receive(event);
+    // After the speech models, so that those get the graphics card first.
+    if (event.kind === 'listening') {
+      void getSettings()
+        .then(prepareGemma)
+        .then(async (message) => message && (await speechStatus()).listening && controller.receive({ kind: 'loading', message }));
+    }
+  });
   /** Starts listening, or opens Settings if something is still missing for it. */
   const start = async () => {
     const [{ ready }, { spokenLanguage }] = await Promise.all([speechStatus(), getSettings()]);

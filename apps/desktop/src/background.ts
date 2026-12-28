@@ -15,11 +15,13 @@ import {
   ProviderError,
   WiktionaryDictionary,
   type ChatModel,
+  type TranslationRequest,
   type Translator,
 } from '@glossa/core';
 import { handleMessages } from '@/lib/messages';
 import { getSecrets as readSecrets, getSettings, type Secrets } from '@/lib/settings';
 import { changeWords } from '@/lib/vocab-store';
+import { gemma, gemmaOrBuiltIn, quickGemma } from './gemma';
 import { sharingError, syncSharedWords } from './shared-words';
 import { openSettingsWindow } from './windows';
 
@@ -48,15 +50,17 @@ export async function createChatModel(): Promise<ChatModel | null> {
     case 'openai-compatible':
       if (!baseUrl || !model) throw new Error('Set the server URL and model name in Glossa’s settings.');
       return new OpenAICompatibleChatModel({ baseUrl, model, apiKey: secrets.openaiCompatibleApiKey });
-    case 'built-in':
     case 'on-device':
-      throw new Error('The desktop app can’t run the browser’s models. Choose Ollama, LM Studio or another server in Settings.');
+      return gemma();
+    case 'built-in':
+      throw new Error('The desktop app can’t run the browser’s model. Choose another in Settings.');
     case 'none':
       return null;
   }
 }
 
-export async function createTranslator(): Promise<Translator> {
+/** `request` is what it's for: Gemma leaves some to the built-in translator. */
+export async function createTranslator(request: TranslationRequest): Promise<Translator> {
   const [settings, secrets] = await Promise.all([getSettings(), getSecrets()]);
   switch (settings.translator) {
     case 'deepl':
@@ -65,6 +69,7 @@ export async function createTranslator(): Promise<Translator> {
     case 'libretranslate':
       return new LibreTranslateTranslator({ url: settings.libreTranslateUrl, apiKey: secrets.libreTranslateApiKey });
     case 'ai': {
+      if (settings.ai.provider === 'on-device') return gemmaOrBuiltIn(request, (model) => new LlmTranslator(model));
       const model = await createChatModel();
       if (!model) throw new Error('Choose an AI model in Glossa’s settings to translate with AI.');
       return new LlmTranslator(model);
@@ -102,11 +107,15 @@ export function startBackground(): void {
       const settings = await getSettings();
       const usesContext = settings.translator === 'ai' || settings.translator === 'deepl';
       const context = usesContext ? `|${JSON.stringify([request.sentence ?? '', request.context ?? null])}` : '';
-      const key = `t|${settings.translator}|${settings.ai.provider}:${settings.ai.model}|${request.from}>${request.to}|${request.text}${context}`;
-      return cached(key, async () => (await createTranslator()).translate(request));
+      const translator = await createTranslator(request).catch((error: unknown) => Promise.reject(describeError(error)));
+      const key = `t|${settings.translator}|${settings.ai.provider}:${settings.ai.model}|${translator.name}|${request.from}>${request.to}|${request.text}${context}`;
+      return cached(key, () => translator.translate(request));
     },
     async translateLines(request) {
-      const [model, settings] = await Promise.all([createChatModel(), getSettings()]);
+      const settings = await getSettings();
+      const model = settings.ai.provider === 'on-device' ? await quickGemma() : await createChatModel();
+      // Then they're translated one by one, where the built-in translator can step in.
+      if (!model && settings.ai.provider === 'on-device') return null;
       if (!model) throw new Error('Choose an AI model in Glossa’s settings to translate with AI.');
       const aiModel = settings.ai.provider === 'on-device' ? settings.ai.onDeviceModel : settings.ai.model;
       return cached(`tl|${settings.ai.provider}:${aiModel}|${JSON.stringify(request)}`, () => new LlmTranslator(model).translateLines(request));
@@ -126,8 +135,9 @@ export function startBackground(): void {
       return cached(`e|${model.name}|${JSON.stringify(request)}`, () => new LlmExplainer(model).explain(request));
     },
     async gloss(request) {
-      const [model, settings] = await Promise.all([createChatModel(), getSettings()]);
-      if (!model) throw new Error('Choose an AI model in Glossa’s settings.');
+      const settings = await getSettings();
+      const model = settings.ai.provider === 'on-device' ? await quickGemma() : await createChatModel();
+      if (!model) throw new Error('No AI model is ready for this.');
       const key = `g|${settings.ai.provider}:${settings.ai.model}|${request.from}>${request.to}|${JSON.stringify([request.before ?? '', request.chunks])}`;
       return cached(key, () => new LlmGlosser(model).gloss(request));
     },
@@ -147,8 +157,9 @@ export function startBackground(): void {
     },
     async testTranslator() {
       const settings = await getSettings();
-      return (await createTranslator())
-        .translate({ text: 'Where is the library?', from: 'en', to: settings.nativeLanguage })
+      const request = { text: 'Where is the library?', from: 'en', to: settings.nativeLanguage };
+      return (await createTranslator(request))
+        .translate(request)
         .catch((error: unknown) => Promise.reject(describeError(error)));
     },
     async changeWords(change) {

@@ -318,8 +318,8 @@ pub async fn fetch_file(url: &str, sha256: &str, to: &Path, cancel: &AtomicBool,
 }
 
 /// Unpacks beside its final place first, so a half-unpacked engine is never used.
-fn unpack(archive: &Path, into: &Path, name: &str) -> Result<(), String> {
-    let failed = |e: String| format!("Couldn’t unpack the speech engine: {e}");
+pub fn unpack(archive: &Path, into: &Path, name: &str) -> Result<(), String> {
+    let failed = |e: String| format!("Couldn’t unpack the engine: {e}");
     let temporary = into.join(format!("{name}.unpacking"));
     let _ = fs::remove_dir_all(&temporary);
     let mut zip = zip::ZipArchive::new(File::open(archive).map_err(|e| failed(e.to_string()))?).map_err(|e| failed(e.to_string()))?;

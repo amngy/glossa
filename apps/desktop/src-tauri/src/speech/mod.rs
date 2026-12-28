@@ -12,8 +12,8 @@ mod lines;
 pub mod parakeet;
 mod setup;
 
-pub use graphics::{run_helper, HELPER};
-pub use setup::fetch_file;
+pub use graphics::{run_helper, spawn_helper, HELPER};
+pub use setup::{fetch_file, graphics, unpack, Graphics};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -40,6 +40,12 @@ pub struct Speech {
     cancel_download: AtomicBool,
     /// The tray's "Start listening" item.
     pub menu_item: Mutex<Option<MenuItem<Wry>>>,
+}
+
+impl Speech {
+    pub fn listening(&self) -> bool {
+        self.session.lock().unwrap().is_some()
+    }
 }
 
 #[derive(Clone, Serialize)]
@@ -137,7 +143,7 @@ pub fn speech_status(app: AppHandle, state: State<'_, Speech>) -> Result<Status,
     let graphics = setup::graphics();
     Ok(Status {
         supported: cfg!(windows) || demo().is_some(),
-        listening: state.session.lock().unwrap().is_some(),
+        listening: state.listening(),
         downloading: state.downloading.load(Ordering::Relaxed),
         ready: demo().is_some() || files.ready(),
         missing_bytes: if demo().is_some() { 0 } else { files.missing_bytes(graphics) },
