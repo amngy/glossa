@@ -310,7 +310,7 @@ export class YouTubeController extends SubtitleController {
     if (this.dubbed) this.postToPage({ type: 'original-audio' });
     const videoId = this.videoId;
     this.startedByItself = true;
-    void sendMessage('asrAuto', { language, title: document.title }).then(
+    void sendMessage('asrAuto', { language, title: document.title, url: location.href }).then(
       (answer) => {
         if (answer === 'started') return;
         this.startedByItself = false;

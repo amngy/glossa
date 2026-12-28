@@ -34,6 +34,13 @@ export function isYouTube(url: string | undefined): boolean {
   }
 }
 
+/** The video a YouTube page is about, or null on its other pages and elsewhere. */
+export function youTubeVideo(url: string | undefined): string | null {
+  if (!url || !isYouTube(url)) return null;
+  const { pathname, searchParams } = new URL(url);
+  return pathname === '/watch' ? searchParams.get('v') : null;
+}
+
 /** Answered by Glossa on a YouTube page, so that one without it can be told apart. */
 export const PING = { glossaPing: true } as const;
 

@@ -60,7 +60,7 @@ export interface MessageMap {
    * From a YouTube page: transcribe it without being asked (`autoTranscribe`), in `language` or else the one last picked.
    * `no-speech-pack`: nothing here knows the language. `busy`: another tab that's playing is being transcribed.
    */
-  asrAuto: { request: { language?: string; title: string }; response: 'started' | 'no-speech-pack' | 'busy' | 'off' };
+  asrAuto: { request: { language?: string; title: string; url: string }; response: 'started' | 'no-speech-pack' | 'busy' | 'off' };
   asrStop: { request: null; response: null };
   /** Pauses recognition while the viewer replays a part that was already transcribed, or an ad plays. */
   asrHold: { request: { hold: boolean }; response: null };

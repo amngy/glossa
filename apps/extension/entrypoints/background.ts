@@ -15,7 +15,7 @@ import { syncServerRules } from '@/lib/server-rules';
 import { getSettings, updateSettings, watchSettings } from '@/lib/settings';
 import { originPattern } from '@/lib/permissions';
 import { spokenLanguageFor } from '@/lib/spoken-language';
-import { findDirectVideo, isYouTube, startByItself, startTranscribing, TAB_CAPTURE, usesLookAhead } from '@/lib/transcribe';
+import { findDirectVideo, isYouTube, startByItself, startTranscribing, TAB_CAPTURE, usesLookAhead, youTubeVideo } from '@/lib/transcribe';
 import { syncVideoSites, watchVideoSites } from '@/lib/video-sites';
 import { translatorStatus } from '@/lib/translation-models';
 import { changeWords } from '@/lib/vocab-store';
@@ -23,6 +23,8 @@ import { changeWords } from '@/lib/vocab-store';
 export default defineBackground(() => {
   /** The tab whose audio is being transcribed. Lost if the browser restarts this worker; the popup then offers Start again. */
   let asrTab: number | null = null;
+  /** The YouTube video transcribed there, if it's one. */
+  let asrVideo: string | null = null;
   const companion = new CompanionSpeechModel();
   const dictionary = new WiktionaryDictionary();
   // Best effort: the browser may stop this worker when idle, which clears the cache.
@@ -79,6 +81,7 @@ export default defineBackground(() => {
         notice = 'The desktop companion can’t take this audio, so the speech pack is used. Loading it…';
       }
     }
+    asrVideo = youTubeVideo((await browser.tabs.get(tabId).catch(() => undefined))?.url);
     await askOffscreen({ type: 'asr-start', tabId, streamId, src, fromTab, language, pack, notice, phrases });
     return null;
   }
@@ -218,13 +221,16 @@ export default defineBackground(() => {
     },
 
     asrStart,
-    async asrAuto({ language, title }, tabId) {
+    async asrAuto({ language, title, url }, tabId) {
       const settings = await getSettings();
       if (!settings.enabled || !settings.autoTranscribe || tabId === undefined) return 'off';
       // Not away from a video that's still playing in another tab.
       if (asrTab !== null && asrTab !== tabId && (await browser.tabs.get(asrTab).catch(() => null))?.audible) return 'busy';
       const spoken = language ?? (await spokenLanguageFor('https://www.youtube.com/', settings));
-      return (await startByItself({ tabId, title }, settings, spoken, asrStart)) ? 'started' : 'no-speech-pack';
+      if (!(await startByItself({ tabId, title }, settings, spoken, asrStart))) return 'no-speech-pack';
+      // Without a click on Glossa in the tab, the browser doesn't tell `asrStart` its address.
+      asrVideo = youTubeVideo(url);
+      return 'started';
     },
     async asrHold({ hold }) {
       await askOffscreen({ type: 'asr-hold', hold });
@@ -271,7 +277,8 @@ export default defineBackground(() => {
     if (tabId === asrTab) void askOffscreen({ type: 'asr-stop' }).catch(() => {});
   };
   browser.tabs.onUpdated.addListener((tabId, change) => {
-    if (change.url) stopIfListening(tabId);
+    // YouTube rewrites a video's address while it plays, e.g. just after a click on it.
+    if (change.url && !(asrVideo && youTubeVideo(change.url) === asrVideo)) stopIfListening(tabId);
   });
   browser.tabs.onRemoved.addListener(stopIfListening);
 
