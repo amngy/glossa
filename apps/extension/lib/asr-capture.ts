@@ -1,5 +1,5 @@
 import { browser, type Browser } from '#imports';
-import { COMPANION_HOST, encodePcm, Endpointer, mixToMono, segmentsToCues, VoiceDetector, type CompanionReply, type SpokenLine } from '@glossa/core';
+import { COMPANION_HOST, encodePcm, Endpointer, joinText, mixToMono, segmentsToCues, VoiceDetector, type CompanionReply, type SpokenLine } from '@glossa/core';
 import { fromBase64, type AheadAudio, type AsrEvent, type PageAudio, type AsrWorkerReply, type AsrWorkerRequest } from './asr';
 import { COMPANION_STREAM, type CompanionStreamMessage } from './companion';
 import { DirectAudioReader, type DirectFrames } from './direct-audio';
@@ -21,12 +21,21 @@ const MAX_INPUT_GAP = 1;
 /** Captured audio from the page whose time is further off (ms) starts afresh. */
 const MAX_DRIFT_MS = 500;
 
+/** Seconds after which speech without a pause is cut, when it's heard as it plays: its line is late by as much. */
+const LIVE_LENGTH = 8;
+/** What's being said is recognised about this often (ms) before it's finished, so its words show while they're spoken. */
+const GUESS_INTERVAL_MS = 1000;
+/** Not where one round takes longer than this (ms): it would hold up the finished lines. */
+const SLOW_ROUND_MS = 1500;
+
 interface Waiting {
   /** Where the utterance starts: wall-clock ms for captured audio, media seconds for look-ahead audio. */
   startWall?: number;
   startMedia?: number;
   /** The look-ahead SourceBuffer the audio came from. */
   buffer?: number;
+  /** The speech isn't finished yet, so its text is only a guess. */
+  guess?: boolean;
 }
 
 /** The look-ahead stream number of a plain video file's audio; the YouTube tap numbers its SourceBuffers from 0. */
@@ -75,6 +84,13 @@ export class AsrSession {
   private busy = false;
   private queue: ({ id: number; samples: Float32Array } & Waiting)[] = [];
   private language = '';
+  /** When the model got its last piece, how many samples that had, how long it took over it (ms), and when it may guess again. */
+  private roundStart = 0;
+  private roundSamples = 0;
+  private roundTook = 0;
+  /** Whisper takes as long for a short piece as for a long one. */
+  private whisper = false;
+  private nextGuess = 0;
   private fromPage = false;
   private companion = false;
   private live: Browser.runtime.Port | null = null;
@@ -97,7 +113,7 @@ export class AsrSession {
 
   /** Each stream of sound needs its own, since the detector remembers what it heard. */
   private newEndpointer(): Endpointer {
-    return new Endpointer(new VoiceDetector(this.voice), { sampleRate: SAMPLE_RATE });
+    return new Endpointer(new VoiceDetector(this.voice), { sampleRate: SAMPLE_RATE, maxLength: this.fromPage ? undefined : LIVE_LENGTH });
   }
 
   /**
@@ -106,6 +122,7 @@ export class AsrSession {
    */
   async start({ streamId, src, fromTab, language, pack, notice }: { streamId?: string; src?: string; fromTab?: boolean; language: string; pack: string; notice?: string }): Promise<void> {
     this.language = language;
+    this.whisper = pack.startsWith('whisper');
     this.fromPage = !streamId && !fromTab;
     if (this.fromPage && src) this.readDirect(src);
     this.emit({ kind: 'loading', message: notice ?? 'Loading the speech model…' });
@@ -173,6 +190,7 @@ export class AsrSession {
       for (const utterance of this.endpointer.push(samples)) {
         this.enqueue({ samples: utterance.samples, startWall: this.wallOf(utterance.start) });
       }
+      this.guess();
     };
   }
 
@@ -192,6 +210,7 @@ export class AsrSession {
     }
     this.heard += audio.samples.length;
     cut(this.endpointer.push(this.hold ? new Float32Array(audio.samples.length) : audio.samples));
+    this.guess();
   }
 
   /** Look-ahead audio from the page. Each SourceBuffer gets its own decoder and endpointer. */
@@ -343,6 +362,8 @@ export class AsrSession {
     if (this.busy || !this.ready || !next || !(this.worker || this.companion)) return;
     this.queue.shift();
     this.busy = true;
+    this.roundStart = performance.now();
+    this.roundSamples = next.samples.length;
     this.waiting.set(next.id, { startWall: next.startWall, startMedia: next.startMedia, buffer: next.buffer });
     if (this.companion) {
       sendMessage('companionTranscribe', { pcm: encodePcm(next.samples), language: this.language }).then(
@@ -354,6 +375,23 @@ export class AsrSession {
     this.worker?.postMessage({ type: 'transcribe', id: next.id, samples: next.samples, language: this.language } satisfies AsrWorkerRequest, [
       next.samples.buffer,
     ]);
+  }
+
+  /** Recognises what's being said so far, while no finished speech waits for the model. */
+  private guess(): void {
+    if (!this.worker || !this.ready || this.busy || this.queue.length > 0 || this.hold) return;
+    const now = performance.now();
+    if (now < this.nextGuess) return;
+    const samples = this.endpointer.unfinished;
+    if (!samples) return;
+    const share = this.whisper || this.roundSamples === 0 ? 1 : samples.length / this.roundSamples;
+    if (this.roundTook * share > SLOW_ROUND_MS) return;
+    const id = this.nextId++;
+    this.busy = true;
+    this.roundStart = now;
+    this.roundSamples = samples.length;
+    this.waiting.set(id, { guess: true });
+    this.worker.postMessage({ type: 'transcribe', id, samples, language: this.language } satisfies AsrWorkerRequest, [samples.buffer]);
   }
 
   private ready = false;
@@ -377,10 +415,18 @@ export class AsrSession {
       }
       return;
     }
+    const now = performance.now();
+    this.roundTook = now - this.roundStart;
+    // Guessing keeps the processor busy half of the time at most.
+    this.nextGuess = now + Math.max(GUESS_INTERVAL_MS - this.roundTook, this.roundTook);
     const waiting = this.waiting.get(reply.id);
     this.waiting.delete(reply.id);
     this.busy = false;
-    if (waiting) {
+    if (waiting?.guess) {
+      const text = segmentsToCues(reply.chunks, 0).reduce((line, cue) => joinText(line, cue.text), '');
+      // Finished in the meantime: its line is about to come.
+      if (text && this.queue.length === 0) this.emit({ kind: 'partial', text });
+    } else if (waiting) {
       const { startMedia, startWall } = waiting;
       if (startMedia !== undefined) {
         const cues = segmentsToCues(reply.chunks, startMedia);
@@ -391,7 +437,7 @@ export class AsrSession {
           endWall: startWall + cue.end * 1000,
           text: cue.text,
         }));
-        if (lines.length > 0) this.emit({ kind: 'lines', lines });
+        this.emit(lines.length > 0 ? { kind: 'lines', lines } : { kind: 'partial', text: '' });
       }
     }
     this.pump();

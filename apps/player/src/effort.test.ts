@@ -40,8 +40,10 @@ let store: Controller['store'];
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance', 'Date'] });
   vi.stubGlobal('window', Object.assign(new EventTarget(), { setTimeout: (...args: Parameters<typeof setTimeout>) => setTimeout(...args), clearTimeout: (id: number) => clearTimeout(id) }));
-  vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible' }));
-  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => setTimeout(() => callback(performance.now()), 1000 / 60));
+  vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible', hidden: false }));
+  // A tab in the background gets no frames.
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => setTimeout(() => (document.hidden ? undefined : callback(performance.now())), 1000 / 60));
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id));
   ctx = new ContentScriptContext();
   store = createStore(initialState(await getSettings()));
   controller = new Controller(ctx, store);
@@ -65,6 +67,20 @@ test('rests on a page without a video, and while one is paused', async () => {
   expect(await looksPerSecond()).toBeLessThan(5);
   controller.watched = new FakeVideo();
   store.set({ active: true, track: { lang: 'en', cues: [{ start: 0, end: 5, text: 'Hi.' }] } });
+  expect(await looksPerSecond()).toBeLessThan(5);
+});
+
+test('goes on looking while the tab is in the background, so that an ad there is noticed', async () => {
+  const show = (hidden: boolean) => {
+    Object.assign(document, { hidden });
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+  controller.watched = Object.assign(new FakeVideo(), { paused: false });
+  show(true);
+  const hidden = await looksPerSecond();
+  expect(hidden).toBeGreaterThan(2);
+  expect(hidden).toBeLessThan(15);
+  show(false);
   expect(await looksPerSecond()).toBeLessThan(5);
 });
 

@@ -61,6 +61,19 @@ describe('Endpointer', () => {
   });
 });
 
+describe('Endpointer.unfinished', () => {
+  it('gives the speech so far, and nothing between utterances', () => {
+    const endpointer = new Endpointer({ next: (frame) => (frame[1] ? 1 : 0) });
+    endpointer.push(silence(1));
+    expect(endpointer.unfinished).toBeNull();
+    endpointer.push(tone(1));
+    // With the quarter of a second kept before it.
+    expect(endpointer.unfinished!.length / RATE).toBeCloseTo(1.25, 1);
+    expect(endpointer.push(silence(1))).toHaveLength(1);
+    expect(endpointer.unfinished).toBeNull();
+  });
+});
+
 describe('MediaClock', () => {
   it('follows the video through a pause and a seek', () => {
     const clock = new MediaClock();
