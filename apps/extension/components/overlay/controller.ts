@@ -494,7 +494,7 @@ export abstract class SubtitleController {
   private openSentence(): string {
     const last = this.transcript?.cues.at(-1);
     const time = this.video ? this.time(this.video) : undefined;
-    if (!last || time === undefined || endsSentence(last.text) || lineLength(last.text) > lineLimits(this.liveLineLang()).start || time - last.end > SENTENCE_GAP) return '';
+    if (!last || time === undefined || endsSentence(last.text) || lineLength(last.text) > lineLimits(this.liveLineLang()).start(last.text) || time - last.end > SENTENCE_GAP) return '';
     return last.text;
   }
 

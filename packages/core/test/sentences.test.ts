@@ -70,16 +70,20 @@ describe('joinRows', () => {
 });
 
 describe('lineLimits', () => {
-  it('moves Japanese and Chinese lines up sooner than lines with spaces', () => {
-    expect(lineLimits('ja-JP').start).toBeLessThan(lineLimits('de').start);
+  it('moves a Japanese clause up sooner than a line with spaces', () => {
+    expect(lineLimits('ja-JP').start('仕事ですが、')).toBeLessThan(lineLimits('de').start('Arbeit,'));
     // A piece cut at a comma, 12 characters or more, gets nothing joined to it.
-    expect(lineLength('今日は日本の仕事ですが、')).toBeGreaterThan(lineLimits('ja').start);
+    const clause = '今日は日本の仕事ですが、';
+    expect(lineLength(clause)).toBeGreaterThan(lineLimits('ja').start(clause));
+  });
+
+  it('gives a Japanese line that stops in the middle of a clause the rest', () => {
     const { start, line } = lineLimits('ja');
     const cues = [
       { start: 0, end: 2, text: '今日は日本の仕事ですが、' },
-      { start: 2.1, end: 3, text: 'まず、' },
-      { start: 3.1, end: 4, text: 'はじめに' },
+      { start: 2.1, end: 4, text: '市民や国家のほとんどに広まっていた' },
+      { start: 4.1, end: 5, text: '思想です' },
     ];
-    expect(joinSentences(cues, { maxFirst: start, maxLength: line }).map((cue) => cue.text)).toEqual(['今日は日本の仕事ですが、', 'まず、はじめに']);
+    expect(joinSentences(cues, { maxFirst: start, maxLength: line }).map((cue) => cue.text)).toEqual(['今日は日本の仕事ですが、', '市民や国家のほとんどに広まっていた思想です']);
   });
 });
