@@ -8,7 +8,7 @@ import {
   joinSentences,
   joinText,
   lineLength,
-  LONGEST_LINE,
+  lineLimits,
   MediaClock,
   placeSpokenLines,
   baseLanguage,
@@ -82,11 +82,6 @@ const AHEAD_RETRY_MS = 10_000;
  * (joinSentences' 1.5 s) plus the half second before the first partial arrives.
  */
 const SENTENCE_GAP = 2;
-/**
- * While lines show up word by word, a line longer than this moves up when the next one starts, even in the
- * middle of a sentence. Shorter ones go on in place, so that not every pause starts a new line.
- */
-const LONGEST_START = LONGEST_LINE / 2;
 /** The finished line before the live one stays above it for this many seconds. */
 export const PREVIOUS_LINE_SECONDS = 8;
 /** At most one live translation per this many ms, so the translation doesn't change with every word. */
@@ -443,7 +438,7 @@ export abstract class SubtitleController {
       if (this.livePrevious !== undefined) this.ensureLineTranslation(this.livePrevious);
     }
     const spoken = text.trim();
-    if (this.liveBefore && lineLength(this.liveBefore) + lineLength(spoken) > LONGEST_LINE) {
+    if (this.liveBefore && lineLength(this.liveBefore) + lineLength(spoken) > lineLimits(this.liveLineLang()).line) {
       // Too long for one line: what was there before moves up, as it will once this one is finished.
       this.liveBefore = '';
       this.livePrevious = track.cues.length - 1;
@@ -491,17 +486,26 @@ export abstract class SubtitleController {
     next();
   }
 
+  private liveLineLang(): string {
+    return this.store.get().track?.lang ?? '';
+  }
+
   /** The last recognised line, if it ended just now without finishing its sentence. */
   private openSentence(): string {
     const last = this.transcript?.cues.at(-1);
     const time = this.video ? this.time(this.video) : undefined;
-    if (!last || time === undefined || endsSentence(last.text) || lineLength(last.text) > LONGEST_START || time - last.end > SENTENCE_GAP) return '';
+    if (!last || time === undefined || endsSentence(last.text) || lineLength(last.text) > lineLimits(this.liveLineLang()).start(last.text) || time - last.end > SENTENCE_GAP) return '';
     return last.text;
   }
 
-  /** The recognised lines as shown: those that show up word by word finish the way they were shown. */
-  private joinSpoken(): Cue[] {
-    return joinSentences(this.spoken, this.store.get().wordByWord ? { maxFirst: LONGEST_START, maxSeconds: 30 } : {});
+  /**
+   * The recognised lines as shown: those that show up word by word finish the way they were shown. While lines
+   * show up word by word, a line past its start length moves up when the next one begins, even in the middle of a
+   * sentence. Shorter ones go on in place, so that not every pause starts a new line.
+   */
+  private joinSpoken(lang: string): Cue[] {
+    const { start, line } = lineLimits(lang);
+    return joinSentences(this.spoken, this.store.get().wordByWord ? { maxFirst: start, maxLength: line, maxSeconds: 30 } : {});
   }
 
   /** Whether there's a translator to ask at all: some browsers have none built in. */
@@ -616,7 +620,7 @@ export abstract class SubtitleController {
         this.recognisingAhead = !!event.ahead;
         // Lines saved or heard earlier for this video stay, if they're in the same language.
         if (!this.transcript || baseLanguage(this.transcript.lang) !== baseLanguage(event.language)) this.spoken = [];
-        this.transcript = { lang: event.language, label: 'Transcribed audio', cues: this.joinSpoken() };
+        this.transcript = { lang: event.language, label: 'Transcribed audio', cues: this.joinSpoken(event.language) };
         this.onTranscriptionStart();
         this.showTranscript();
         this.store.set({ notice: 'Listening. Lines show up a few seconds after they’re spoken.' });
@@ -629,7 +633,7 @@ export abstract class SubtitleController {
         this.endLiveLine();
         const added = event.kind === 'cues' ? event.cues : placeSpokenLines(event.lines, this.clock);
         this.spoken = addTranscribedCues(this.spoken, added);
-        const cues = this.joinSpoken();
+        const cues = this.joinSpoken(this.transcript.lang);
         this.transcript = { ...this.transcript, cues };
         const cacheKey = this.transcriptCacheKey();
         if (cacheKey) void saveTranscript(cacheKey, { lang: this.transcript.lang, spoken: this.spoken }).catch(() => {});

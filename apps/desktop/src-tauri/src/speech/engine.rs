@@ -126,7 +126,7 @@ struct Api {
 }
 
 #[cfg(windows)]
-unsafe fn open_library(path: &Path) -> Result<Library, String> {
+pub(super) unsafe fn open_library(path: &Path) -> Result<Library, String> {
     use windows::core::HSTRING;
     use windows::Win32::System::LibraryLoader::{AddDllDirectory, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR};
     // The library loads others from its own folder, some of them only when it starts.
@@ -136,18 +136,22 @@ unsafe fn open_library(path: &Path) -> Result<Library, String> {
 }
 
 #[cfg(not(windows))]
-unsafe fn open_library(path: &Path) -> Result<Library, String> {
+pub(super) unsafe fn open_library(path: &Path) -> Result<Library, String> {
     Library::new(path).map_err(|e| describe(&e))
 }
 
 /// libloading keeps the system's message in the error's source.
-fn describe(error: &dyn std::error::Error) -> String {
+pub(super) fn describe(error: &dyn std::error::Error) -> String {
     error.source().map_or_else(|| error.to_string(), |source| format!("{error}: {source}"))
 }
 
 impl Api {
     unsafe fn load(path: &Path) -> Result<Self, String> {
         let library = open_library(path)?;
+        #[cfg(windows)]
+        if let Err(error) = smaller::limit(path) {
+            eprintln!("The speech engine reserves more memory than it needs: {error}");
+        }
         macro_rules! symbol {
             ($name:literal) => {
                 *library.get(concat!("nemo_speech_asr_", $name, "\0").as_bytes()).map_err(|e| describe(&e))?
@@ -183,7 +187,74 @@ impl Api {
     }
 }
 
-unsafe fn text(pointer: *const c_char) -> String {
+/// Makes the engine reserve less memory. For each part of a model it plans for calculations of up to 65,536 steps
+/// and sets 1.4 GB aside for that, while the largest here has 2,636. Windows counts all of it as taken, so other
+/// programs could run out of memory. The engine has no setting for it, so its calls to the function that does this
+/// (`ggml_backend_sched_new`) go through `sched_new` here, which asks for less.
+#[cfg(windows)]
+mod smaller {
+    use super::{c_char, c_void, CStr, Handle, Path};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use windows::core::HSTRING;
+    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows::Win32::System::Memory::{VirtualProtect, PAGE_PROTECTION_FLAGS, PAGE_READWRITE};
+
+    /// With too few, the engine's process would end at the first sound; the values that go into it count too.
+    const STEPS: usize = 8192;
+
+    type New = unsafe extern "C" fn(*mut Handle, *mut Handle, i32, usize, bool, bool) -> Handle;
+    static ORIGINAL: AtomicUsize = AtomicUsize::new(0);
+
+    unsafe extern "C" fn sched_new(backends: *mut Handle, buffers: *mut Handle, count: i32, steps: usize, parallel: bool, offload: bool) -> Handle {
+        let original: New = std::mem::transmute(ORIGINAL.load(Ordering::Relaxed));
+        original(backends, buffers, count, steps.min(STEPS), parallel, offload)
+    }
+
+    /// Has the engine's libraries, which are loaded, call `sched_new`.
+    pub unsafe fn limit(library: &Path) -> Result<(), String> {
+        let mut found = false;
+        for file in std::fs::read_dir(library.parent().unwrap_or(library)).map_err(|e| e.to_string())?.flatten() {
+            if let Ok(module) = GetModuleHandleW(&HSTRING::from(file.file_name().as_os_str())) {
+                found |= redirect(module.0 as *const u8)?;
+            }
+        }
+        if found { Ok(()) } else { Err("ggml_backend_sched_new isn't where it was".into()) }
+    }
+
+    /// Finds the function in the list of what a library takes from others, and puts `sched_new` in its place.
+    /// Offsets are those of 64-bit Windows programs (PE32+).
+    unsafe fn redirect(base: *const u8) -> Result<bool, String> {
+        let number = |at: usize| base.add(at).cast::<u32>().read_unaligned() as usize;
+        let header = number(0x3c);
+        const IMPORTS: usize = 24 + 112 + 8;
+        let mut library = number(header + IMPORTS);
+        while library != 0 && number(library + 12) != 0 {
+            let (names, functions) = (number(library), number(library + 16));
+            for at in 0.. {
+                let entry = base.add(names + at * 8).cast::<u64>().read_unaligned();
+                if names == 0 || entry == 0 {
+                    break;
+                }
+                // Others are taken by number.
+                if entry >> 63 == 0 && CStr::from_ptr(base.add(entry as usize + 2).cast::<c_char>()) == c"ggml_backend_sched_new" {
+                    let function = base.add(functions + at * 8).cast_mut().cast::<usize>();
+                    if function.read() != sched_new as *const () as usize {
+                        let mut before = PAGE_PROTECTION_FLAGS::default();
+                        VirtualProtect(function.cast::<c_void>(), 8, PAGE_READWRITE, &mut before).map_err(|e| e.to_string())?;
+                        ORIGINAL.store(function.read(), Ordering::Relaxed);
+                        function.write(sched_new as *const () as usize);
+                        let _ = VirtualProtect(function.cast::<c_void>(), 8, before, &mut before);
+                    }
+                    return Ok(true);
+                }
+            }
+            library += 20;
+        }
+        Ok(false)
+    }
+}
+
+pub(super) unsafe fn text(pointer: *const c_char) -> String {
     if pointer.is_null() {
         return String::new();
     }
@@ -275,6 +346,7 @@ impl Parakeet {
             let words = (0..(api.word_count)(result, 0))
                 .map(|at| Word {
                     text: text((api.word_text)(result, 0, at)),
+                    joined: false,
                     start: seconds((api.word_start)(result, 0, at)),
                     end: seconds((api.word_end)(result, 0, at)),
                 })

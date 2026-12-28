@@ -133,10 +133,10 @@ function Listening({ settings, save }: ListeningProps) {
     if (restarts) run(restart());
   };
   if (!status) return error ? <p class="error">{error}</p> : null;
-  const missing = { speech: status.missingBytes, second: status.secondMissingBytes, cleaner: status.cleanerMissingBytes };
+  const missing = { speech: status.missingBytes, second: status.secondMissingBytes, japanese: status.japaneseMissingBytes, cleaner: status.cleanerMissingBytes };
   const download = (part: SpeechPart) => {
     setProgress({ done: 0, total: missing[part] });
-    setStatus({ ...status, downloading: true });
+    setStatus({ ...status, downloading: part });
     run(downloadSpeech(part).then(async () => {
       // It's off until it's asked for, and this asks for it.
       if (part === 'cleaner') setPrefs(updatePrefs({ cleaner: true }));
@@ -155,10 +155,25 @@ function Listening({ settings, save }: ListeningProps) {
     </div>
   );
   const complete = status.ready && status.missingBytes === 0;
-  const correctable = !language || SECOND_MODEL_LANGUAGES.includes(language.split('-')[0]!);
+  const base = language.split('-')[0]!;
+  /** The model that checks each sentence again, for this language. */
+  const second = base === 'ja' ? 'japanese' : !language || SECOND_MODEL_LANGUAGES.includes(base) ? 'second' : null;
+  const secondHint = `Fewer mistakes. Needs about ${second === 'japanese' ? '2 GB' : '1 GB'} more memory.`;
   const card = status.graphics.kind !== 'none';
   const running = status.listening ? status.running : null;
   const changed = prefs.processor || prefs.cleaner || !prefs.second || prefs.source !== 'apps' || !!status.graphicsProblem;
+  /** A part that isn't downloaded yet: its button, or its progress while it downloads. */
+  const get = (part: SpeechPart, label: string, hint: string) =>
+    status.downloading === part ? (
+      downloading
+    ) : (
+      <div class="row">
+        <button class="button" type="button" disabled={!!status.downloading} onClick={() => download(part)}>
+          {label} ({megabytes(missing[part])} download)
+        </button>
+        <span class="muted small">{status.downloading ? 'One download at a time.' : hint}</span>
+      </div>
+    );
 
   return (
     <>
@@ -181,13 +196,14 @@ function Listening({ settings, save }: ListeningProps) {
                 : `Speech recognition is a one-time download of ${megabytes(status.missingBytes)} (Hugging Face and GitHub).`}{' '}
               {willUse(status)}
             </p>
-            {status.downloading ? (
+            {status.downloading === 'speech' ? (
               downloading
             ) : (
               <div class="row">
-                <button class={status.ready ? 'button' : 'button primary'} type="button" onClick={() => download('speech')}>
+                <button class={status.ready ? 'button' : 'button primary'} type="button" disabled={!!status.downloading} onClick={() => download('speech')}>
                   Download
                 </button>
+                {status.downloading && <span class="muted small">One download at a time.</span>}
               </div>
             )}
           </>
@@ -210,32 +226,14 @@ function Listening({ settings, save }: ListeningProps) {
         {complete && (
           <>
             <h3>Better lines</h3>
-            {correctable &&
-              (status.secondMissingBytes > 0 ? (
-                status.downloading ? (
-                  downloading
-                ) : (
-                  <div class="row">
-                    <button class="button" type="button" onClick={() => download('second')}>
-                      Check each sentence a second time ({megabytes(status.secondMissingBytes)} download)
-                    </button>
-                    <span class="muted small">Fewer mistakes. Needs about 1 GB more memory.</span>
-                  </div>
-                )
+            {second &&
+              (missing[second] > 0 ? (
+                get(second, 'Check each sentence a second time', secondHint)
               ) : (
-                <Switch label="Check each sentence a second time" hint="Fewer mistakes. Needs about 1 GB more memory." checked={prefs.second} onChange={(second) => savePrefs({ second })} />
+                <Switch label="Check each sentence a second time" hint={secondHint} checked={prefs.second} onChange={(on) => savePrefs({ second: on })} />
               ))}
             {status.cleanerMissingBytes > 0 ? (
-              status.downloading ? (
-                downloading
-              ) : (
-                <div class="row">
-                  <button class="button" type="button" onClick={() => download('cleaner')}>
-                    Turn down music ({megabytes(status.cleanerMissingBytes)} download)
-                  </button>
-                  <span class="muted small">Helps when music plays under speech.</span>
-                </div>
-              )
+              get('cleaner', 'Turn down music', 'Helps when music plays under speech.')
             ) : (
               <Switch label="Turn down music" hint="Helps when music plays under speech." checked={prefs.cleaner} onChange={(cleaner) => savePrefs({ cleaner })} />
             )}

@@ -57,10 +57,13 @@ about 3 GB free (NVIDIA, AMD or Intel) is quick enough. Without one, Gemma mostl
 
 ### Better lines
 
-Two optional extras under **Watching → More options**, both on your computer:
+Optional extras under **Watching → More options**, all on your computer:
 
 - **Check each sentence a second time** (714 MB): corrects words and punctuation while a line is spoken. European languages only,
   about 1 GB more memory.
+- The same switch for **Japanese** (705 MB) uses a model made for it. About 2 GB more memory. With
+  less than 3 GB free on the graphics card, or once the card gets full or busy, it runs on the processor. On 32 minutes
+  of recordings, wrong characters went from 28 % to 4 % for read speech and from 25 % to 16 % for free talk.
 - **Turn down music** (15 MB): turns music down before recognising speech. It helps when the music is as loud as
   the voices.
 
@@ -105,7 +108,12 @@ The speech engine is [NVIDIA's NeMo-Speech.cpp](https://github.com/NVIDIA/NeMo-S
 [Nemotron 3.5](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b). The extra models are NVIDIA's
 [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3)
 ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) and
-[DPDFNet](https://github.com/ceva-ip/DPDFNet). The translation models are Mozilla's
+[DPDFNet](https://github.com/ceva-ip/DPDFNet). The one for Japanese is
+[Haas-ja v1.5](https://huggingface.co/third-intelligence/Haas-ja-v1.5) by Third Intelligence
+([Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0)),
+[converted by sakasegawa](https://huggingface.co/sakasegawa/Haas-ja-v1.5-GGUF) for
+[speech.cpp](https://github.com/nyosegawa/speech.cpp) (MIT, Copyright (c) 2026 Sakasegawa), which includes
+[ggml](https://github.com/ggml-org/ggml) (MIT, Copyright (c) 2023-2026 The ggml authors). The translation models are Mozilla's
 ([MPL 2.0](https://www.mozilla.org/MPL/2.0/)). All downloads are checked by SHA-256.
 
 ## For developers
