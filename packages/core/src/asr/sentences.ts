@@ -1,7 +1,10 @@
 import type { Cue } from '../subtitles/types';
+import { baseLanguage } from '../text/language';
 
 /** Sentence-final punctuation, maybe followed by closing quotes or brackets. */
 const SENTENCE_END = /[.!?。！？…‼⁇][\s"'”’」』)）\]]*$/u;
+/** A comma and its like, at the end. */
+const CLAUSE_PAUSE = /[,;:、，；：][\s"'”’」』)）\]]*$/u;
 /** Scripts written without spaces between words. */
 const NO_SPACE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
 const WIDE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu;
@@ -43,6 +46,17 @@ export function lineLength(text: string): number {
 /** The longest joined line, as `lineLength` counts: about two rows of subtitles. */
 export const LONGEST_LINE = 110;
 
+/**
+ * How long a line of recognised speech may be and still get the next words: at most `start(text)`, and `line`
+ * with them. Japanese and Chinese are read a short line at a time, so a piece of theirs that ends a clause
+ * stands on its own sooner. One that stops in the middle of a clause still gets the rest, up to about 40
+ * characters: with 30, two halves of a sentence rarely fitted together.
+ */
+export function lineLimits(lang: string): { start: (text: string) => number; line: number } {
+  if (!['ja', 'zh', 'yue'].includes(baseLanguage(lang))) return { start: () => LONGEST_LINE / 2, line: LONGEST_LINE };
+  return { start: (text) => (CLAUSE_PAUSE.test(text.trim()) ? 20 : 80), line: 80 };
+}
+
 export interface SentenceOptions {
   /** Longest pause (seconds) inside one sentence. */
   gap?: number;
@@ -50,7 +64,7 @@ export interface SentenceOptions {
   maxSeconds?: number;
   maxLength?: number;
   /** A line longer than this gets nothing joined to it. */
-  maxFirst?: number;
+  maxFirst?: number | ((text: string) => number);
 }
 
 /**
@@ -67,7 +81,7 @@ export function joinSentences(cues: readonly Cue[], { gap = 1.5, maxSeconds = 10
       !endsSentence(last.text) &&
       cue.start - last.end < gap &&
       cue.end - last.start <= maxSeconds &&
-      lineLength(last.text) <= maxFirst &&
+      lineLength(last.text) <= (typeof maxFirst === 'function' ? maxFirst(last.text) : maxFirst) &&
       lineLength(last.text) + lineLength(cue.text) <= maxLength
     ) {
       joined[joined.length - 1] = { start: last.start, end: Math.max(last.end, cue.end), text: joinText(last.text, cue.text) };

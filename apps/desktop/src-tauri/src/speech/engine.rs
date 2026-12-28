@@ -126,7 +126,7 @@ struct Api {
 }
 
 #[cfg(windows)]
-unsafe fn open_library(path: &Path) -> Result<Library, String> {
+pub(super) unsafe fn open_library(path: &Path) -> Result<Library, String> {
     use windows::core::HSTRING;
     use windows::Win32::System::LibraryLoader::{AddDllDirectory, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR};
     // The library loads others from its own folder, some of them only when it starts.
@@ -136,12 +136,12 @@ unsafe fn open_library(path: &Path) -> Result<Library, String> {
 }
 
 #[cfg(not(windows))]
-unsafe fn open_library(path: &Path) -> Result<Library, String> {
+pub(super) unsafe fn open_library(path: &Path) -> Result<Library, String> {
     Library::new(path).map_err(|e| describe(&e))
 }
 
 /// libloading keeps the system's message in the error's source.
-fn describe(error: &dyn std::error::Error) -> String {
+pub(super) fn describe(error: &dyn std::error::Error) -> String {
     error.source().map_or_else(|| error.to_string(), |source| format!("{error}: {source}"))
 }
 
@@ -183,7 +183,7 @@ impl Api {
     }
 }
 
-unsafe fn text(pointer: *const c_char) -> String {
+pub(super) unsafe fn text(pointer: *const c_char) -> String {
     if pointer.is_null() {
         return String::new();
     }
@@ -275,6 +275,7 @@ impl Parakeet {
             let words = (0..(api.word_count)(result, 0))
                 .map(|at| Word {
                     text: text((api.word_text)(result, 0, at)),
+                    joined: false,
                     start: seconds((api.word_start)(result, 0, at)),
                     end: seconds((api.word_end)(result, 0, at)),
                 })

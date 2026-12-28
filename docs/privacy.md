@@ -24,7 +24,7 @@ Only when you press the button. These servers see the download and nothing else.
 | Hugging Face | Glossa's on-device AI model, speech packs, the offline voice |
 | jsDelivr | Japanese readings pack |
 | PyPI, Hugging Face, GitHub | Installing the desktop companion |
-| GitHub, Hugging Face | Desktop app: speech engine, speech model and the two optional models |
+| GitHub, Hugging Face | Desktop app: speech engine, speech model and the optional models (for Japanese also the program that runs it) |
 
 ## Sound, subtitles and video sites
 

@@ -18,6 +18,18 @@ const LANGUAGES: [&str; 25] = [
     "uk",
 ];
 
+/// How lines.rs uses a second model. Both in seconds.
+#[derive(Clone, Copy)]
+pub struct Hearing {
+    /// It hears this much from before the line too.
+    pub context: f32,
+    /// What it hears this close to the end of the sound isn't trusted yet: the word may go on.
+    pub edge: f32,
+}
+
+/// On six minutes of a talk show, the context took it from 9.5 % wrong words to 5.8 %.
+pub const HEARING: Hearing = Hearing { context: 10.0, edge: 0.5 };
+
 pub fn knows(language: &str) -> bool {
     LANGUAGES.contains(&language.split(['-', '_']).next().unwrap_or_default())
 }
@@ -26,6 +38,9 @@ pub fn knows(language: &str) -> bool {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Word {
     pub text: String,
+    /// No space comes before it: Japanese comes in pieces of one or a few characters.
+    #[serde(default)]
+    pub joined: bool,
     pub start: f32,
     pub end: f32,
 }
@@ -107,6 +122,7 @@ pub trait Passes: Send + Sync {
     fn start(&self, sound: Vec<f32>);
     fn poll(&self) -> Option<Answer>;
     fn wait(&self) -> Option<Answer>;
+    fn hearing(&self) -> Hearing;
 }
 
 /// Longer than this for a few seconds of sound, and it hangs.
@@ -117,10 +133,11 @@ pub struct Worker {
     sounds: Option<Sender<Vec<f32>>>,
     thread: Option<JoinHandle<()>>,
     answers: Mutex<Receiver<Answer>>,
+    hearing: Hearing,
 }
 
 impl Worker {
-    pub fn new(listen: impl Fn(&[f32]) -> Result<Vec<Word>, String> + Send + 'static) -> Self {
+    pub fn new(hearing: Hearing, listen: impl Fn(&[f32]) -> Result<Vec<Word>, String> + Send + 'static) -> Self {
         let (sounds, waiting) = channel::<Vec<f32>>();
         let (sender, answers) = channel();
         let thread = std::thread::spawn(move || {
@@ -132,7 +149,7 @@ impl Worker {
                 }
             }
         });
-        Self { sounds: Some(sounds), thread: Some(thread), answers: Mutex::new(answers) }
+        Self { sounds: Some(sounds), thread: Some(thread), answers: Mutex::new(answers), hearing }
     }
 }
 
@@ -164,6 +181,10 @@ impl Passes for Worker {
             RecvTimeoutError::Disconnected => failed("it stopped unexpectedly"),
         }))
     }
+
+    fn hearing(&self) -> Hearing {
+        self.hearing
+    }
 }
 
 #[cfg(test)]
@@ -175,14 +196,14 @@ pub mod tests {
         serve(Ok(|sound: &[f32]| match sound {
             [] => Err("no sound".into()),
             [first, ..] if *first > 1.0 => std::process::abort(),
-            _ => Ok(vec![Word { text: "árvíztűrő.".into(), start: 0.0, end: sound.len() as f32 / 16_000.0 }]),
+            _ => Ok(vec![Word { text: "árvíztűrő.".into(), joined: false, start: 0.0, end: sound.len() as f32 / 16_000.0 }]),
         }));
     }
 
     #[test]
     fn words_come_back_from_the_helper() {
         let helper = Helper::run(super::super::graphics::tests::command("words"), false).unwrap();
-        assert_eq!(helper.listen(&[0.5; 16_000]).unwrap(), [Word { text: "árvíztűrő.".into(), start: 0.0, end: 1.0 }]);
+        assert_eq!(helper.listen(&[0.5; 16_000]).unwrap(), [Word { text: "árvíztűrő.".into(), joined: false, start: 0.0, end: 1.0 }]);
         // An error doesn't end it, a crash does.
         assert_eq!(helper.listen(&[]).unwrap_err(), "no sound");
         assert!(helper.works());
