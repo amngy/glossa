@@ -1,0 +1,54 @@
+{
+  "scenes": [
+    { "id": "ja-podcast", "from": "ja", "to": "en", "title": "Podcast", "lines": [
+      { "text": "皆さん、こんにちは。" },
+      { "text": "今日のエピソードでは、", "good": ["\\bepisode"], "bad": ["\\b(think|consider|talk|manners?|trains?|together|discuss|explore|look)\\b"] },
+      { "text": "電車の中のマナーについて", "good": ["\\bmanners?|etiquette"], "bad": ["\\bepisode|\\b(think|consider|together)\\b"] },
+      { "text": "皆さんと一緒に考えたいと思います。", "good": ["\\b(think|consider|explore|reflect)"], "bad": ["\\bepisode|\\btrain|\\bmanner|etiquette"] },
+      { "text": "先週、東京で電車に乗った時、", "good": ["last week"], "bad": ["\\b(phone|loud|old|elderly)"] },
+      { "text": "隣に座っていたおじいさんが", "good": ["old|elderly|grandpa|grandfather"], "bad": ["\\b(phone|call|loud|tokyo)"] },
+      { "text": "大きな声で電話をしていました。", "good": ["phone|call"], "bad": ["\\b(old|elderly|tokyo|last week|grandfather)\\b"] }
+    ] },
+    { "id": "ja-story", "from": "ja", "to": "de", "title": "旅の話", "lines": [
+      { "text": "子供の頃、", "good": ["[Kk]ind"], "bad": ["[Oo]ma|[Gg]roßmutter|[Mm]eer|[Ss]ommer"] },
+      { "text": "毎年夏になると祖母の家へ", "good": ["[Ss]ommer"], "bad": ["[Zz]ug|[Kk]ind"] },
+      { "text": "一人で電車に乗って行きました。", "good": ["[Zz]ug|[Bb]ahn"], "bad": ["[Ss]ommer|[Gg]roßmutter|[Oo]ma"] },
+      { "text": "その家の裏には", "good": ["[Hh]inter"], "bad": ["[Ff]luss|[Bb]ach|[Ff]isch"] },
+      { "text": "小さな川があって、", "good": ["[Ff]luss|[Ff]lüss|[Bb]ach"], "bad": ["[Ff]isch|[Hh]inter"] },
+      { "text": "よく魚を捕まえました。", "good": ["[Ff]isch"], "bad": ["[Ff]luss|[Bb]ach|[Hh]inter"] }
+    ] },
+    { "id": "ko-plan", "from": "ko", "to": "en", "title": "계획", "lines": [
+      { "text": "다음 달에 회사를 그만두고", "good": ["next month"], "bad": ["\\b(caf|coffee|sea|beach|sister)"] },
+      { "text": "바다 근처에서 여동생이랑", "good": ["sister"], "bad": ["\\b(caf|coffee|open|quit|month)"] },
+      { "text": "작은 카페를 열려고 해요.", "good": ["caf|coffee"], "bad": ["\\b(sister|sea|beach|ocean|quit|month)"] },
+      { "text": "와, 정말요?" },
+      { "text": "네, 돈은 벌써", "good": ["money"], "bad": ["\\bbank|parents"] },
+      { "text": "부모님이 은행에서 빌리셨어요.", "good": ["parents"], "bad": ["\\balready"] }
+    ] },
+    { "id": "tr-lost", "from": "tr", "to": "en", "title": "Kayıp", "lines": [
+      { "text": "Dün akşam otobüste unuttuğum", "good": ["bus"], "bad": ["\\b(bag|driver|found|police)"] },
+      { "text": "kırmızı çantayı", "good": ["red"], "bad": ["\\b(bus|driver|police|found|evening|night)"] },
+      { "text": "şoför bu sabah karakola götürmüş.", "good": ["driver"], "bad": ["\\b(red|bag|yesterday|last night)\\b"] },
+      { "text": "Çok şanslısın!" },
+      { "text": "İçindeki paraya", "good": ["money"], "bad": ["\\b(nobody|no one|touch|anyone)"] },
+      { "text": "kimse dokunmamış.", "good": ["touch"], "bad": ["\\bmoney"] }
+    ] },
+    { "id": "de-verb-last", "from": "de", "to": "en", "title": "Im Büro", "lines": [
+      { "text": "Ich weiß nicht, ob der Chef,", "good": ["boss"], "bad": ["\\b(vacation|holiday|letter|read)\\b"] },
+      { "text": "der gerade aus dem Urlaub kommt,", "good": ["vacation|holiday"], "bad": ["\\b(letter|read|know)\\b"] },
+      { "text": "deinen Brief schon gelesen hat.", "good": ["letter"], "bad": ["\\b(boss|vacation|holiday)\\b"] },
+      { "text": "Soll ich ihn fragen?" },
+      { "text": "Nein, bitte sag ihm auf keinen Fall,", "good": ["tell"], "bad": ["\\b(monday|berlin|job)\\b"] },
+      { "text": "dass ich mich am Montag in Berlin", "good": ["monday"], "bad": ["\\b(tell|job|position|company|firm)\\b"] },
+      { "text": "bei einer anderen Firma vorstelle.", "good": ["company|firm"], "bad": ["\\b(monday|berlin|tell)\\b"] }
+    ] },
+    { "id": "hu-house", "from": "hu", "to": "en", "title": "A ház", "lines": [
+      { "text": "Azt a régi házat,", "good": ["house"], "bad": ["\\b(grandfather|grandpa|built|sold|sell)"] },
+      { "text": "amit a nagyapám épített,", "good": ["grandfather|grandpa"], "bad": ["\\b(sold|sell|spring)"] },
+      { "text": "tavasszal el kellett adnunk.", "good": ["sell|sold"], "bad": ["\\b(house|grandfather|grandpa|built)"] },
+      { "text": "Sajnálom." },
+      { "text": "A pénzből, ami megmaradt,", "good": ["money"], "bad": ["\\b(car|bought|buy|brother)"] },
+      { "text": "a bátyám vett egy autót.", "good": ["\\bcar\\b"], "bad": ["\\b(money|left)"] }
+    ] }
+  ]
+}

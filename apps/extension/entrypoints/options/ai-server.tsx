@@ -7,6 +7,7 @@ import { sendMessage } from '@/lib/messages';
 import { originPattern, requestOrigins } from '@/lib/permissions';
 import type { Settings } from '@/lib/settings';
 import { Field } from './field';
+import { useKept } from './kept';
 
 /** Setup for the AI services with an API key, and for Ollama and other servers of the viewer's own. Both speak OpenAI's API. */
 
@@ -52,15 +53,16 @@ type Models = { state: 'idle' | 'loading' } | { state: 'found'; names: string[] 
 
 /** Asks the server which models it has: by itself where Glossa has access already, else at a click. */
 function useModels(baseUrl: string, apiKey: string, automatic: boolean): { models: Models; find: () => void } {
-  const [models, setModels] = useState<Models>({ state: 'idle' });
+  const [models, setModels] = useKept<Models>(`models:${baseUrl}`, { state: 'idle' });
   const origin = originPattern(baseUrl);
 
   const ask = () => {
-    setModels({ state: 'loading' });
+    // A list from before stays until the new one is here.
+    if (models.state !== 'found') setModels({ state: 'loading' });
     sendMessage('aiModels', { baseUrl, apiKey }).then(setModels, () => setModels({ state: 'failed' }));
   };
   useEffect(() => {
-    setModels({ state: 'idle' });
+    if (models.state !== 'found') setModels({ state: 'idle' });
     if (!automatic || !origin) return;
     let active = true;
     // Waits until the address and the key are typed.

@@ -28,6 +28,7 @@ interface YouTubePlayer extends HTMLElement {
     };
   };
   getVideoData?(): { video_id?: string };
+  seekTo?(seconds: number, allowSeekAhead: boolean): void;
   getAudioTrack?(): object;
   getAvailableAudioTracks?(): object[];
   setAudioTrack?(track: object): void;
@@ -213,6 +214,9 @@ export default defineContentScript({
           break;
         case 'replay':
           for (const { url, body } of captured) post({ type: 'timedtext', url, body });
+          break;
+        case 'seek':
+          player()?.seekTo?.(event.data.seconds, true);
           break;
         case 'audio-tap':
           // Streams already running are read from their init segment; the receiver resyncs at the next cluster.

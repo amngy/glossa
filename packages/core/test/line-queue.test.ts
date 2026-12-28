@@ -3,13 +3,13 @@ import { LineQueue } from '../src';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve));
 
-function queue(current: number, parallel = 1) {
+function queue(current: number, parallel = 1, canGroup?: (line: number) => boolean) {
   const runs: number[][] = [];
   const finish: (() => void)[] = [];
   const lines = new LineQueue({ together: 3, parallel }, () => current, (run) => {
     runs.push(run);
     return new Promise((resolve) => finish.push(resolve));
-  });
+  }, canGroup);
   return { lines, runs, finish };
 }
 
@@ -28,6 +28,13 @@ describe('LineQueue', () => {
     finish[2]!();
     await settle();
     expect(runs[4]).toEqual([2, 3]);
+  });
+
+  it('sends a line that can’t be grouped by itself, in its turn', async () => {
+    const { lines, runs } = queue(0, 9, (line) => line !== 3);
+    for (const line of [1, 2, 3, 4, 5]) lines.add(line);
+    await settle();
+    expect(runs).toEqual([[1, 2], [3], [4, 5]]);
   });
 
   it('forgets lines left behind by a jump', async () => {
