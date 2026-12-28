@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { endsSentence, joinRows, joinSentences, joinText, lineLength } from '../src';
+import { endsSentence, joinRows, joinSentences, joinText, lineLength, lineLimits } from '../src';
 
 describe('joinSentences', () => {
   it('joins fragments split by short pauses, up to the sentence end', () => {
@@ -66,5 +66,20 @@ describe('joinRows', () => {
     expect(joinRows('- Hola & adiós\n- ¡Ciao!')).toBe('- Hola & adiós\n- ¡Ciao!');
     expect(joinRows("- I don't know\nwhere he is.\n– Really?")).toBe("- I don't know where he is.\n– Really?");
     expect(joinRows('（父）どこだ\n（母）ここよ')).toBe('（父）どこだ\n（母）ここよ');
+  });
+});
+
+describe('lineLimits', () => {
+  it('moves Japanese and Chinese lines up sooner than lines with spaces', () => {
+    expect(lineLimits('ja-JP').start).toBeLessThan(lineLimits('de').start);
+    // A piece cut at a comma, 12 characters or more, gets nothing joined to it.
+    expect(lineLength('今日は日本の仕事ですが、')).toBeGreaterThan(lineLimits('ja').start);
+    const { start, line } = lineLimits('ja');
+    const cues = [
+      { start: 0, end: 2, text: '今日は日本の仕事ですが、' },
+      { start: 2.1, end: 3, text: 'まず、' },
+      { start: 3.1, end: 4, text: 'はじめに' },
+    ];
+    expect(joinSentences(cues, { maxFirst: start, maxLength: line }).map((cue) => cue.text)).toEqual(['今日は日本の仕事ですが、', 'まず、はじめに']);
   });
 });

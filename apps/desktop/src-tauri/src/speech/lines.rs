@@ -19,6 +19,12 @@ const LONG: usize = 100;
 const SHORT: usize = 56;
 /// And leaves at least this much for the next one.
 const LEAST: usize = 20;
+/// The same for Japanese and Chinese, which are read a short line at a time: two letters a character.
+const LONG_WIDE: usize = 60;
+const SHORT_WIDE: usize = 28;
+const LEAST_WIDE: usize = 10;
+/// Their lines also end at a comma, once they have this many letters.
+const COMMA_WIDE: usize = 24;
 /// This many words have to follow before the end of a sentence is believed.
 const FOLLOWING: usize = 3;
 /// Seconds of silence that end a line after the end of a sentence, and anywhere.
@@ -171,21 +177,25 @@ fn cut(units: &[Unit], quiet: f32, more: usize) -> Option<usize> {
     let last = count.checked_sub(1)?;
     let pause = |at: usize| if at == last { quiet } else { units[at + 1].start - units[at].end };
     let follows = |at: usize| units[at + 1..].iter().map(|unit| if unit.spaced { 2 } else { 1 }).sum::<usize>() >= FOLLOWING * 2;
-    let over = (0..count).find(|at| pause(*at) >= LONG_PAUSE || (ends(units, *at) && (pause(*at) >= PAUSE || follows(*at))));
     let mut letters = 0;
     let lengths: Vec<usize> = units.iter().map(|unit| { letters += unit.letters(); letters }).collect();
-    if over.map_or(letters + more, |at| lengths[at]) <= LONG {
+    let wide = units.iter().filter(|unit| unit.text.starts_with(japanese)).count() * 2 > count;
+    let (long, short, least) = if wide { (LONG_WIDE, SHORT_WIDE, LEAST_WIDE) } else { (LONG, SHORT, LEAST) };
+    // Characters that follow count one each here, so twice as many have to.
+    let clause = |at: usize| wide && lengths[at] >= COMMA_WIDE && units[at].text.ends_with(COMMAS) && follows(at);
+    let over = (0..count).find(|at| pause(*at) >= LONG_PAUSE || clause(*at) || (ends(units, *at) && (pause(*at) >= PAUSE || follows(*at))));
+    if over.map_or(letters + more, |at| lengths[at]) <= long {
         return over;
     }
     // Too long for a line: best after a comma, or else where the speaker took a breath. What's left for the next
     // line should be more than a word or two.
     let total = over.map_or(letters + more, |at| lengths[at]);
     let fits = |longest: usize| -> Vec<usize> {
-        let fits = |at: &usize| (SHORT..=longest).contains(&lengths[*at]) && total - lengths[*at] >= LEAST;
-        (0..last).filter(fits).filter(|at| units[at + 1].spaced || lengths[*at] >= LONG * 3 / 5).collect()
+        let fits = |at: &usize| (short..=longest).contains(&lengths[*at]) && total - lengths[*at] >= least;
+        (0..last).filter(fits).filter(|at| units[at + 1].spaced || lengths[*at] >= long * 3 / 5).collect()
     };
-    let comma = fits(LONG).into_iter().rev().find(|at| units[*at].text.ends_with(COMMAS));
-    let shorter = fits(LONG * 4 / 5);
+    let comma = fits(long).into_iter().rev().find(|at| units[*at].text.ends_with(COMMAS));
+    let shorter = fits(long * 4 / 5);
     let best = |places: &[usize]| {
         let breaths = places.iter().filter(|at| pause(**at) > 0.15);
         breaths.max_by(|a, b| pause(**a).total_cmp(&pause(**b))).or(places.last()).copied()
@@ -821,14 +831,29 @@ pub mod tests {
     }
 
     #[test]
+    fn japanese_lines_end_at_a_comma() {
+        let of = |text: &str| {
+            let units = units(text, 0.0, 0.0);
+            cut(&units, 0.0, 0).map(|at| super::text(&units[..=at]))
+        };
+        let clause = "今日は日本の仕事についてですが、";
+        assert_eq!(of(&format!("{clause}まず最初に話")).as_deref(), Some(clause));
+        // Too short to stand alone, or too little heard after the comma to believe it.
+        assert_eq!(of("でも、まず最初に話したいこと"), None);
+        assert_eq!(of(&format!("{clause}まず")), None);
+        // Lines with spaces don't end at commas.
+        assert_eq!(of("Today we are talking about work in Japan, and first of all"), None);
+    }
+
+    #[test]
     fn long_japanese_is_cut_between_words() {
         let of = |text: &str| {
             let units = units(text, 0.0, 0.0);
             let at = cut(&units, 0.0, 0).unwrap();
             super::text(&units[..=at])
         };
-        let before = "ちょっと前に買ったばかりの新しい自転車で隣の町まで行ってみたら";
-        assert_eq!(of(&format!("{before}サスペンションがこわれてしまったので店の人に見てもらうことにしたんです")), before);
+        let before = "ちょっと前に買ったばかりの新しい";
+        assert_eq!(of(&format!("{before}自転車がこわれてしまったので店の人に")), format!("{before}自転車がこわれて"));
         // Nothing to go by.
         assert!(of(&"あ".repeat(60)).chars().count() <= LONG / 2);
     }

@@ -1,4 +1,5 @@
 import type { Cue } from '../subtitles/types';
+import { baseLanguage } from '../text/language';
 
 /** Sentence-final punctuation, maybe followed by closing quotes or brackets. */
 const SENTENCE_END = /[.!?。！？…‼⁇][\s"'”’」』)）\]]*$/u;
@@ -42,6 +43,14 @@ export function lineLength(text: string): number {
 
 /** The longest joined line, as `lineLength` counts: about two rows of subtitles. */
 export const LONGEST_LINE = 110;
+
+/**
+ * How long a line of recognised speech may be and still get the next words: at most `start`, and `line` with
+ * them. Japanese and Chinese are read a short line at a time, so their pieces stand on their own sooner.
+ */
+export function lineLimits(lang: string): { start: number; line: number } {
+  return ['ja', 'zh', 'yue'].includes(baseLanguage(lang)) ? { start: 20, line: 60 } : { start: LONGEST_LINE / 2, line: LONGEST_LINE };
+}
 
 export interface SentenceOptions {
   /** Longest pause (seconds) inside one sentence. */
