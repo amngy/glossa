@@ -57,6 +57,29 @@ describe('parseWiktionaryResponse', () => {
     ]);
   });
 
+  it('leaves out style sheets, scripts, comments and footnote numbers with what is in them', () => {
+    const style = '<style data-mw-deduplicate="TemplateStyles:r1">.mw-parser-output .defdate{font-size:smaller}</style>';
+    const [entry] = parseWiktionaryResponse(
+      {
+        ja: [
+          {
+            partOfSpeech: 'Noun',
+            language: 'Japanese',
+            definitions: [
+              {
+                definition: `${style}theme<!-- a > b -->, <script>if (a > b) c();</script>subject<sup class="mw-ref reference"><a>[1]</a></sup>`,
+                examples: [`${style}an example`],
+              },
+              { definition: style },
+            ],
+          },
+        ],
+      },
+      'ja',
+    );
+    expect(entry!.senses).toEqual([{ definition: 'theme, subject', examples: ['an example'] }]);
+  });
+
   it('drops the request-for-definition placeholder and entries left empty by it', () => {
     const placeholder =
       'This term needs a translation to English. Please help out and add a translation, then remove the text {{rfdef}}.';

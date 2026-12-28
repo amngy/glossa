@@ -10,15 +10,21 @@ use std::ops::Range;
 /// depends on the sentence: 1 right alone, 7 in the sentence.
 const SURE: f32 = 0.7;
 
+/// Japanese particles that mark the topic, subject or object and add nothing to a meaning.
+const PARTICLES: [char; 4] = ['は', 'が', 'を', 'も'];
+
 /// The word's translation, or none if it isn't in the sentence.
 pub fn in_sentence(engine: &Engine, sentence: &str, word: &str, spaces: bool) -> Option<String> {
     let alone = super::text::join_bytes(&engine.translate(word));
     let aligned = engine.translate_aligned(sentence);
-    Some(pick(&aligned, word, &alone, spaces)?.unwrap_or(alone))
+    // A click in Japanese takes a noun with its particle, テーマは.
+    let noun = word.strip_suffix(PARTICLES).filter(|noun| !noun.is_empty()).map(|noun| super::text::join_bytes(&engine.translate(noun)));
+    Some(pick(&aligned, word, &alone, noun.as_deref(), spaces)?.unwrap_or(alone))
 }
 
 /// The part of the translation that stands for the word; `Some(None)` if the word alone says it better.
-fn pick(aligned: &Aligned, word: &str, alone: &str, spaces: bool) -> Option<Option<String>> {
+/// `noun` is the translation of the word without its particle.
+fn pick(aligned: &Aligned, word: &str, alone: &str, noun: Option<&str>, spaces: bool) -> Option<Option<String>> {
     // Offsets are in UTF-16.
     let source: Vec<u16> = aligned.source_normalized.encode_utf16().collect();
     let wanted: Vec<u16> = word.encode_utf16().collect();
@@ -41,6 +47,15 @@ fn pick(aligned: &Aligned, word: &str, alone: &str, spaces: bool) -> Option<Opti
     let words = if spaces { words(&target) } else { pieces(&aligned.target_tokens, &target) };
     let share = |range: &Range<usize>| from_word[range.clone()].iter().sum::<f32>() / range.len() as f32;
     let shares: Vec<f32> = words.iter().map(share).collect();
+    // "今回のテーマは" gives "this time the theme", and the model ties "time" to テーマは as much as "theme". Where the
+    // sentence has the noun's own translation, that's the meaning, without neighbours.
+    if let Some(noun) = noun.filter(|_| spaces) {
+        let noun = noun.trim_end_matches(['.', '!', '?']).to_lowercase();
+        let found = (0..words.len()).find(|&i| shares[i] >= SURE && String::from_utf16_lossy(&target[words[i].clone()]).to_lowercase() == noun);
+        if let Some(i) = found {
+            return Some(Some(String::from_utf16_lossy(&target[words[i].clone()])));
+        }
+    }
     let Some(best) = (0..words.len()).max_by(|&a, &b| shares[a].total_cmp(&shares[b])).filter(|&best| shares[best] >= SURE) else {
         return Some(None);
     };
@@ -97,16 +112,18 @@ mod tests {
     use super::*;
 
     fn tokens(text: &str, parts: &[&str]) -> Vec<Token> {
+        // Offsets are in UTF-16.
+        let offset = |bytes: usize| text[..bytes].encode_utf16().count();
         let mut at = 0;
         let mut tokens: Vec<Token> = parts
             .iter()
             .map(|part| {
                 let begin = at + text[at..].find(part).unwrap();
                 at = begin + part.len();
-                Token { id: 0, begin, end: at }
+                Token { id: 0, begin: offset(begin), end: offset(at) }
             })
             .collect();
-        tokens.push(Token { id: 0, begin: text.len(), end: text.len() });
+        tokens.push(Token { id: 0, begin: offset(text.len()), end: offset(text.len()) });
         tokens
     }
 
@@ -132,18 +149,34 @@ mod tests {
 
     #[test]
     fn takes_the_meaning_from_the_sentence() {
-        assert_eq!(pick(&example(), "right", "rechts", true), Some(Some("gleich".into())));
-        assert_eq!(pick(&example(), "back", "zurück", true), Some(Some("wieder da".into())));
+        assert_eq!(pick(&example(), "right", "rechts", None, true), Some(Some("gleich".into())));
+        assert_eq!(pick(&example(), "back", "zurück", None, true), Some(Some("wieder da".into())));
     }
 
     #[test]
     fn keeps_the_word_alone_when_that_is_better() {
         // The model wasn't sure.
-        assert_eq!(pick(&example(), "be", "sein", true), Some(None));
+        assert_eq!(pick(&example(), "be", "sein", None, true), Some(None));
         // The sentence says the same.
-        assert_eq!(pick(&example(), "right", "Gleich.", true), Some(None));
-        assert_eq!(pick(&example(), "left", "links", true), None);
-        assert_eq!(pick(&example(), "", "", true), None);
+        assert_eq!(pick(&example(), "right", "Gleich.", None, true), Some(None));
+        assert_eq!(pick(&example(), "left", "links", None, true), None);
+        assert_eq!(pick(&example(), "", "", None, true), None);
+    }
+
+    /// "今回のテーマは" in English: the model ties "time", which is 今回, mostly to テーマは.
+    #[test]
+    fn takes_only_the_noun_where_the_sentence_has_its_translation() {
+        let (source, target) = ("今回のテーマは", "this time the theme");
+        let aligned = Aligned {
+            source_normalized: source.into(),
+            source_tokens: tokens(source, &["今回の", "テーマは"]),
+            target_text: target.into(),
+            target_tokens: tokens(target, &["this", "time", "the", "theme"]),
+            alignments: vec![vec![0.96, 0.0], vec![0.35, 0.65], vec![0.55, 0.39], vec![0.0, 0.98], vec![0.0, 0.0]],
+        };
+        assert_eq!(pick(&aligned, "テーマは", "the theme is", Some("Theme"), true), Some(Some("theme".into())));
+        // The sentence words it otherwise: all the model ties to it stays.
+        assert_eq!(pick(&aligned, "テーマは", "the theme is", Some("subject"), true), Some(Some("time the theme".into())));
     }
 
     #[test]
