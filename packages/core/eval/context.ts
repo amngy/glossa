@@ -11,7 +11,7 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import {
-  AnthropicChatModel, cleanTranslation, OpenAICompatibleChatModel, parseLinesReply, subtitleContext,
+  AnthropicChatModel, cleanTranslation, isPartOfSentence, OpenAICompatibleChatModel, parseLinesReply, subtitleContext,
   type ChatModel, type SubtitleContextOptions,
 } from '../src';
 import { linesPrompt, translationPrompt } from '../src/providers/prompts';
@@ -38,6 +38,8 @@ interface Way {
   said?: boolean;
   /** This many lines in one request, as Glossa does ahead of the playhead. */
   together?: number;
+  /** Also lines that are only part of a sentence, which Glossa sends one by one. */
+  parts?: boolean;
 }
 
 const WAYS: Record<string, Way> = {
@@ -49,6 +51,7 @@ const WAYS: Record<string, Way> = {
   title: { title: true },
   said: { said: true },
   together: { together: 8 },
+  'together-parts': { together: 8, parts: true },
   'together-said': { together: 8, said: true },
   'live-few': { options: { before: 3, after: 0, maxChars: 400 } },
   live: { options: { after: 0 } },
@@ -125,9 +128,20 @@ globalThis.fetch = async (url, init) => {
 
 const SAID = 'Earlier lines with their translations, for context only. Keep names, "you" (formal or informal) and he/she consistent with them:';
 
+/** A line every 2.5 seconds, as in a conversation. */
+const cuesOf = (scene: Scene) => scene.lines.map(({ text }, i) => ({ start: i * 2.5, end: i * 2.5 + 2, text }));
+
+/** How many lines from `index` go in one request. */
+function groupSize(scene: Scene, index: number, { together = 1, parts }: Way): number {
+  const cues = cuesOf(scene);
+  let size = 1;
+  const fits = (i: number) => i < cues.length && (parts || !isPartOfSentence(cues, i));
+  while (size < together && fits(index) && fits(index + size)) size++;
+  return size;
+}
+
 function prompt(model: string, scene: Scene, index: number, way: Way, translations: string[]): { system: string; prompt: string } {
-  // A line every 2.5 seconds, as in a conversation.
-  const cues = scene.lines.map(({ text }, i) => ({ start: i * 2.5, end: i * 2.5 + 2, text }));
+  const cues = cuesOf(scene);
   const lines = cues.slice(index, index + (way.together ?? 1)).map((cue) => cue.text);
   const context = subtitleContext(cues, index, way.together ? { after: 0 } : way.options);
   if (way.together) context.after = cues.slice(index + lines.length, index + lines.length + 2).map((cue) => cue.text);
@@ -171,7 +185,7 @@ for (const name of models) {
         for (const [i, line] of scene.lines.entries()) {
           if (translations[i] === undefined) {
             const started = performance.now();
-            const count = Math.min(way.together ?? 1, scene.lines.length - i);
+            const count = groupSize(scene, i, way);
             const ask = async (index: number, how: Way): Promise<string> => {
               const { system, prompt: text } = prompt(name, scene, index, how, translations);
               characters += system.length + text.length;
@@ -179,7 +193,7 @@ for (const name of models) {
             };
             // A failed request counts as wrong, whatever its message says.
             const alone = (index: number, how: Way) => ask(index, how).then(cleanTranslation, (error: unknown) => (console.error(String(error)), ''));
-            const together = count > 1 ? parseLinesReply(await ask(i, way).catch(() => ''), count) : null;
+            const together = count > 1 ? parseLinesReply(await ask(i, { ...way, together: count }).catch(() => ''), count) : null;
             if (together) translations.push(...together);
             else {
               if (count > 1) misnumbered++;
