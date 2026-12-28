@@ -68,6 +68,8 @@ with Glossa's file button instead.
 create `apps/extension/web-ext.config.ts`; it's ignored by git. See
 [WXT's docs](https://wxt.dev/guide/essentials/config/browser-startup.html).
 
+What the model recommendations are based on: [model tests](model-tests.md).
+
 ## Layout
 
 ```

@@ -1,196 +1,106 @@
 # Glossa desktop (Windows)
 
-Subtitles for anything that plays on your PC: a browser, a video player, a call. Glossa listens to the PC's
-sound, recognises the speech on your computer and shows each line at the bottom of the screen while it's
-spoken. It's the same overlay as the extension's: click a word for its card, translations under each line.
-Everywhere else, clicks go through to the app below.
-
-Nothing else has to be installed or set up. It's a [Tauri](https://tauri.app) app that reuses the extension's
-overlay and `packages/core` unchanged.
+Subtitles for anything that plays on your PC: a browser, a video player, a call. Glossa recognises the speech on
+your computer and shows each line at the bottom of the screen, with the same word cards and translations as the
+[extension](../../README.md). Clicks everywhere else go to the app below.
 
 ## Get it
 
 1. From the [latest release](https://github.com/amngy/glossa/releases/latest), download the file ending in
-   `-windows.exe`. It's the whole app, and you can keep it anywhere.
-2. Start it. The app isn't signed, so Windows may warn about it: **More info → Run anyway**.
-
-For a build of the newest change instead, open the newest green run of
-[Desktop app](https://github.com/amngy/glossa/actions/workflows/desktop.yml) while signed in to GitHub, and download
-**glossa-desktop-windows** at the bottom. Or [build it yourself](#build).
+   `-windows.exe`. It's the whole app, so keep it anywhere.
+2. Start it. The app isn't signed, so Windows may warn you: **More info → Run anyway**.
 
 ## Use
 
-1. On the first start, Settings open. Choose the language you listen to and press **Download**: about 745 MB,
-   765 MB with AMD or Intel graphics, or 845 MB with an NVIDIA graphics card, once.
-2. Under **Translation**, press **Download** for the built-in translator: 11 to 50 MB for English and one other
-   language, up to twice that between two others. Or choose LibreTranslate, DeepL or an AI model.
+1. On the first start, choose the language you listen to and press **Download** (745 to 845 MB, once).
+2. Under **Translation**, press **Download** for the built-in translator (11 to 100 MB), or pick another one.
 3. Play something. Words show up grey while they're spoken and turn white once they're settled.
 
-Glossa has no window of its own. Its icon by the clock has a menu: **Start** or **Stop listening**, **History**,
+Glossa has no window of its own. Its icon by the clock has **Start** or **Stop listening**, **History**,
 **Move to the next screen**, **Settings** and **Quit**.
 
-- **Hovering over a line pauses what plays**, and it goes on when the mouse leaves or the card closes. This
-  uses Windows' media controls, the same as the play key on a keyboard, so it works for apps that take part,
-  such as browsers. For the others (a call, some players), Glossa keeps the line where it is while you read
-  and catches up afterwards.
-- **Previous line** shows what was said before; the sound can't be rewound. It returns to now when the mouse
-  leaves or you press Next.
-- **History:** the clock button in the toolbar opens a window with every finished line since you started Glossa
-  and its translation. [More below](#history).
-- **Without the mouse,** press **Windows + Alt + E**, in any app. Glossa pauses what plays and frames a word, in the
-  last line if none is on screen. The arrow keys move, Enter opens the word's card, and A and D go to earlier and later
-  lines, all [as in the browser](../../docs/features.md#keyboard-shortcuts-while-watching). Esc or the shortcut ends it,
-  and your app has the keyboard back. Until you press it, Glossa takes no key but this one, and that only while it
-  has lines to show. Choose another shortcut, or none, in Settings. A game in exclusive full screen may minimise when
-  Glossa takes the keyboard; borderless full screen doesn't.
-- **Subtitle styles, your own colors, text size, background and high contrast** are in Settings, under **Look**.
-  The history window keeps its page colors.
-- **The toolbar** shows when the mouse is near the subtitles, and only within half a minute of the last line.
-  Drag "Glossa" to move the subtitles up or down, as far as the very bottom of the screen.
-- **An app stays silent for Glossa?** Set **Listen to** in Settings to the output device. Microsoft Teams is
-  [reported](https://github.com/microsoft/Windows-classic-samples/issues/414) to need this.
-- **When the sound pauses,** the last line stays on screen, and the sentence goes on where it stopped. The line
-  hides when you switch to another window.
+- **Point at a line** to pause what plays; it goes on when you move away. Apps that don't support Windows' media
+  keys, such as calls, can't be paused, so Glossa holds the line while you read.
+- **Previous line** shows what was said before. The sound itself can't be rewound.
+- **Without the mouse:** press **Windows + Alt + E** in any app, then use the
+  [same keys as in the browser](../../docs/features.md#keyboard-shortcuts-while-watching). You can change the
+  shortcut in Settings. A game in exclusive full screen may minimise; borderless full screen doesn't.
+- **Look:** style, colors, size, background and high contrast are in Settings.
+- **Move the subtitles** by dragging "Glossa" in the toolbar, which appears when your mouse is near.
+  They go as far down as the very bottom of the screen.
+- **Nothing shows for one app?** Set **Listen to** in Settings to your output device. Microsoft Teams may need
+  this.
 
 ### History
 
-Scroll back to something you missed. Words work as they do in the subtitles: click one for its card, and save it with
-the star, together with its line. Point at a line for buttons that translate it, if it isn't yet, or explain it with AI.
-By keyboard, press **Windows + Alt + E** and then <kbd>H</kbd> to open it. In it, <kbd>E</kbd> picks a word of the newest
-line, the arrow keys go to other words and lines, <kbd>Enter</kbd> opens the card and <kbd>Esc</kbd> closes it.
-
-Subtitles go on while the window is open. **Clear** forgets the lines, and so does quitting Glossa.
+Every line since you started Glossa, with its translation (clock button, or <kbd>H</kbd> after
+**Windows + Alt + E**). Click a word to look it up and save it. **Clear** forgets the lines, and so does quitting.
 
 ### The built-in translator
 
-It uses the [models Mozilla trains for Firefox](https://github.com/mozilla/translations), on your processor: no key,
-no other program, and no internet once a language is downloaded. It knows about 55 languages, and translates between
-two others by way of English. A line takes 10 to 50 ms, and each model about 50 to 100 MB of memory while it's used.
-In a word card, the word's meaning is taken from the translation of its sentence, so "right" in "I'll be right back"
-isn't the opposite of "left".
-
-It translates each sentence by itself. DeepL and AI models see the lines before it, and do better with slang and
-with who "he" is. On the [translation check](../../docs/translation-and-ai.md)'s Japanese cases it passes 30 of 40 (23 of
-30 lines, 7 of 10 words). It needs a processor with AVX2 (most since 2013).
+Mozilla's [Firefox models](https://github.com/mozilla/translations), running on your processor: free, about 55
+languages, no internet after the download. It translates sentence by sentence, so DeepL or an AI model handle slang
+and context better. It needs a processor with AVX2 (most since 2013).
 
 ### Better lines
 
-Two more models can be added in Settings. Both run on your computer.
+Two optional extras in Settings, both on your computer:
 
-- **More accurate lines** (714 MB): a second model hears the last seconds again and corrects the words and
-  punctuation of the line while it's spoken. A finished line doesn't change any more. It knows 25
-  European languages, not Japanese, Chinese or Korean, and needs about 1 GB more memory, on an NVIDIA graphics card if
-  you have one. In a talk show and in read English it brought the wrong words from about 11 % to 6 %.
-- **Speech over music** (15 MB): a small model turns music down before the speech is recognised. It's off until you
-  add it. It helps most when the music is as loud as the speech or louder, needs about half of one processor core, and doesn't stop lyrics from showing up while nobody talks.
+- **More accurate lines** (714 MB): corrects words and punctuation while a line is spoken. European languages only,
+  about 1 GB more memory.
+- **Speech over music** (15 MB): turns music down before recognising speech. It helps when the music is as loud as
+  the voices.
 
 ## The browser extension
 
-On YouTube and other video sites, the [extension](../../README.md) does more than listening can: it uses the
-video's own subtitles. The app carries it and helps you add it to Chrome, Edge or Brave, under **Settings →
-Browser extension → Set up**. You need three steps in the browser, once: open its extensions page, turn on
-**Developer mode**, and choose the folder with **Load unpacked**. Glossa copies the address and the folder for
-you. It can't do these steps itself: browsers only let programs add extensions from their stores.
+On YouTube and other video sites the extension does more, since it uses the video's own subtitles. Under
+**Settings → Browser extension**, press **Set up** (Chrome, Edge or Brave). You do three steps in the browser, once:
+open its extensions page, turn on **Developer mode**, and choose the folder with **Load unpacked**. Glossa copies the
+address and the folder for you.
 
-- **Leave Developer mode on.** The browser switches the extension off without it.
-- **Updates:** a newer app replaces the extension's files when it starts. The extension uses them the next
-  time the browser starts, or right away with **Use the new version** in its popup. Nothing is downloaded: the
-  files come with the app.
-- **While the extension shows subtitles, stop listening** in the app, or you'll see them twice.
-- **To remove it,** remove Glossa on the browser's extensions page, quit the app and delete the folder
+- Leave **Developer mode** on, or the browser switches the extension off.
+- A newer app brings a newer extension. Restart the browser, or press **Use the new version** in its popup.
+- Stop listening in the app while the extension shows subtitles, or you'll see them twice.
+- **Firefox:** if **Add to Firefox** is there, press it, then **Add** in Firefox.
+- **To remove it:** remove Glossa on the extensions page, quit the app and delete
   `%LOCALAPPDATA%\org.glossa.desktop\browser-extension`.
-- **Firefox** only keeps extensions that Mozilla has signed. Glossa's releases are signed without a page in
-  Mozilla's store, and an app built after its version's release carries that file. **Add to Firefox** then opens it in
-  Firefox, where you press **Add**. Do the same after an update of the app. Other builds don't show the button.
 
 ## Saved words
 
-The app and the extension share one list of saved and known words, and removing the extension doesn't lose them.
-This is on by itself for an extension that the app set up; otherwise turn on **Share words with Glossa's desktop
-app** in the extension's settings, under **Saved words**. **Back up** and **Restore a backup** are in the app's
-settings too; backups go to your Downloads folder.
-
-The list is the file `words.json` in `%LOCALAPPDATA%\org.glossa.desktop`. When it starts, the app tells Chrome, Edge,
-Brave and Firefox where it is, for your user only, under `HKCU\Software\…\NativeMessagingHosts\com.glossa.words`. The browser
-starts `glossa-desktop.exe` for a moment, without a window, when the extension saves a word or you come back to the
-browser. If you move the app, open it once from its new place.
+The app and the extension share one list of words. If the app didn't set up your extension, turn on **Share words
+with Glossa's desktop app** in the extension's settings. **Back up** and **Restore a backup** are in the settings;
+backups go to your Downloads folder.
 
 ## What it needs
 
-- **Windows 11.** On Windows 10, leaving Glossa's own Listen voice out of the sound isn't officially
-  supported; if it fails, Glossa listens to the output device instead and hears that voice too.
-- **A fairly fast processor (4 cores or more), or an NVIDIA graphics card** (about 1 GB of its memory, 2 GB with
-  the second model) with a recent driver. Glossa uses the graphics card if there is one, and the processor if that
-  fails or if you choose it.
-- **AMD and Intel graphics** may work too, but nobody has tried them yet. The first time you listen, Glossa has the
-  graphics card and the processor recognise the same short recording, which can take a minute. It uses the
-  graphics card only if it gets the words right and is faster. If it fails later, Glossa goes on with the processor.
-  Settings say when that happened and let you try again, and a new driver is tried by itself.
+- **Windows 11.** Windows 10 isn't supported officially.
+- **A fairly fast processor (4 cores or more) or an NVIDIA graphics card.** AMD and Intel graphics may work but
+  haven't been tried; Glossa only uses them if they beat the processor.
 
-Linux and macOS: the app builds and opens, but can't listen there yet.
-
-## What's been tried
-
-On a real PC with Windows 11 and an NVIDIA RTX 3070:
-
-- Live subtitles for real sound in English and Hungarian, with and without the second model.
-- Hovering over a line to pause a video in the browser, subtitles over a full-screen video, and words shared with
-  the extension in Chrome.
-- Recordings of a talk show, also mixed with songs, and of read English, German and Hungarian. With a song as loud as
-  the speech, turning music down brought the wrong words from 12 % to 10 %; with a much louder song, from 36 % to 24 %.
-
-On GitHub's Windows machines, with every change to the app:
-
-- The app runs over another window with scripted lines: they show, hovering holds a line, a click opens the
-  word's card with its Wiktionary entry, the window below keeps the keyboard, and the taskbar stays. Windows + Alt + E brings
-  the keyboard to Glossa, a word is looked up, and the window below gets the keyboard back. H opens the history, which
-  then has the keyboard.
-- The engine and the model download, and a recording made with Windows' own (English) voice is recognised with
-  every word right, 1.2 to 2.2 times faster than real time on 4 processor cores. A much slower PC can't keep
-  up; Glossa then says that it skipped some speech.
-- Windows lets Glossa capture the sound of all other apps. These machines have no sound, so only silence was
-  captured.
-- The app is started as each browser would, and saves and returns the list of words.
-
-The extension was added to Chromium on Linux with the steps above, and picked up new files from its folder, both
-at a restart and from the popup. There it also shared words with the app
-both ways, with the app open and closed. Edge, Brave and Firefox on Windows haven't been tried.
-
-Not tried yet: the history window on a real PC, AMD and Intel graphics cards, live sound in other languages than
-English and Hungarian, the second model without an NVIDIA graphics card, video players other than a browser, more than
-one screen, and calls.
-
-## Not here yet
-
-- Starting and stopping listening from the keyboard.
-- Japanese readings, the offline voice, and the browser's built-in AI models. The settings page
-  offers only what works here.
-- A page that lists and exports saved words. The extension's does it for both once they share their words.
-- Subtitle files. The earlier version followed mpv and could read them; it needed mpv set up first, so
-  listening replaced it.
+It has been tried on one real PC (NVIDIA RTX 3070), in English and Hungarian. Not yet: other languages live, AMD or
+Intel cards, several screens, calls, other players than a browser, and the history window. Not there yet: a
+keyboard shortcut to start and stop, Japanese readings, the offline voice, subtitle files, and Linux or macOS.
 
 ## Privacy
 
-The PC's sound goes from Windows to the speech engine inside the app. It's never saved and never leaves your
-computer. The recognised lines are kept only in memory, until you quit Glossa or press **Clear** in the history, unless you save
-them with the download button or save a word, which keeps its sentence.
+Your PC's sound never leaves your computer and isn't saved. Lines are kept in memory until you quit, unless you save
+them or a word from them. Downloads happen when you press the button. [What is sent, and where](../../docs/privacy.md)
 
-What goes out is the same as with the extension: requests to the translator, AI model and dictionary
-(Wiktionary) you use. Pressing **Download** fetches the speech engine
-([NeMo-Speech.cpp](https://github.com/NVIDIA/NeMo-Speech.cpp), from GitHub) and the model
-([Nemotron 3.5](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b), from Hugging Face) once. Adding
-the model for more accurate lines fetches NVIDIA's
-[Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (licensed under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) once, from Hugging Face. Adding
-the model for speech over music fetches [DPDFNet](https://github.com/ceva-ip/DPDFNet) once, from the
-[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx/releases/tag/speech-enhancement-models) project on GitHub; it cleans the
-sound inside the app. Downloading a language for the built-in translator fetches Mozilla's model
-([MPL 2.0](https://www.mozilla.org/MPL/2.0/)) once, from the copies on
-[Glossa's GitHub page](https://github.com/amngy/glossa/releases/tag/translation-models), or from Mozilla's storage at Google
-(`storage.googleapis.com`) if that fails; what's
-translated stays on your computer. All of them are pinned and checked by SHA-256. API keys are kept in Windows Credential Manager, not in a file.
+The speech engine is [NVIDIA's NeMo-Speech.cpp](https://github.com/NVIDIA/NeMo-Speech.cpp) with
+[Nemotron 3.5](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b). The extra models are NVIDIA's
+[Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3)
+([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) and
+[DPDFNet](https://github.com/ceva-ip/DPDFNet). The translation models are Mozilla's
+([MPL 2.0](https://www.mozilla.org/MPL/2.0/)). All downloads are checked by SHA-256.
 
-## Build
+## For developers
+
+A [Tauri](https://tauri.app) app that reuses the extension's overlay and `packages/core`. The newest build is on the
+latest green run of [Desktop app](https://github.com/amngy/glossa/actions/workflows/desktop.yml) (signed in to
+GitHub). That workflow also runs the app on Windows with scripted lines, recognises a recording with the real engine
+and checks the shared words.
+
+### Build
 
 You need [Node.js](https://nodejs.org) 22.13 or newer, [pnpm](https://pnpm.io/installation) 11,
 [Rust](https://rustup.rs) 1.89 or newer and the Microsoft C++ Build Tools ("Desktop development with C++").
@@ -221,7 +131,7 @@ With `GLOSSA_GRAPHICS=vulkan`, the app uses the AMD and Intel engine on any grap
 On Linux that needs `libwebkit2gtk-4.1-dev`, `build-essential`, `libssl-dev`, `libayatana-appindicator3-dev` and
 `librsvg2-dev`.
 
-## How it fits together
+### How it fits together
 
 ```
 src/overlay.tsx       The overlay window: the extension's Overlay, a DesktopController, the lines heard
@@ -247,3 +157,6 @@ src-tauri/src/keyboard.rs Rust: the shortcut, and which window has the keyboard
 src-tauri/src/words.rs Rust: the shared words' file, and the browser's way to it
 src-tauri/src/        Rust: the media controls, the overlay's place on the screen, the credential store
 ```
+
+The shared words are in `words.json` in `%LOCALAPPDATA%\org.glossa.desktop`. On start the app registers itself as the
+browsers' native messaging host `com.glossa.words`, for your user only.
