@@ -32,6 +32,9 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const LONGEST: usize = 28;
 /// On more threads it would take the first model's time.
 const THREADS: i32 = 4;
+/// On the graphics card only the last step runs on the processor. Its threads wait by spinning, so the library's own
+/// choice kept 2.5 cores busy; one gives the same text as fast.
+const THREADS_BESIDE_CARD: i32 = 1;
 
 /// The graphics card needs this much free memory before the model is loaded there, in bytes: 2 GB for the model and
 /// some for the video. Once it's loaded, less than `FULL` means that something else wants the memory: Windows then
@@ -269,7 +272,7 @@ impl Model {
         let result = unsafe {
             api.check((api.params_new)(&mut params))
                 .and_then(|()| api.check((api.params_device)(params, name.as_ptr())))
-                .and_then(|()| if device == "cpu" { api.check((api.params_threads)(params, THREADS)) } else { Ok(()) })
+                .and_then(|()| api.check((api.params_threads)(params, if device == "cpu" { THREADS } else { THREADS_BESIDE_CARD })))
                 // The first use has the driver prepare the engine's programs, which can take 10 s.
                 .and_then(|()| api.check((api.params_warmup)(params, 1)))
                 .and_then(|()| api.check((api.load)(path.as_ptr(), params, &mut loaded)))
