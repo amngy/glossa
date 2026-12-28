@@ -173,6 +173,14 @@ fn ends(units: &[Unit], at: usize) -> bool {
     !initial && !ABBREVIATIONS.contains(&plain.as_str()) && !next.text.starts_with(char::is_lowercase)
 }
 
+/// Whether a Japanese full stop can't be taken at its word. The second model ends whatever it heard with one, also
+/// halfway through a sentence ("お話。" before "します"), and sentences rarely end in a Chinese character or katakana.
+fn doubtful(unit: &Unit) -> bool {
+    let word = unit.text.trim_end_matches(CLOSERS);
+    let Some(word) = word.strip_suffix('。') else { return false };
+    word.chars().last().is_some_and(|char| japanese(char) && char.is_alphanumeric() && !matches!(char, 'ぁ'..='ゟ'))
+}
+
 /// Where to end the line, if it's time: the last unit of it. `quiet`: seconds of silence after the last unit;
 /// `more`: letters shown after it that aren't certain yet.
 fn cut(units: &[Unit], quiet: f32, more: usize) -> Option<usize> {
@@ -186,7 +194,7 @@ fn cut(units: &[Unit], quiet: f32, more: usize) -> Option<usize> {
     let (long, short, least) = if wide { (LONG_WIDE, SHORT_WIDE, LEAST_WIDE) } else { (LONG, SHORT, LEAST) };
     // Characters that follow count one each here, so twice as many have to.
     let clause = |at: usize| wide && lengths[at] >= COMMA_WIDE && units[at].text.ends_with(COMMAS) && follows(at);
-    let over = (0..count).find(|at| pause(*at) >= LONG_PAUSE || clause(*at) || (ends(units, *at) && (pause(*at) >= PAUSE || follows(*at))));
+    let over = (0..count).find(|at| pause(*at) >= LONG_PAUSE || clause(*at) || (ends(units, *at) && (pause(*at) >= PAUSE && !doubtful(&units[*at]) || follows(*at))));
     if over.map_or(letters + more, |at| lengths[at]) <= long {
         return over;
     }
@@ -867,6 +875,15 @@ pub mod tests {
         // Nothing to go by: only once it's far too long.
         assert_eq!(cut(&units(&"あ".repeat(40), 0.0, 0.0), 0.0, 0), None);
         assert!(of(&"あ".repeat(60)).chars().count() <= LONG / 2);
+    }
+
+    #[test]
+    fn a_japanese_full_stop_after_half_a_word_is_not_believed() {
+        let ends_line = |text: &str, quiet| cut(&units(text, 0.0, 0.0), quiet, 0).is_some();
+        assert!(!ends_line("タメ口でお話。", 0.8));
+        assert!(ends_line("タメ口でお話しします。", 0.8));
+        // Unless nothing more is said.
+        assert!(ends_line("タメ口でお話。", 2.0));
     }
 
     /// Sentences from a video where lines began with "てお話し" and "ど、", heard one character at a time.
