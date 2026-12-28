@@ -10,14 +10,19 @@ import { chooseStyle } from '@/components/overlay/subtitle-styles';
 import { provideTranslator } from '@/lib/local-translator';
 import { JAPANESE_READINGS, VOICE_PACK } from '@/lib/packs';
 import { getSecrets, getSettings, MAX_SUBTITLE_POSITION, updateSecrets, updateSettings, watchSettings, type Secrets, type Settings } from '@/lib/settings';
+import { watchTranscriptCount } from '@/lib/transcript-store';
+import { getVideoSites } from '@/lib/video-sites';
+import { getKnown, getVocab } from '@/lib/vocab-store';
 import { Field, More, Section, Segments, Switch } from './field';
-import { PackRow } from './packs';
+import { readAhead } from './kept';
+import { PackRow, readPacksAhead } from './packs';
 import { VideoSites } from './sites';
 import { SpeechPage } from './speech';
 import { TranslationAiPage } from './translation-ai';
+import { readTranslatorAhead } from './translator';
 import { SavedWords } from './words';
 
-// The ids double as URL hashes: the popup and the overlay link to #speech, #translation and #words.
+// The ids double as URL hashes: the popup and the overlay link to #watching, #speech, #translation and #words.
 const PAGES = [
   { id: 'watching', label: 'Watching' },
   { id: 'look', label: 'Look' },
@@ -28,8 +33,14 @@ const PAGES = [
 ] as const;
 type PageId = (typeof PAGES)[number]['id'];
 
+/** The pages' names up to 0.6, which an open video page may still link to. */
+const OLD_PAGES: Record<string, PageId> = { ai: 'translation', packs: 'speech' };
+
 /** The hash is a page, maybe with details: `#translation?from=de`. */
-const pageFromHash = (): PageId => PAGES.find((page) => page.id === location.hash.slice(1).split('?')[0])?.id ?? 'watching';
+const pageFromHash = (): PageId => {
+  const name = location.hash.slice(1).split('?')[0]!;
+  return PAGES.find((page) => page.id === name)?.id ?? OLD_PAGES[name] ?? 'watching';
+};
 const languageFromHash = (): string => new URLSearchParams(location.hash.split('?')[1]).get('from') ?? '';
 
 const SHORTCUTS = [
@@ -164,6 +175,15 @@ function LookPage({ settings, change }: PageProps) {
   );
 }
 
+/** What the pages show as soon as they open: only quick reads on this computer, since the first page waits for them. */
+const readPagesAhead = () => [
+  readPacksAhead(),
+  readAhead('words', getVocab()),
+  readAhead('known', getKnown()),
+  readAhead('sites', getVideoSites()),
+  readAhead('transcripts', new Promise<number>((resolve) => watchTranscriptCount(resolve))),
+];
+
 function Options() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [secrets, setSecrets] = useState<Secrets | null>(null);
@@ -175,7 +195,8 @@ function Options() {
   const waiting = useRef(0);
 
   useEffect(() => {
-    void Promise.all([getSettings(), getSecrets()]).then(([loadedSettings, loadedSecrets]) => {
+    void Promise.all([getSettings(), getSecrets(), ...readPagesAhead()]).then(async ([loadedSettings, loadedSecrets]) => {
+      if (import.meta.env.FIREFOX) await readTranslatorAhead(languageFromHash() || loadedSettings.spokenLanguage, loadedSettings.nativeLanguage);
       setSettings(loadedSettings);
       setSecrets(loadedSecrets);
     });
@@ -185,8 +206,8 @@ function Options() {
     };
     window.addEventListener('hashchange', onHashChange);
     // Also changed from the overlay and the popup. While changes made here are being stored, what's stored is behind.
-    const unwatch = watchSettings((stored) => {
-      if (waiting.current === 0) setSettings(stored);
+    const unwatch = watchSettings(() => {
+      if (waiting.current === 0) void getSettings().then((stored) => waiting.current === 0 && setSettings(stored));
     });
     return () => {
       window.removeEventListener('hashchange', onHashChange);

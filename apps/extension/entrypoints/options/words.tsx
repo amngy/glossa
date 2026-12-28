@@ -1,8 +1,9 @@
 import { languageName, toAnkiTsv, toCsv, type SavedWord } from '@glossa/core';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect } from 'preact/hooks';
 import { BackupWords } from '@/components/BackupWords';
 import { clearKnown, clearVocab, getKnown, getVocab, removeWord, watchKnown, watchVocab } from '@/lib/vocab-store';
 import { Section } from './field';
+import { useKept } from './kept';
 import { ShareWords } from './share-words';
 
 function download(filename: string, content: string, type: string) {
@@ -13,14 +14,14 @@ function download(filename: string, content: string, type: string) {
 }
 
 export function SavedWords() {
-  const [words, setWords] = useState<SavedWord[]>([]);
+  const [words, setWords] = useKept<SavedWord[]>('words', []);
 
   useEffect(() => {
     void getVocab().then(setWords);
     return watchVocab(setWords);
   }, []);
 
-  const [known, setKnownKeys] = useState<string[]>([]);
+  const [known, setKnownKeys] = useKept<string[]>('known', []);
   useEffect(() => {
     void getKnown().then(setKnownKeys);
     return watchKnown(setKnownKeys);

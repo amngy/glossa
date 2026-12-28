@@ -19,13 +19,13 @@
   Ukrainian or Vietnamese. Otherwise they're in English and say so; with an AI model, a
   link writes them in your language. The model can run on your own computer, free and
   private. The Listen button reads the word aloud with an on-device voice for its language, if you have
-  one, or with the opt-in offline voice pack. Voices that send the text to an online service are never used.
+  one, or with the opt-in extra voice. Voices that send the text to an online service are never used.
   The translation also shows right under the word, between the lines. You can turn that off in Settings.
 - **Choosing a language.** The language lists start with the ones you're likely to want: the current one, the last
   few you picked and your browser's own. Type to find any other by its English or its own name.
 - **Line translation.** Each line's translation is shown below it. You can show it, blur it until you hover,
   or hide it (<kbd>Q</kbd>). Transcribed speech keeps the line before above the current one; its translation
-  is off unless you turn it on in Settings → General.
+  is off unless you turn it on in Settings → Watching.
 - **Made for studying.** The video pauses while your mouse is over the subtitles. It can also pause
   automatically after every line. Both are toggles in the overlay's toolbar (the mouse and the
   "line" pause buttons). Jump to the previous or next line, or replay the current one.
@@ -88,14 +88,14 @@ to the search. To look up a word, go to its line and press <kbd>E</kbd>.
 
 ## Easier to see and hear
 
-All of these are in the settings, under **Subtitles** (in the desktop app, under **Look**):
+All of these are in the settings, under **Look**:
 
 - **Style**: how the lines look. **Marble** (white on navy) is the default. **Glass** is a rounded, see-through panel,
   **Cinema** has no panel, **Papyrus** is dark ink on a pale page in a book typeface, and **Vase** is clay on black.
-  Under **Your own colors** you can change the text and the panel; a color that couldn't be read is made lighter or
+  Under **More options** (in the desktop app, **Your own colors**) you can change the text and the panel; a color that couldn't be read is made lighter or
   darker. The word card and the toolbar keep their colors.
-- **Size**, from 60 % to 180 %. Above 100 %, the word card and the toolbar grow too.
-- **Background**: how solid the panel behind the subtitles is. With little or none, the text gets an
+- **Size**: small, normal, large or very large, or any size from 60 % to 180 % under **More options**. Above 100 %, the word card and the toolbar grow too.
+- **Background** (under **More options**): how solid the panel behind the subtitles is. With little or none, the text gets an
   edge. Each style starts with its own.
 - **High contrast**: black and white instead of the style, with a yellow frame around the picked word. It's on by itself if your system
   asks for more contrast. Windows' contrast themes work too.

@@ -4,7 +4,7 @@
 
 ## Subtitles from sound
 
-For videos with no subtitles at all. Install a speech pack in Settings → Optional packs, open the video,
+For videos with no subtitles at all. In Settings → Videos without subtitles, choose the language and install the download it suggests. Then open the video,
 click Glossa's toolbar button, pick the language being spoken and press **Transcribe this video's audio**.
 Chrome and Edge ask once for permission to listen to tab audio. The video keeps playing as usual. That one button
 also starts Glossa on the page, and Glossa remembers the spoken language for each site. After the first
@@ -17,7 +17,7 @@ never starts listening by itself.
   anywhere, and the audio isn't saved. Only the lines of text are kept, for as long as the page is open;
   on YouTube they're also saved in the browser (see below).
 - **Or Chrome's built-in recognition (Google Chrome only).** Instead of a speech pack, turn on "Use
-  Chrome's built-in speech recognition" in Settings → Optional packs and download its language pack (about
+  Chrome's built-in speech recognition" in Settings → Videos without subtitles → More options and download its language pack (about
   60 MB, from Google, once per language). It runs on your device, the engine behind Chrome's Live Caption;
   Glossa never uses Chrome's cloud recognizer. Brave and Chromium offer the download but never finish it.
   No Arabic.
@@ -33,7 +33,7 @@ never starts listening by itself.
   (unless the player already has captions on; the transcript is then in the track menu). Transcribing it
   again recognises the whole video again and fills in what's missing. A new line whose time the saved
   lines mostly cover is dropped, even when the second pass cuts the speech at other points. Live streams
-  aren't saved. Settings → Optional packs → "Delete saved transcripts" removes them. While the transcript
+  aren't saved. Settings → Videos without subtitles → More options → "Delete saved transcripts" removes them. While the transcript
   is shown, the download button in Glossa's toolbar saves its lines as a `.vtt` subtitle file, which Glossa
   (or any player) can load again.
 - **Accuracy.** Install the pack for your language if there is one: with several installed, Glossa uses the best one that
@@ -53,7 +53,7 @@ never starts listening by itself.
   Glossa uses half of the processor's threads, four at most; Firefox only allows one, which is about a third as fast.
   On a slow computer it falls behind and skips what it can't process. Parakeet takes about 4 seconds to start and
   up to 1.8 GB of memory while it listens.
-- **Ahead of time on YouTube (experimental).** Turn on "transcribe ahead" in Settings → Optional packs.
+- **Ahead of time on YouTube (experimental).** Turn on "Write lines before they're spoken" in Settings → Videos without subtitles → More options.
   Glossa then reads the audio YouTube's player has already downloaded, usually seconds to half a minute
   before it plays, so lines can be ready before they're spoken. No tab capture and no extra download:
   Glossa reads bytes the player already has. It switches YouTube's AI-dubbed audio back to the original
@@ -65,15 +65,15 @@ never starts listening by itself.
   When the next line isn't ready (just after you start or skip, or when recognition falls behind), the
   video pauses for up to 1.5 seconds and shows "Waiting for the next line…", then plays on; after a wait
   that ran out, it doesn't wait again for 10 seconds unless the lines catch up. Turn this off under
-  "transcribe ahead" in Settings. It never waits on a live stream. If a video's audio is protected (DRM,
+  "Write lines before they're spoken" in Settings. It never waits on a live stream. If a video's audio is protected (DRM,
   as on films YouTube sells or rents), Glossa can't read it ahead: it stops listening, says so, and shows
   YouTube's subtitles instead.
-- **Ahead of time on other sites (experimental).** With "transcribe ahead" on, a page that plays a plain
+- **Ahead of time on other sites (experimental).** With "Write lines before they're spoken" on, a page that plays a plain
   MP4 file (`<video src="….mp4">`, not a stream the site feeds in pieces as most streaming sites do) is read
   the same way: Glossa reads the file's index, then fetches the audio of the next minute in pieces with
   Range requests, from the server the video comes from. The popup asks once for access to that server.
   Only MP4 files with AAC audio; WebM files, streams (HLS, DASH) and protected files use tab audio as before
-  (turn "transcribe ahead" off) or say why they can't be read. Servers that answer multi-range requests
+  (turn "Write lines before they're spoken" off) or say why they can't be read. Servers that answer multi-range requests
   (nginx, Apache) send just the audio, about a tenth of the file; others (most CDNs) send the stretch whole,
   so that part of the file is downloaded a second time. Some servers refuse requests that don't come from
   their own page; Glossa then says what the server answered.
@@ -86,7 +86,7 @@ never starts listening by itself.
   a sentence still being spoken can't be right until it ends. Glossa adds a gloss between the line and its
   translation that follows the speaker piece by piece, the way an interpreter works ("yesterday · at the
   station · to a friend · met"); hover a piece to see the words it glosses. By default it shows while the line
-  is spoken and until its translation is there; Settings → General can show it always or turn it off. It uses
+  is spoken and until its translation is there; Settings → Videos without subtitles → More options can show it always or turn it off. It uses
   your translator: an AI model glosses the pieces in one request, other translators translate each piece on
   its own (with DeepL that uses more of your quota).
 - **In Firefox and LibreWolf**, extensions can't listen to a tab, so Glossa takes the sound from the video itself. That
@@ -98,8 +98,9 @@ never starts listening by itself.
 
 ## Optional packs
 
-Some features need data Glossa doesn't ship. Settings → **Optional packs** lists them with their size and
-where they come from. Nothing is downloaded until you press Install. Each file is checked against a
+Some features need data Glossa doesn't ship. Each is offered in Settings where it's
+used, with its size and where it comes from: speech recognition under **Videos without subtitles**, Japanese readings and
+the extra voice under **Watching**. Nothing is downloaded until you press Install. Each file is checked against a
 checksum pinned in Glossa, stored in the extension's own storage, and used offline from then on. Remove a
 pack in the same place to free the space. Packs are data only; the extension never runs downloaded code.
 
@@ -110,13 +111,13 @@ pack in the same place to free the space. Packs are data only; the extension nev
 | Speech recognition (Japanese) | 656 MB | Hugging Face (`csukuangfj/sherpa-onnx-nemo-parakeet-tdt_ctc-0.6b-ja-35000-int8`) | Subtitles from sound in Japanese |
 | Speech recognition (tiny) | 44 MB | Hugging Face (`onnx-community/whisper-tiny`) | Subtitles from sound, nearly all languages |
 | Speech recognition (base) | 80 MB | Hugging Face (`onnx-community/whisper-base`) | The same, more accurate |
-| Offline voice | 207 MB | Hugging Face (`open-world-group/Supertonic-3-ONNX`) | Listen, when your system has no voice for the language |
+| Extra voice | 207 MB | Hugging Face (`open-world-group/Supertonic-3-ONNX`) | Listen, when your system has no voice for the language |
 
 The European and Japanese speech packs are NVIDIA's [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3)
 and [Parakeet TDT-CTC 0.6B Japanese](https://huggingface.co/nvidia/parakeet-tdt_ctc-0.6b-ja), both under CC BY 4.0,
 converted to 8-bit ONNX files by the sherpa-onnx project.
 
-The offline voice is [Supertonic 3](https://huggingface.co/open-world-group/Supertonic-3-ONNX) by Supertone, in a
+The extra voice is [Supertonic 3](https://huggingface.co/open-world-group/Supertonic-3-ONNX) by Supertone, in a
 third-party repackaging. Its weights are under the OpenRAIL-M licence, which restricts what they may be used for;
 it isn't an open-source licence like Glossa's. It speaks 31 languages, not Chinese.
 
@@ -127,7 +128,7 @@ from websites; Glossa asks for them from its own page, so they work there too.
 ## Desktop companion (optional, Windows)
 
 A small program that recognises speech on your own graphics card, for features that turn audio into
-subtitles (see [Subtitles from sound](#subtitles-from-sound)): "transcribe ahead" on YouTube uses `large-v3`,
+subtitles (see [Subtitles from sound](#subtitles-from-sound)): "Write lines before they're spoken" on YouTube uses `large-v3`,
 and live tab audio on any site uses Nemotron 3.5 streaming, which shows each line word by word while it's
 spoken. It needs an NVIDIA GPU (about 4 GB of video memory for `large-v3` and 1 GB more for Nemotron once live
 mode is used; without one it falls back to the CPU), a recent NVIDIA driver (Nemotron's runtime is built for
@@ -139,7 +140,7 @@ CUDA 13), [uv](https://docs.astral.sh/uv/) and Chrome, Edge or Brave.
    NVIDIA's NeMo-Speech.cpp runtime (about 100 MB, GitHub) and the Nemotron 3.5 streaming model (about
    740 MB, Hugging Face) into `apps/companion/nemotron`. Both Nemotron files are pinned and checked by SHA-256.
 2. Restart the browser and reload Glossa. The extension ID is fixed by the `key` in `wxt.config.ts`.
-3. In Settings → Optional packs, turn on **Use the desktop companion for speech recognition**. The
+3. In Settings → Videos without subtitles → More options, turn on **Use the desktop companion for speech recognition**. The
    switch shows whether the companion answers and which models it runs (the first answer takes a few seconds
    while it loads the model).
 

@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect } from 'preact/hooks';
 import { getVideoSites, removeVideoSite, watchVideoSites } from '@/lib/video-sites';
 import { Section } from './field';
+import { useKept } from './kept';
 
 /** Sites where subtitles for any video start on their own, chosen from the toolbar popup. */
 export function VideoSites() {
-  const [sites, setSites] = useState<string[]>([]);
+  const [sites, setSites] = useKept<string[]>('sites', []);
   useEffect(() => {
     void getVideoSites().then(setSites);
     return watchVideoSites(setSites);

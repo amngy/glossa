@@ -1,6 +1,7 @@
+import { browser } from '#imports';
 import { BrowserTranslator, isBrowserLanguageModelSupported, isBrowserTranslatorSupported } from '@glossa/core';
 import type { ComponentChildren } from 'preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { sendMessage } from '@/lib/messages';
 import { requestOrigins, requiredOrigins } from '@/lib/permissions';
 import type { Secrets, Settings, TranslatorChoice } from '@/lib/settings';
@@ -29,10 +30,18 @@ function KeyField({ label, value, hint, onChange }: { label: string; value: stri
 /** Asks for access to the chosen servers if that's still needed, then tries them out. */
 function TryButton({ label, settings, saved, run, disabled }: { label: string; settings: Settings; saved: SetupPageProps['saved']; run: () => Promise<string>; disabled?: boolean }) {
   const [result, setResult] = useState<{ kind: 'ok' | 'error' | 'muted'; text: string } | null>(null);
+  const origins = requiredOrigins(settings);
+  /** Whether the browser lets Glossa talk to the server; asked again after each try. */
+  const [allowed, setAllowed] = useState(true);
+  useEffect(() => {
+    if (origins.length === 0) return setAllowed(true);
+    void browser.permissions.contains({ origins }).then(setAllowed, () => {});
+  }, [origins.join(), result]);
+
   const start = () => {
     setResult({ kind: 'muted', text: 'Trying…' });
     // Asked from the click itself: browsers need the user gesture.
-    requestOrigins(requiredOrigins(settings))
+    requestOrigins(origins)
       .then(async (granted) => {
         if (!granted) throw new Error('Glossa may not talk to this server yet. Press the button again and choose Allow.');
         await saved();
@@ -46,7 +55,7 @@ function TryButton({ label, settings, saved, run, disabled }: { label: string; s
         {label}
       </button>
       <span role="status" class={`${result?.kind ?? ''} pre`}>
-        {result?.text}
+        {result?.text ?? (!allowed && 'Not connected yet. Press the button and choose Allow.')}
       </span>
     </div>
   );
@@ -132,7 +141,7 @@ function TranslationSection({ settings, secrets, change, changeSecret, saved, fr
       </div>
       {/* Glossa's own translator says above whether it's ready; the test's English may not be downloaded. */}
       {!(import.meta.env.FIREFOX && own) && (
-        <TryButton key={settings.translator} label={own ? 'Try it' : 'Connect and try it'} settings={{ ...settings, ai: { ...settings.ai, ...(settings.translator !== 'ai' && { provider: 'none' }) } }} saved={saved} run={test} />
+        <TryButton key={settings.translator} label={own ? 'Try it' : 'Connect and try it'} settings={settings.translator === 'ai' ? settings : { ...settings, ai: { ...settings.ai, provider: 'none' } }} saved={saved} run={test} />
       )}
     </Section>
   );
@@ -142,17 +151,19 @@ function AiSection({ settings, secrets, change, changeSecret, saved }: SetupPage
   const { ai } = settings;
   const changeAi = (patch: Partial<Settings['ai']>) => change({ ai: { ...ai, ...patch } });
   const changeKey = (openaiCompatibleApiKey: string) => changeSecret({ openaiCompatibleApiKey });
-  const service = ai.provider === 'anthropic' || (ai.provider === 'openai-compatible' && isHostedService(ai.baseUrl));
+  // Remembered, so that typing an address Glossa knows doesn't switch to that program meanwhile.
+  const [other, setOther] = useState(ai.provider === 'openai-compatible' && !presetFor(ai.baseUrl));
+  const service = ai.provider === 'anthropic' || (ai.provider === 'openai-compatible' && !other && isHostedService(ai.baseUrl));
   const local = ai.provider !== 'none' && !service;
-  const preset = presetFor(ai.baseUrl);
-  const program = ai.provider === 'openai-compatible' ? (preset?.id ?? 'other') : ai.provider;
+  const program = ai.provider !== 'openai-compatible' ? ai.provider : other ? 'other' : (presetFor(ai.baseUrl)?.id ?? 'other');
 
   const chooseProgram = (id: string) => {
+    setOther(id === 'other');
     if (id === 'built-in' || id === 'on-device') return changeAi({ provider: id });
     const server = LOCAL.find((one) => one.id === id);
     // One key is kept for all servers, so it must never be carried over to a different one.
     changeKey('');
-    changeAi({ provider: 'openai-compatible', baseUrl: server?.baseUrl ?? 'http://', model: server?.model ?? '' });
+    changeAi({ provider: 'openai-compatible', baseUrl: server?.baseUrl ?? '', model: server?.model ?? '' });
   };
   const firstProgram = import.meta.env.FIREFOX ? 'ollama' : isBrowserLanguageModelSupported() ? 'built-in' : 'on-device';
 
@@ -181,6 +192,7 @@ function AiSection({ settings, secrets, change, changeSecret, saved }: SetupPage
           name="ai"
           checked={service}
           onSelect={() => {
+            setOther(false);
             changeKey('');
             changeAi({ provider: 'openai-compatible', ...FIRST_SERVICE });
           }}

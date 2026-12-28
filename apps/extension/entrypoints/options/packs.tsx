@@ -2,38 +2,42 @@ import { browser } from '#imports';
 import { useEffect, useState } from 'preact/hooks';
 import { chromeSpeechAvailability, installChromeSpeech } from '@/lib/chrome-speech';
 import { sendMessage } from '@/lib/messages';
-import { installPack, isPackInstalled, removePack, type Pack } from '@/lib/packs';
+import { installPack, isPackInstalled, PACKS, removePack, type Pack } from '@/lib/packs';
+import { DOWNLOAD_ENDED, startDownload, useDownload } from './downloads';
+import { readAhead, useKept } from './kept';
 
 const CHANGED = 'glossa-packs';
 
+const installedKey = (pack: Pack) => `installed:${pack.id}`;
+
+export const readPacksAhead = () => Promise.all(PACKS.map((pack) => readAhead(installedKey(pack), isPackInstalled(pack))));
+
 /** Whether `pack` is installed; undefined while it's being checked. Follows installs and removals on the page. */
 export function usePackInstalled(pack: Pack): boolean | undefined {
-  const [installed, setInstalled] = useState<boolean>();
+  const [installed, setInstalled] = useKept<boolean | undefined>(installedKey(pack), undefined);
   useEffect(() => {
     const check = () => void isPackInstalled(pack).then(setInstalled);
     check();
     window.addEventListener(CHANGED, check);
-    return () => window.removeEventListener(CHANGED, check);
+    window.addEventListener(DOWNLOAD_ENDED, check);
+    return () => {
+      window.removeEventListener(CHANGED, check);
+      window.removeEventListener(DOWNLOAD_ENDED, check);
+    };
   }, [pack.id]);
   return installed;
 }
 
 export function PackRow({ pack, title, description }: { pack: Pack; title?: string; description?: string }) {
   const installed = usePackInstalled(pack);
-  const [progress, setProgress] = useState<number | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const key = `pack:${pack.id}`;
+  const { download, error } = useDownload(key);
+  const percent = Math.round((download?.done ?? 0) * 100);
 
   const install = () => {
-    setError(null);
-    setProgress(0);
     // Asked alongside the download; if declined, the popup asks again when it's needed.
     if (pack.permission && !import.meta.env.FIREFOX) void browser.permissions.request({ permissions: [pack.permission] }).catch(() => {});
-    installPack(pack, setProgress)
-      .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason)))
-      .finally(() => {
-        setProgress(null);
-        window.dispatchEvent(new Event(CHANGED));
-      });
+    startDownload(key, (onProgress) => installPack(pack, (fraction) => onProgress(fraction, 1)));
   };
   const remove = () => {
     if (!confirm(`Remove ${pack.name} from this computer? You can install it again later.`)) return;
@@ -58,13 +62,13 @@ export function PackRow({ pack, title, description }: { pack: Pack; title?: stri
           )}
         </span>
       </div>
-      {progress !== null && (
+      {download && (
         <div class="progress">
-          <progress max={100} value={Math.round(progress * 100)} />
-          <span class="muted">Downloading… {Math.round(progress * 100)}%</span>
+          <progress max={100} value={percent} />
+          <span class="muted">Downloading… {percent}%. Keep the settings open.</span>
         </div>
       )}
-      {progress === null && installed === true && (
+      {!download && installed === true && (
         <div class="row">
           <span class="ok">Installed.</span>
           <button class="button danger small-button" onClick={remove}>
@@ -72,7 +76,7 @@ export function PackRow({ pack, title, description }: { pack: Pack; title?: stri
           </button>
         </div>
       )}
-      {progress === null && installed === false && (
+      {!download && installed === false && (
         <div class="row">
           <button class="button" onClick={install}>
             Install ({pack.sizeMB} MB)
@@ -86,22 +90,13 @@ export function PackRow({ pack, title, description }: { pack: Pack; title?: stri
 
 /** Opt-in switch for Chrome's on-device speech recognition, and the one-time language pack download. */
 export function ChromeSpeechSetup({ enabled, language, onToggle }: { enabled: boolean; language: string; onToggle: (on: boolean) => void }) {
-  const [status, setStatus] = useState<string>();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const check = () => void chromeSpeechAvailability(language).then(setStatus);
-  useEffect(check, [language]);
+  const [status, setStatus] = useKept<string | undefined>(`chrome-speech:${language}`, undefined);
+  const key = `chrome-speech:${language}`;
+  const { download, error } = useDownload(key);
+  const busy = !!download;
+  useEffect(() => void chromeSpeechAvailability(language).then(setStatus), [language, busy]);
 
-  const install = () => {
-    setError(null);
-    setBusy(true);
-    installChromeSpeech(language)
-      .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason)))
-      .finally(() => {
-        setBusy(false);
-        check();
-      });
-  };
+  const install = () => startDownload(key, () => installChromeSpeech(language));
 
   return (
     <div class="pack">
@@ -115,7 +110,7 @@ export function ChromeSpeechSetup({ enabled, language, onToggle }: { enabled: bo
         Recognises the video’s sound on your device with the engine behind Live Caption. Needs a language pack of about 60 MB, downloaded
         once from Google when you press the button. Glossa never uses Chrome’s cloud recognizer: if the pack is missing, it stops.
       </span>
-      {enabled && !language && <p class="muted small">Pick a spoken language in the toolbar popup first.</p>}
+      {enabled && !language && <p class="muted small">Choose the language spoken in the videos above first.</p>}
       {enabled && language && status === 'unavailable' && <p class="muted small">Not available for this language or browser.</p>}
       {enabled && language && status === 'available' && <span class="ok">Language pack installed.</span>}
       {enabled && language && (status === 'downloadable' || status === 'downloading') && (

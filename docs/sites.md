@@ -11,7 +11,7 @@ Glossa doesn't run on other sites until you ask it to, so it needs no access to 
    the text; correct it in the toolbar if needed.
 
 Tick **Always on <site>** in the popup to start Glossa there by itself; the browser asks for access to that
-site. Remove sites under **Other sites** on the settings page.
+site. Remove sites under **Sites and shortcuts** on the settings page.
 
 **Stremio Web** (`web.stremio.com`) draws subtitles from files it downloads itself. Glossa reads those files
 and lists each one in its toolbar by language. The subtitle you pick in Stremio becomes Glossa's; one in your

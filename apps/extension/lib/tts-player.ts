@@ -50,7 +50,7 @@ export function speakWithPack(pieces: string[]): Promise<void> {
     worker = new Worker(browser.runtime.getURL('/tts-worker.js'));
     worker.onmessage = onReply;
     worker.onerror = (event) => {
-      waiting?.reject(new Error(`The offline voice stopped: ${event.message}`));
+      waiting?.reject(new Error(`The extra voice stopped: ${event.message}`));
       waiting = undefined;
       worker?.terminate();
       worker = undefined;

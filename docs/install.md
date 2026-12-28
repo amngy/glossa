@@ -43,7 +43,7 @@ yourself:
    temporary add-ons when it closes, so load it again after a restart; your settings and downloads are kept.
 
 The settings page opens when you install Glossa. Pick your native language, then open any YouTube video
-that has subtitles. In Firefox, also download your languages for the built-in translator: **Settings → Translation**.
+that has subtitles. In Firefox, also download your languages for the built-in translator: **Settings → Translation and AI**.
 
 Unless the desktop app set it up, Glossa doesn't update itself. To update in Chrome, Edge or Brave, replace the
 folder's contents with the new zip's and click the reload button on the extensions page.

@@ -3,7 +3,8 @@
 # Translation and AI options
 
 Everything is set up on the settings page. You can open it from the toolbar popup or from the gear icon
-under the subtitles.
+under the subtitles. Changes count as soon as you make them. For DeepL, an online AI service or a server, press
+**Connect and try it** once: the browser asks whether Glossa may reach it, and you see whether it works.
 
 **Translation** is used for word cards, and for lines when YouTube has no translation of its own. If you pick
 DeepL or an AI model, lines are translated with it even when YouTube has a translation, since YouTube's machine
@@ -12,7 +13,7 @@ translation often misses the point (Japanese especially); YouTube's version show
 | Option | Cost | Notes |
 | --- | --- | --- |
 | Built in, in Chrome or Edge 138+ (default) | Free | The browser's own translator, on your device. Downloads a language pack the first time you use a language pair. |
-| Built in, in Firefox, LibreWolf and the [desktop app](../apps/desktop/README.md#the-built-in-translator) (default there) | Free | Runs on your computer with the models Mozilla makes for Firefox, about 55 languages. Each is a download of 11 to 50 MB, once: in Firefox, press Download in Settings → Translation. |
+| Built in, in Firefox, LibreWolf and the [desktop app](../apps/desktop/README.md#the-built-in-translator) (default there) | Free | Runs on your computer with the models Mozilla makes for Firefox, about 55 languages. Each is a download of 11 to 50 MB, once: in Firefox, press Download in Settings → Translation and AI. |
 | [LibreTranslate](https://libretranslate.com) | Free if you host it | Open source. Run it with `docker run -p 5000:5000 libretranslate/libretranslate`, or use any instance. |
 | [DeepL](https://www.deepl.com/pro-api) | Free tier: 500k characters per month | High quality. Needs an API key. |
 | AI model | Depends on the model | Uses the model you set up below. Good with slang and context. |
@@ -28,10 +29,12 @@ the conversation as a whole (table below). The
 other translators get a sentence that runs over two or three subtitles as a whole, and Glossa divides the
 translation over them.
 
+In the settings, choose **On this computer** or **With an online service**, then the model or the service.
+
 | Option | Cost | Notes |
 | --- | --- | --- |
 | Built into the browser | Free, on your device | Chrome's own model (Gemini Nano). Chrome 138+ on a computer with 22 GB free disk space and a GPU with more than 4 GB of memory or 16 GB of RAM. Writes English, Spanish, Japanese, German and French. |
-| Glossa's on-device model | Free, on your device | Downloads [Qwen3.5](https://huggingface.co/Qwen) once and runs it on your graphics card with [WebLLM](https://github.com/mlc-ai/web-llm), even offline. Pick Standard (1.1 GB, recommended), Large (2.4 GB, needs about 4 GB of GPU memory) or Best (5.1 GB, needs about 8 GB). Chrome and Edge only: it needs WebGPU, which LibreWolf turns off and Firefox doesn't have everywhere. |
+| Glossa's on-device model | Free, on your device | Downloads [Qwen3.5](https://huggingface.co/Qwen) once and runs it on your graphics card with [WebLLM](https://github.com/mlc-ai/web-llm), even offline. Standard is 1.1 GB; under **Other sizes** there are Large (2.4 GB, needs about 4 GB of GPU memory) and Best (5.1 GB, needs about 8 GB). Chrome and Edge only: it needs WebGPU, which LibreWolf turns off and Firefox doesn't have everywhere. |
 | Claude (Anthropic) | Pay per use | Paste an API key from [console.anthropic.com](https://console.anthropic.com). Defaults to Claude Sonnet 5.6. The best explanations, at about $0.002 each. |
 | ChatGPT, Gemini, DeepSeek and others | Mostly pay per use | OpenAI, Google Gemini, DeepSeek, Mistral, Groq or OpenRouter. Pick the service, open the link to its page for API keys and paste the key. A ChatGPT subscription doesn't include one. |
 | Ollama or LM Studio | Free if you run it | [Ollama](https://ollama.com) (`http://localhost:11434`), [LM Studio](https://lmstudio.ai) (`http://localhost:1234/v1`) or any other OpenAI-compatible server. **Find my models** lists what's installed. Good models: `gemma4:e4b` (best in our Japanese test), `qwen3.5:9b` or `qwen3.5:4b`. |

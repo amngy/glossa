@@ -42,6 +42,6 @@ export function noVoice(lang: string, pack: boolean): { message: string; page?: 
   const language = languageName(lang);
   const steps = whereToAddVoice(language);
   return pack
-    ? { message: `Your computer has no ${language} voice. Install Glossa’s offline voice, or add one ${steps}.`, page: 'packs' }
+    ? { message: `Your computer has no ${language} voice. Install Glossa’s extra voice, or add one ${steps}.`, page: 'watching' }
     : { message: `Your computer has no ${language} voice. Add one ${steps}.` };
 }

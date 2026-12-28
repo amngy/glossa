@@ -1,15 +1,16 @@
 import { browser } from '#imports';
 import { languageName } from '@glossa/core';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect } from 'preact/hooks';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import { PARAKEET_EUROPEAN, PARAKEET_JAPANESE, SPEECH_PACKS, understands, WHISPER_BASE } from '@/lib/packs';
 import type { Settings } from '@/lib/settings';
 import { clearTranscripts, MAX_TRANSCRIPTS, watchTranscriptCount } from '@/lib/transcript-store';
 import { Field, More, Section, Switch } from './field';
+import { useKept } from './kept';
 import { ChromeSpeechSetup, CompanionSetup, PackRow, usePackInstalled } from './packs';
 
 function SavedTranscripts() {
-  const [count, setCount] = useState(0);
+  const [count, setCount] = useKept('transcripts', 0);
   useEffect(() => watchTranscriptCount(setCount), []);
   return (
     <div class="row">
@@ -61,7 +62,10 @@ export function SpeechPage({ settings, change }: { settings: Settings; change: (
   const language = settings.spokenLanguage;
   const best = [PARAKEET_EUROPEAN, PARAKEET_JAPANESE].find((pack) => language && understands(pack, language));
   const others = SPEECH_PACKS.filter((pack) => !language || (pack !== best && pack !== WHISPER_BASE));
+  // The list never changes, so the hooks run in the same order each time.
+  const installed = SPEECH_PACKS.filter((pack) => usePackInstalled(pack));
   const used =
+    others.some((pack) => installed.includes(pack)) ||
     settings.lookAhead || settings.companion || settings.chromeSpeech || settings.showPreviousTranslation || settings.sourceGloss !== 'pending';
   return (
     <>

@@ -35,8 +35,8 @@ browser:
 - **A video's sound**, if you transcribe it, is recognised on your device, never sent, and never saved. In Firefox,
   Glossa takes it from the video in the page; in Chrome and Edge, from the tab.
 - **YouTube**: Glossa reads the caption files the YouTube player already downloads, and, with
-  "transcribe ahead" on, the audio it already downloaded. Neither is a new request.
-- **The server of a video file**, only with "transcribe ahead" on and only after you start transcribing a page
+  "Write lines before they're spoken" on, the audio it already downloaded. Neither is a new request.
+- **The server of a video file**, only with "Write lines before they're spoken" on and only after you start transcribing a page
   that plays a plain MP4 file and allow access to that server: Glossa downloads the file's index and the
   audio ahead of the playhead from it (see [Subtitles from sound](sound-and-packs.md#subtitles-from-sound)). Nothing is sent
   to it but the requests for those parts of the file.
@@ -52,7 +52,7 @@ title's playlist and the subtitle pieces of up to two languages, from the addres
 was given.
 
 Transcripts of YouTube videos you transcribed (the video ID and the lines) stay in the same storage, for the
-last 30 videos, until you delete them in Settings → Optional packs.
+last 30 videos, until you delete them in Settings → Videos without subtitles → More options.
 
 The [desktop app](install.md#desktop-app-windows) sends the same requests to the same services and keeps API keys in your
 system's credential store. The PC's sound is recognised on your computer and is never saved or sent. The recognised lines, with the history of them, are kept
@@ -73,5 +73,5 @@ folder. The browser itself starts the app's program to read and write it (native
 network connection and no port that a website could reach. Only Glossa's extension is let in.
 
 API keys stay in your browser's extension storage on this device. They aren't synced, and only Glossa's
-background script and its settings page read them. Glossa asks for permission to reach a server only when you save a setting
-that uses it.
+background script and its settings page read them. Glossa asks for permission to reach a server only when you press
+**Connect and try it** or another button that needs it.

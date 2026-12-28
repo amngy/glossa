@@ -226,7 +226,7 @@ export function WordCard({ card, state, controller }: { card: CardState; state: 
 
       {card.speechError && (
         <p role="alert">
-          <CardError {...card.speechError} label="Get the offline voice" controller={controller} />
+          <CardError {...card.speechError} label="Get the extra voice" controller={controller} />
         </p>
       )}
 
