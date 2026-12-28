@@ -85,6 +85,13 @@ export class YouTubeController extends SubtitleController {
   /** The video whose audio track is encrypted (DRM), so look-ahead can't decode it. */
   private protectedVideo: string | null = null;
 
+  // In Firefox, YouTube often drops a `currentTime` set while the video is paused and plays on from the old
+  // place; its own API seeks. The time is set as well, so the overlay is at the new line right away.
+  override seek = (video: HTMLVideoElement, seconds: number): void => {
+    video.currentTime = seconds;
+    this.postToPage({ type: 'seek', seconds });
+  };
+
   protected onStart(): void {
     this.store.set({ canLoadFile: true });
     this.ctx.addEventListener(window, 'message', (event) => this.onPageMessage(event));
