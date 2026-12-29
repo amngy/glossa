@@ -105,8 +105,6 @@ struct Api {
     frames: unsafe extern "C" fn(Handle) -> i64,
     first_kept: unsafe extern "C" fn(Handle) -> i64,
     probabilities: unsafe extern "C" fn(Handle, *mut f32, usize) -> i32,
-    /// Keeps the functions above loaded.
-    _library: Library,
 }
 
 impl Api {
@@ -121,7 +119,7 @@ impl Api {
                 *library.get(concat!($name, "\0").as_bytes()).map_err(|e| describe(&e))?
             };
         }
-        Ok(Self {
+        let api = Self {
             create: symbol!("nemo_speech_diar_create"),
             last_error: symbol!("nemo_speech_asr_last_error"),
             speakers: symbol!("nemo_speech_diar_num_speakers"),
@@ -132,8 +130,10 @@ impl Api {
             frames: symbol!("nemo_speech_diar_frame_count"),
             first_kept: symbol!("nemo_speech_diar_frame_probs_start"),
             probabilities: symbol!("nemo_speech_diar_frame_probs"),
-            _library: library,
-        })
+        };
+        // It stays loaded until the process ends, like the model: unloading it under the model crashed on Windows.
+        std::mem::forget(library);
+        Ok(api)
     }
 
     fn check(&self, status: i32) -> Result<(), String> {
