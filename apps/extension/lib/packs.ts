@@ -27,6 +27,10 @@ export interface Pack {
   license?: { name: string; url: string };
   /** An optional permission the pack's feature needs; Settings asks for it when the pack is installed. */
   permission?: 'tabCapture';
+  /** Sites Glossa needs access to for the download: ones that don't allow it by themselves. Asked at Install. */
+  origins?: readonly string[];
+  /** An earlier version of this pack. It's used until this one is installed, which removes it. */
+  replaces?: Pack;
   /** The languages a speech pack understands, where it's not nearly all of them. */
   languages?: readonly string[];
 }
@@ -71,10 +75,11 @@ function parakeetPack(id: string, name: string, description: string, repo: strin
   };
 }
 
-export const PARAKEET_EUROPEAN = parakeetPack(
+/** The European pack up to 0.7: NVIDIA's Parakeet v3. No longer offered, but used where it's installed. */
+export const PARAKEET_V3 = parakeetPack(
   'parakeet-european',
   'Speech recognition (European languages)',
-  'The best choice for 25 European languages, such as English, German, Spanish and Hungarian: a third of the small models’ mistakes, and faster. Uses up to 1.8 GB of memory while it runs.',
+  'An older version of the pack for European languages.',
   'sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8',
   '1b9656b62082e659d631466eedad15e7fa75b2e0',
   'parakeet-tdt-0.6b-v3',
@@ -86,6 +91,31 @@ export const PARAKEET_EUROPEAN = parakeetPack(
     ['tokens.txt', 93939, 'd58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d'],
   ],
 );
+
+/**
+ * Parakeet Ultra: Parakeet v3, trained further by Moondream (about one wrong word in seven fewer). Its files are
+ * made in the same layout by scripts/build-ultra-model.py and offered from this repository's "parakeet-ultra"
+ * release, which .github/workflows/speech-models.yml fills.
+ */
+export const PARAKEET_EUROPEAN: Pack = {
+  ...PARAKEET_V3,
+  id: 'parakeet-ultra',
+  description:
+    'The best choice for 25 European languages, such as English, German, Spanish and Hungarian: far fewer mistakes than the small models, and faster. Uses up to 1.8 GB of memory while it runs.',
+  sizeMB: 630,
+  host: 'github.com',
+  baseUrl: 'https://github.com/amngy/glossa/releases/download/parakeet-ultra/',
+  // GitHub sends no CORS headers, so Glossa needs access to it, and to where it keeps the files of a release.
+  origins: ['https://github.com/*', 'https://*.githubusercontent.com/*'],
+  license: { name: 'CC BY 4.0, NVIDIA and Moondream', url: 'https://github.com/amngy/glossa/releases/tag/parakeet-ultra' },
+  files: [
+    { name: 'encoder.int8.onnx', bytes: 611664770, sha256: '15d0d9ba78b5ba007e1bf5ac9ac075dc8b401c2d4819eb6bffd7e29642deb01c' },
+    { name: 'decoder.int8.onnx', bytes: 11846904, sha256: '3a566e020a2268341e7c6c0caacd9edb04f5888351e61ab502fabf636c4aebf9' },
+    { name: 'joiner.int8.onnx', bytes: 6355872, sha256: '243102df8a2a3bf8e7c6d1a4215283e5fa04428b8067e93c864824b10beb7ec3' },
+    { name: 'tokens.txt', bytes: 93939, sha256: 'd58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d' },
+  ],
+  replaces: PARAKEET_V3,
+};
 
 export const PARAKEET_JAPANESE = parakeetPack(
   'parakeet-japanese',
@@ -154,7 +184,7 @@ export const PICTURE_READER: Pack = {
 };
 
 /** Best first: the first installed one that knows the language is used for speech recognition. */
-export const SPEECH_PACKS: readonly Pack[] = [PARAKEET_EUROPEAN, PARAKEET_JAPANESE, WHISPER_BASE, WHISPER_TINY];
+export const SPEECH_PACKS: readonly Pack[] = [PARAKEET_EUROPEAN, PARAKEET_V3, PARAKEET_JAPANESE, WHISPER_BASE, WHISPER_TINY];
 
 const VOICE_REPO = 'https://huggingface.co/open-world-group/Supertonic-3-ONNX';
 const VOICE_REVISION = '0642207fc25f1a390cde0d7a4536de477d372b4a';
@@ -283,6 +313,7 @@ export async function installPack(pack: Pack, onProgress: (fraction: number) => 
     }
     await withStore('readwrite', (store) => {
       for (const { file, value } of values) store.put(value, keyOf(pack, file.name));
+      if (pack.replaces) deleteAll(store, pack.replaces);
     });
   } catch (error) {
     await withStore('readwrite', (store) => deleteAll(store, pack)).catch(() => {});

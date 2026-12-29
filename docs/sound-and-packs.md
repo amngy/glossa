@@ -62,7 +62,7 @@ offline afterwards. Remove them in the same place.
 | Pack | Size | From | For |
 | --- | --- | --- | --- |
 | Japanese readings | 17 MB | jsDelivr | Furigana and romaji |
-| Speech recognition (European languages) | 672 MB | Hugging Face | Most European languages |
+| Speech recognition (European languages) | 630 MB | GitHub | Most European languages |
 | Speech recognition (Japanese) | 656 MB | Hugging Face | Japanese |
 | Speech recognition (tiny) | 44 MB | Hugging Face | Nearly all languages |
 | Speech recognition (base) | 80 MB | Hugging Face | The same, more accurate |
@@ -71,10 +71,18 @@ offline afterwards. Remove them in the same place.
 Your system's own voices are used first. On Windows, add one under **Settings → Time & language → Speech → Add
 voices**, then restart the browser.
 
-**Licences.** The European and Japanese packs are NVIDIA's
-[Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) and
-[Parakeet TDT-CTC 0.6B Japanese](https://huggingface.co/nvidia/parakeet-tdt_ctc-0.6b-ja) (CC BY 4.0), converted by
-the [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) project. The tiny and base packs are OpenAI's Whisper.
+**The European pack** is [Parakeet Ultra](https://huggingface.co/moondream/parakeet-ultra): NVIDIA's Parakeet v3,
+trained further by Moondream. Glossa makes its files 8 bit ([how](../scripts/build-ultra-model.py)) and offers them
+from its own [release page](https://github.com/amngy/glossa/releases/tag/parakeet-ultra), so the browser asks once for
+access to GitHub. If you installed the pack with Glossa 0.7 or older, it keeps working, and the settings offer the
+update.
+
+**Licences.** The European pack is Parakeet Ultra by [Moondream](https://huggingface.co/moondream/parakeet-ultra),
+based on NVIDIA's [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), from
+[Olicorne's ONNX export](https://huggingface.co/Olicorne/parakeet-tdt-0.6b-v3-ultra-onnx)
+([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); Glossa's change: split and quantized to 8 bit). The
+Japanese pack is NVIDIA's [Parakeet TDT-CTC 0.6B Japanese](https://huggingface.co/nvidia/parakeet-tdt_ctc-0.6b-ja)
+(CC BY 4.0), converted by the [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) project. The tiny and base packs are OpenAI's Whisper.
 The extra voice is Supertone's [Supertonic 3](https://huggingface.co/open-world-group/Supertonic-3-ONNX), in a
 third-party repackaging, under OpenRAIL-M: it restricts some uses and isn't an open-source licence. Speech is
 found with [Silero VAD](https://github.com/snakers4/silero-vad) (MIT).
