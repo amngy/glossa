@@ -63,7 +63,7 @@ export class DesktopController extends SubtitleController {
     const width = window.innerWidth;
     const height = window.innerHeight;
     const { settings, playerHeight } = this.store.get();
-    const bottom = height - controlsAllowance(height) - (settings.subtitlePosition / 100) * height;
+    const bottom = height - Math.max(0, controlsAllowance(height) + (settings.subtitlePosition / 100) * height);
     const near = Math.abs(x - width / 2) < width * 0.35 && y < bottom + 40 && y > bottom - Math.max(180, playerHeight * 0.22);
     const recent = this.player.paused || performance.now() - this.lastLineAt < RECENT_LINE_MS;
     if (near && recent) this.pointerUntil = performance.now() + POINTER_IDLE_MS;
@@ -94,6 +94,7 @@ export class DesktopController extends SubtitleController {
       box: box && box.width === width && box.height === height ? box : { left: 0, top: 0, width, height },
       playerHeight: height,
       controlsHeight: controlsAllowance(height),
+      toScreenEdge: true,
       controlsVisible: now < this.pointerUntil || now < this.messageUntil || (this.reviewing && player.paused),
     });
     // The controller only reads `currentTime`, `paused`, `playbackRate`, `play` and `pause` here.

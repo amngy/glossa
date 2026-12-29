@@ -24,11 +24,12 @@ Only when you press the button. These servers see the download and nothing else.
 | Hugging Face | Glossa's on-device AI model, speech packs, the extra voice |
 | jsDelivr | Japanese readings pack |
 | PyPI, Hugging Face, GitHub | Installing the desktop companion |
-| GitHub, Hugging Face | Desktop app: speech engine, speech model and the two optional models |
+| GitHub, Hugging Face | Desktop app: speech engine, speech model and the optional models (for Japanese also the program that runs it) |
 
 ## Sound, subtitles and video sites
 
-- **Transcribed sound** is recognised on your computer. It's never sent or saved. The desktop companion gets it
+- **Transcribed sound** is recognised on your computer. It's never sent or saved, also with **Always on YouTube**, which
+  is off until you turn it on. The desktop companion gets it
   on your computer, not over the network. Chrome's cloud recognition is never used.
 - **Reading words aloud** happens on your computer. Voices that send text to an online service are never used.
 - **YouTube and Stremio:** Glossa reads what the player already downloaded. No new requests.

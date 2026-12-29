@@ -1,4 +1,4 @@
-import { GLOSS_SYSTEM_PROMPT, buildGlossPrompt, tutorSystemPrompt, buildExplainPrompt, linesPrompt, takesLines, translationPrompt } from './prompts';
+import { glossSystemPrompt, buildGlossPrompt, tutorSystemPrompt, buildExplainPrompt, linesPrompt, takesLines, translationPrompt } from './prompts';
 import type { ChatModel, ExplainRequest, Explainer, GlossRequest, LinesRequest, TranslationRequest, Translator } from './types';
 
 /**
@@ -98,6 +98,11 @@ export function parseLinesReply(reply: string, count: number): string[] | null {
 
 const NUMBERED = /^\s*(\d+)\s*[.):：、]\s*(.*)$/;
 
+const GLOSS_LABEL = /^gloss(?:es)?\s*[:：]\s*/i;
+
+/** Small models add grammar notes, often in English: "friend (object)", "Video (Akk.)". */
+const withoutNote = (gloss: string) => gloss.replace(/(\S)\s*[(（][^()（）]*[)）]$/, '$1');
+
 /**
  * The gloss of each piece from a numbered reply, in the pieces' order; '' where the reply has no line
  * for a piece. A reply for a single piece may leave out the number.
@@ -114,12 +119,13 @@ export function parseGlossReply(reply: string, chunks: readonly string[]): strin
     const index = Number(match[1]) - 1;
     if (index < 0 || index >= count || glosses[index]) continue;
     // The model sometimes repeats the piece: "1. 駅で → at the station" or "1. 駅で (at the station)".
-    let text = match[2]!;
+    // A small model may put the prompt's own word in front: "1. gloss: at the station".
+    let text = match[2]!.replace(GLOSS_LABEL, '');
     const chunk = chunks[index]!;
     if (text.startsWith(chunk)) text = text.slice(chunk.length).replace(/^\s*(?:→|->|=|:|-|–)?\s*/, '').replace(/^\((.*)\)$/, '$1');
-    glosses[index] = cleanTranslation(text);
+    glosses[index] = withoutNote(cleanTranslation(text));
   }
-  if (!numbered && count === 1 && lines.length > 0) glosses[0] = cleanTranslation(lines.join(' '));
+  if (!numbered && count === 1 && lines.length > 0) glosses[0] = withoutNote(cleanTranslation(lines.join(' ').replace(GLOSS_LABEL, '')));
   return glosses;
 }
 
@@ -133,7 +139,7 @@ export class LlmGlosser {
 
   async gloss(request: GlossRequest, signal?: AbortSignal): Promise<string[]> {
     if (request.chunks.length === 0) return [];
-    const reply = await this.model.complete(GLOSS_SYSTEM_PROMPT, buildGlossPrompt(request), {
+    const reply = await this.model.complete(glossSystemPrompt(request.to), buildGlossPrompt(request), {
       signal,
       languages: { input: [request.from], output: request.to },
       temperature: TRANSLATION_TEMPERATURE,

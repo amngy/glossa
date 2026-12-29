@@ -1,6 +1,7 @@
 import { browser, type ContentScriptContext } from '#imports';
 import {
   addTranscribedCues,
+  encodePcm,
   BrowserTranslator,
   endsSentence,
   HeardSpans,
@@ -8,7 +9,8 @@ import {
   joinSentences,
   joinText,
   lineLength,
-  LONGEST_LINE,
+  splitCue,
+  lineLimits,
   MediaClock,
   placeSpokenLines,
   baseLanguage,
@@ -45,9 +47,9 @@ import { downloadPage, downloadsInSettings } from '@/lib/local-translator';
 import { sendMessage } from '@/lib/messages';
 import { noVoice, speak as speakAloud } from '@/lib/speech';
 import { hearVideo } from '@/lib/page-audio';
-import { MAX_SUBTITLE_POSITION, updateSettings, watchSettings, type Settings, type TranslationDisplay } from '@/lib/settings';
+import { MAX_SUBTITLE_POSITION, SCREEN_EDGE_POSITION, updateSettings, watchSettings, type Settings, type TranslationDisplay } from '@/lib/settings';
 import type { Store } from '@/lib/store';
-import { loadTranscript, saveTranscript } from '@/lib/transcript-store';
+import { loadTranscript, saveTranscript, watchTranscriptCount } from '@/lib/transcript-store';
 import { getKnown, getVocab, saveWord, setKnown, vocabKey, watchKnown, watchVocab } from '@/lib/vocab-store';
 import type { CardAnchor, CardState, GlossPiece, LineTranslation, OverlayState, TrackOption, WordPosition } from './state';
 import { findWord, positionOf, wordForKey } from './word-focus';
@@ -66,6 +68,8 @@ const TRANSLATION_DISPLAY_ORDER: TranslationDisplay[] = ['show', 'blur', 'hide']
 const LINGER_SECONDS = 2;
 /** Recognised lines arrive after they're spoken, so the last one stays up this long, until the next is heard. */
 const TRANSCRIPT_LINGER_SECONDS = 4;
+const LISTENING_NOTICE = 'Listening. Lines show up a few seconds after they’re spoken.';
+const CLICK_NOTICE = 'Click the page once, so that Glossa can hear the video.';
 /** Transcribed lines up to this far ahead of the playhead are translated as soon as they arrive. */
 const TRANSLATE_AHEAD_SECONDS = 60;
 /** Lines of a subtitle track that start this soon are translated while the video plays, so they're there on time. */
@@ -82,11 +86,6 @@ const AHEAD_RETRY_MS = 10_000;
  * (joinSentences' 1.5 s) plus the half second before the first partial arrives.
  */
 const SENTENCE_GAP = 2;
-/**
- * While lines show up word by word, a line longer than this moves up when the next one starts, even in the
- * middle of a sentence. Shorter ones go on in place, so that not every pause starts a new line.
- */
-const LONGEST_START = LONGEST_LINE / 2;
 /** The finished line before the live one stays above it for this many seconds. */
 export const PREVIOUS_LINE_SECONDS = 8;
 /** At most one live translation per this many ms, so the translation doesn't change with every word. */
@@ -113,6 +112,8 @@ const FRAME_MS = 17;
 const PLAYING_REST_MS = 100;
 /** The same while nothing plays or no lines are shown. */
 const REST_MS = 250;
+/** How often the page is looked at while its tab is in the background. */
+const HIDDEN_REST_MS = 100;
 /** How long every frame is looked at after something moved, for a player that slides or resizes into its new place. */
 export const MOVING_MS = 500;
 /** How long the mouse can be off the subtitles (say, crossing to the toolbar) before they count as left. */
@@ -164,7 +165,13 @@ export abstract class SubtitleController {
   protected transcript: SubtitleTrack | null = null;
   /** The recognised lines as the engine cut them, at pauses. */
   private spoken: Cue[] = [];
+  /** Those of `spoken` that come from an earlier visit. Heard again, they're replaced. */
+  private restored = new Set<Cue>();
+  /** The video's time when the last recognised line arrived. */
+  private lineArrived = 0;
   protected transcribing = false;
+  /** Transcription started without the viewer asking for this video (`autoTranscribe`). */
+  protected startedByItself = false;
   /** Off from `clearTranscript` until the next `listening`, so lines from the last video's recogniser are dropped. */
   private takingLines = false;
   private liveLine: LiveLine | null = null;
@@ -184,7 +191,7 @@ export abstract class SubtitleController {
   private liveBusy = false;
   private liveEndTimer: number | undefined;
   /** Translations shown while a line's own translation loads, by cue index. */
-  private readonly drafts = new Map<number, string>();
+  private readonly drafts = new Map<number, { draft: string; covers?: string }>();
   /** Lines waiting for the AI model. */
   private readonly lineQueue = new LineQueue({ together: LINES_TOGETHER, parallel: 2 }, () => this.currentLine(), (lines) => this.translateTogether(lines), (line) => !isPartOfSentence(this.store.get().track?.cues ?? [], line));
   /** Where the video was when the lines ahead were last looked at. */
@@ -199,9 +206,10 @@ export abstract class SubtitleController {
   private glossBusy = false;
   private glossRetryAt = 0;
   protected readonly clock = new MediaClock();
-  private lastClockSample = 0;
+  private lastClockSample = { at: 0, time: 0, ad: false };
   /** What was already listened to; replaying it shows the lines Glossa has instead of recognising them again. */
   private readonly heard = new HeardSpans();
+  /** Also set during an ad, which isn't the video's speech either. */
   private replaying = false;
   /** Look-ahead (#44): the stretches whose audio is recognised, so playback can wait where the next line isn't. */
   private readonly recognised = new HeardSpans();
@@ -212,6 +220,9 @@ export abstract class SubtitleController {
   /** Set while the page rests until the next look at it. */
   private restTimer: number | undefined;
   private everyFrameUntil = 0;
+  /** The next look at the page: one of these, or `restTimer`. */
+  private frame = 0;
+  private hiddenTimer: number | undefined;
 
   constructor(
     protected readonly ctx: ContentScriptContext,
@@ -232,6 +243,12 @@ export abstract class SubtitleController {
     const setKnownKeys = (keys: string[]) => this.store.set({ knownKeys: new Set(keys) });
     const unwatchKnown = watchKnown(setKnownKeys);
     void getKnown().then(setKnownKeys);
+    let transcripts = 0;
+    const unwatchTranscripts = watchTranscriptCount((count) => {
+      // Deleted in the settings: this page would save its lines again with the next one.
+      if (count === 0 && transcripts > 0) this.forgetTranscript();
+      transcripts = count;
+    });
     const onAsr = (message: unknown) => {
       if (isAsrEnvelope(message)) this.onAsrEvent(message.event);
     };
@@ -241,6 +258,7 @@ export abstract class SubtitleController {
       unwatchSettings();
       unwatchVocab();
       unwatchKnown();
+      unwatchTranscripts();
       unsubscribe();
       clearTimeout(this.restTimer);
       browser.runtime.onMessage.removeListener(onAsr);
@@ -253,7 +271,15 @@ export abstract class SubtitleController {
     this.ctx.addEventListener(window, 'pointermove', () => this.wake(), { capture: true, passive: true });
 
     this.store.set({ browserTranslatorMissing: !isBrowserTranslatorSupported() });
-    this.ctx.addEventListener(document, 'visibilitychange', () => document.visibilityState === 'visible' && this.retryDownloaded());
+    this.ctx.addEventListener(document, 'visibilitychange', () => {
+      if (!document.hidden) this.retryDownloaded();
+      // A frame asked for before wouldn't come.
+      if (this.restTimer === undefined) {
+        cancelAnimationFrame(this.frame);
+        clearTimeout(this.hiddenTimer);
+        this.nextFrame();
+      }
+    });
     this.onStart();
     this.nextFrame();
   }
@@ -272,9 +298,14 @@ export abstract class SubtitleController {
    * the more there are, which slowed the page down with every minute.
    */
   private nextFrame(): void {
-    requestAnimationFrame(() => {
+    const look = () => {
+      cancelAnimationFrame(this.frame);
+      clearTimeout(this.hiddenTimer);
       if (!this.ctx.isInvalid) this.tick();
-    });
+    };
+    // A tab in the background gets no frames, but plays on: an ad that starts or ends there mustn't be missed.
+    if (document.hidden) this.hiddenTimer = window.setTimeout(look, HIDDEN_REST_MS);
+    else this.frame = requestAnimationFrame(look);
   }
 
   /** Site-specific setup, run once from `start`. */
@@ -333,6 +364,9 @@ export abstract class SubtitleController {
   /** Called when speech recognition starts, so a site can leave its own tracks alone. */
   protected onTranscriptionStart(): void {}
 
+  /** Called when another tab is transcribed instead of this one. */
+  protected onListeningTaken(): void {}
+
   /** Where this video's recognised lines are saved, or null to not save them (the default). */
   protected transcriptCacheKey(): string | null {
     return null;
@@ -343,7 +377,8 @@ export abstract class SubtitleController {
     const key = this.transcriptCacheKey();
     const saved = key && (await loadTranscript(key));
     if (!saved || this.transcript || this.transcriptCacheKey() !== key) return false;
-    this.spoken = saved.spoken;
+    // Lines saved by an older Glossa can be far longer than a line now gets.
+    this.spoken = saved.spoken.flatMap((cue) => splitCue(cue, saved.lang));
     this.transcript = { lang: saved.lang, label: 'Transcribed audio', cues: joinSentences(saved.spoken) };
     // Speech between saved lines was recognised too (or was silence); only stretches never heard are waited for.
     let from = saved.spoken[0]?.start;
@@ -354,6 +389,7 @@ export abstract class SubtitleController {
         from = next?.start;
       }
     });
+    this.restored = new Set(this.spoken);
     return true;
   }
 
@@ -373,6 +409,8 @@ export abstract class SubtitleController {
     this.takingLines = false;
     this.transcript = null;
     this.spoken = [];
+    this.restored.clear();
+    this.lineArrived = 0;
     this.heard.clear();
     this.replaying = false;
     this.recognised.clear();
@@ -380,6 +418,27 @@ export abstract class SubtitleController {
     this.stopWaiting();
     this.endLiveLine();
     this.store.set({ wordByWord: false });
+  }
+
+  /** After the saved transcripts were deleted: forgets this video's lines, and hears again what it had heard. */
+  private forgetTranscript(): void {
+    if (!this.transcriptCacheKey()) return;
+    this.heard.clear();
+    this.recognised.clear();
+    this.forgetLines();
+  }
+
+  /**
+   * The lines without those of an earlier visit whose stretch was listened to again, up to `end`. What an older
+   * Glossa saved can hold an ad's lines, which would keep the video's own ones out.
+   */
+  private withoutReheard(end: number): Cue[] {
+    if (this.restored.size === 0) return this.spoken;
+    return this.spoken.filter((cue) => {
+      if (!this.restored.has(cue) || cue.end > end || !this.heard.covers((cue.start + cue.end) / 2)) return true;
+      this.restored.delete(cue);
+      return false;
+    });
   }
 
   /** Forgets the recognised lines and goes on listening. */
@@ -429,6 +488,8 @@ export abstract class SubtitleController {
   private onPartialText(text: string): void {
     const { trackKey, track } = this.store.get();
     if (trackKey !== TRANSCRIPT_KEY || !track) return;
+    // Lines of a later part are there already (after going back, or from an earlier visit): the live line goes after the last one.
+    if (this.video && (track.cues.at(-1)?.start ?? 0) > this.time(this.video)) return;
     // The last line ended without text; this is the next one.
     if (this.liveEndTimer !== undefined) this.endLiveLine();
     if (!this.liveLine) {
@@ -443,7 +504,7 @@ export abstract class SubtitleController {
       if (this.livePrevious !== undefined) this.ensureLineTranslation(this.livePrevious);
     }
     const spoken = text.trim();
-    if (this.liveBefore && lineLength(this.liveBefore) + lineLength(spoken) > LONGEST_LINE) {
+    if (this.liveBefore && lineLength(this.liveBefore) + lineLength(spoken) > lineLimits(this.liveLineLang()).line) {
       // Too long for one line: what was there before moves up, as it will once this one is finished.
       this.liveBefore = '';
       this.livePrevious = track.cues.length - 1;
@@ -491,17 +552,26 @@ export abstract class SubtitleController {
     next();
   }
 
+  private liveLineLang(): string {
+    return this.store.get().track?.lang ?? '';
+  }
+
   /** The last recognised line, if it ended just now without finishing its sentence. */
   private openSentence(): string {
     const last = this.transcript?.cues.at(-1);
     const time = this.video ? this.time(this.video) : undefined;
-    if (!last || time === undefined || endsSentence(last.text) || lineLength(last.text) > LONGEST_START || time - last.end > SENTENCE_GAP) return '';
+    if (!last || time === undefined || endsSentence(last.text) || lineLength(last.text) > lineLimits(this.liveLineLang()).start(last.text) || time - last.end > SENTENCE_GAP) return '';
     return last.text;
   }
 
-  /** The recognised lines as shown: those that show up word by word finish the way they were shown. */
-  private joinSpoken(): Cue[] {
-    return joinSentences(this.spoken, this.store.get().wordByWord ? { maxFirst: LONGEST_START, maxSeconds: 30 } : {});
+  /**
+   * The recognised lines as shown: those that show up word by word finish the way they were shown. While lines
+   * show up word by word, a line past its start length moves up when the next one begins, even in the middle of a
+   * sentence. Shorter ones go on in place, so that not every pause starts a new line.
+   */
+  private joinSpoken(lang: string): Cue[] {
+    const { start, line } = lineLimits(lang);
+    return joinSentences(this.spoken, this.store.get().wordByWord ? { maxFirst: start, maxLength: line, maxSeconds: 30 } : {});
   }
 
   /** Whether there's a translator to ask at all: some browsers have none built in. */
@@ -541,7 +611,7 @@ export abstract class SubtitleController {
     const now = this.video ? this.time(this.video) : 0;
     const context = subtitleContext([...earlier, { start: now, end: now, text }], earlier.length, { after: 0 });
     return this.translate(text, track.lang, { context }).then(
-      (value) => this.liveGeneration === generation && this.setLineTranslation(LIVE_INDEX, { state: 'done', value }),
+      (value) => this.liveGeneration === generation && this.setLineTranslation(LIVE_INDEX, { state: 'done', value, covers: text }),
       (error: unknown) =>
         this.liveGeneration === generation && this.setLineTranslation(LIVE_INDEX, { state: 'error', message: errorMessage(error) }),
     );
@@ -562,28 +632,33 @@ export abstract class SubtitleController {
     return subtitleContext([...earlier, { start: now, end: now, text: sentence }], earlier.length, CARD_CONTEXT);
   }
 
-  // -------------------------------------------- listening in Firefox
+  // -------------------------------------------- listening from the page
 
-  private stopHearing: () => void = () => {};
+  private hearing: AbortController | null = null;
+  /** The browser lets Glossa hear the video only after a click in the page. */
+  private needsClick = false;
   private listeningCheck: ReturnType<typeof setInterval> | undefined;
 
-  /** Firefox has no tab capture, so the video's sound goes to the recogniser from here. */
+  /** Without tab capture, the video's sound goes to the recogniser from here. */
   private async hearVideo(): Promise<void> {
-    const send = (audio: { samples: Float32Array; startWall: number } | { error: string }) =>
+    const send = (audio: { pcm: string; startWall: number } | { error: string }) =>
       void browser.runtime.sendMessage({ glossaPageAudio: true, ...audio } satisfies PageAudio).catch(() => {});
-    let stopped = false;
-    this.stopHearing = () => (stopped = true);
+    this.hearing?.abort();
+    const { signal } = (this.hearing = new AbortController());
     try {
       // Just started, Glossa finds the video with the page's next frame.
       for (let tries = 0; !this.video && tries < 20; tries++) await new Promise((resolve) => setTimeout(resolve, 100));
       const video = this.video;
       // Of a page's frames, the one with the video.
-      if (!video || stopped) return;
-      const stop = await hearVideo(video, (samples, startWall) => send({ samples, startWall }));
-      if (stopped) stop();
-      else this.stopHearing = stop;
+      if (!video || signal.aborted) return;
+      await hearVideo(video, (samples, startWall) => send({ pcm: encodePcm(samples), startWall }), signal, () => {
+        this.needsClick = true;
+        this.store.set({ notice: CLICK_NOTICE });
+      });
+      if (this.needsClick && !signal.aborted) this.store.set({ notice: LISTENING_NOTICE });
+      this.needsClick = false;
     } catch (error) {
-      if (!stopped) send({ error: errorMessage(error) });
+      if (!signal.aborted) send({ error: errorMessage(error) });
     }
   }
 
@@ -599,7 +674,7 @@ export abstract class SubtitleController {
     }, 15_000) as unknown as ReturnType<typeof setInterval>;
   }
 
-  private onAsrEvent(event: AsrEvent): void {
+  protected onAsrEvent(event: AsrEvent): void {
     switch (event.kind) {
       case 'capture':
         void this.hearVideo();
@@ -607,7 +682,8 @@ export abstract class SubtitleController {
       case 'loading':
         this.transcribing = true;
         this.keepListening();
-        this.clock.record(Date.now(), this.video ? this.time(this.video) : 0, this.video?.playbackRate ?? 1);
+        this.replaying = false; // a new recogniser has to be told
+        this.clock.record(Date.now(), this.store.get().adShowing ? undefined : this.video ? this.time(this.video) : 0, this.video?.playbackRate ?? 1);
         this.store.set({ notice: event.message });
         break;
       case 'listening': {
@@ -616,10 +692,10 @@ export abstract class SubtitleController {
         this.recognisingAhead = !!event.ahead;
         // Lines saved or heard earlier for this video stay, if they're in the same language.
         if (!this.transcript || baseLanguage(this.transcript.lang) !== baseLanguage(event.language)) this.spoken = [];
-        this.transcript = { lang: event.language, label: 'Transcribed audio', cues: this.joinSpoken() };
+        this.transcript = { lang: event.language, label: 'Transcribed audio', cues: this.joinSpoken(event.language) };
         this.onTranscriptionStart();
         this.showTranscript();
-        this.store.set({ notice: 'Listening. Lines show up a few seconds after they’re spoken.' });
+        this.store.set({ notice: this.needsClick ? CLICK_NOTICE : LISTENING_NOTICE });
         break;
       }
       case 'lines':
@@ -628,22 +704,28 @@ export abstract class SubtitleController {
         const draft = this.store.get().lineTranslations.get(LIVE_INDEX);
         this.endLiveLine();
         const added = event.kind === 'cues' ? event.cues : placeSpokenLines(event.lines, this.clock);
-        this.spoken = addTranscribedCues(this.spoken, added);
-        const cues = this.joinSpoken();
+        if (added.length === 0) break; // said in an ad
+        const known = event.kind === 'lines' ? this.withoutReheard(added.at(-1)!.end) : this.spoken;
+        this.spoken = addTranscribedCues(known, added);
+        if (this.video) this.lineArrived = this.time(this.video);
+        const cues = this.joinSpoken(this.transcript.lang);
         this.transcript = { ...this.transcript, cues };
         const cacheKey = this.transcriptCacheKey();
         if (cacheKey) void saveTranscript(cacheKey, { lang: this.transcript.lang, spoken: this.spoken }).catch(() => {});
         // The live line's translation stands in for the finished line's until that arrives.
-        if (event.kind === 'lines' && draft?.state === 'done' && cues.length > 0) this.drafts.set(cues.length - 1, draft.value);
+        if (event.kind === 'lines' && draft?.state === 'done' && cues.length > 0) this.drafts.set(cues.length - 1, { draft: draft.value, covers: draft.covers });
         if (this.store.get().trackKey === TRANSCRIPT_KEY) {
           this.extendTrack(cues);
           this.translateAhead();
           // The finished line keeps the live line's gloss and gets its last piece.
           if (event.kind === 'lines' && cues.length > 0) this.requestGloss(cues.length - 1, cues.at(-1)!.text);
           this.store.set({ notice: undefined });
+          // It takes the live line's place at once: until the next frame, no line or an older one would show.
+          const ad = this.store.get().adShowing;
+          if (event.kind === 'lines' && this.video && !ad) this.showLineAt(this.video, this.time(this.video));
           // A recognised line arrives after it was spoken, so "pause after every line" pauses when it arrives.
           const video = this.video;
-          if (event.kind === 'lines' && this.store.get().settings.autoPause && video && !video.paused && cues.length > 0) {
+          if (event.kind === 'lines' && this.store.get().settings.autoPause && video && !ad && !video.paused && cues.length > 0) {
             video.pause();
             this.autoPausedIndex = cues.length - 1;
           }
@@ -662,15 +744,19 @@ export abstract class SubtitleController {
         break;
       case 'error':
         this.transcribing = false;
-        this.stopHearing();
+        this.hearing?.abort();
         this.recognisingAhead = false;
         this.stopWaiting();
         this.endLiveLine();
-        this.store.set({ status: 'error', error: event.message, notice: undefined });
+        // The viewer didn't ask for it, so the site's subtitles stay on screen.
+        if (this.startedByItself) this.store.set({ notice: (this.stopNotice = event.message) });
+        else this.store.set({ status: 'error', error: event.message, notice: undefined });
         break;
       case 'stopped': {
         this.transcribing = false;
-        this.stopHearing();
+        this.startedByItself = false;
+        if (event.taken) this.onListeningTaken();
+        this.hearing?.abort();
         this.recognisingAhead = false;
         this.stopWaiting();
         this.endLiveLine();
@@ -758,7 +844,7 @@ export abstract class SubtitleController {
         status: cues.length > 0 ? 'ready' : 'no-subtitles',
         lineTranslations: new Map([...state.lineTranslations].filter(([index, line]) => {
           // A line that grew shows its old translation until the new one arrives.
-          if (index >= kept && line.state === 'done' && !this.drafts.has(index)) this.drafts.set(index, line.value);
+          if (index >= kept && line.state === 'done' && !this.drafts.has(index)) this.drafts.set(index, { draft: line.value, covers: old[index]!.text });
           return index < kept || index === LIVE_INDEX;
         })),
         glosses: new Map([...state.glosses].filter(([index]) => index < kept || index === LIVE_INDEX)),
@@ -837,14 +923,12 @@ export abstract class SubtitleController {
   private readonly tick = (): void => {
     const video = this.updateFrame();
     this.video = video;
-    if (this.transcribing && video && !video.paused && performance.now() - this.lastClockSample > CLOCK_INTERVAL_MS) {
-      this.lastClockSample = performance.now();
-      this.clock.record(Date.now(), this.time(video), video.playbackRate);
-      this.heard.add(this.time(video));
-    }
-    if (this.recognisingAhead && this.transcribing && video) this.sendPlayhead(this.time(video));
+    // An ad plays in the same video element, with its own times.
+    const ad = this.store.get().adShowing;
+    if (this.transcribing && video) this.sampleClock(video, ad);
+    if (this.recognisingAhead && this.transcribing && video && !ad) this.sendPlayhead(this.time(video));
     // Listening resumes a little before the heard part ends, so the recogniser has the start of the next line.
-    const replaying = this.transcribing && !!video && this.heard.covers(this.time(video), REPLAY_MARGIN);
+    const replaying = this.transcribing && !!video && (ad || this.heard.covers(this.time(video), REPLAY_MARGIN));
     if (replaying !== this.replaying) {
       this.replaying = replaying;
       if (replaying) this.endLiveLine();
@@ -852,17 +936,11 @@ export abstract class SubtitleController {
     }
 
     const state = this.store.get();
-    if (video && state.track && state.active && state.settings.enabled) {
+    if (ad) this.stopWaiting();
+    else if (video && state.track && state.active && state.settings.enabled) {
       const cues = state.track.cues;
       const time = this.time(video);
       const active = findActiveCueIndex(cues, time);
-
-      let display = active;
-      const linger = state.trackKey === TRANSCRIPT_KEY && this.transcribing ? TRANSCRIPT_LINGER_SECONDS : video.paused ? LINGER_SECONDS : 0;
-      if (display === -1 && linger > 0) {
-        const previous = findCueIndexAtOrBefore(cues, time);
-        if (previous !== -1 && time - cues[previous]!.end < linger) display = previous;
-      }
 
       const paused = this.autoPausedIndex;
       if (paused !== -1 && (!cues[paused] || time < cues[paused].start - 0.05)) this.autoPausedIndex = -1; // viewer went back
@@ -882,11 +960,7 @@ export abstract class SubtitleController {
 
       this.waitForLine(video, cues, time);
 
-      const lineIndex = findCueIndexAtOrBefore(cues, time);
-      if (display !== state.displayIndex || lineIndex !== state.lineIndex) {
-        this.store.set({ displayIndex: display, lineIndex, reachedIndex: Math.max(state.reachedIndex, lineIndex) });
-        if (display !== state.displayIndex) this.translateAround(display);
-      }
+      this.showLineAt(video, time);
       if (!video.paused) this.translateNextLines(time);
     }
 
@@ -897,6 +971,36 @@ export abstract class SubtitleController {
       this.nextFrame();
     }, rest);
   };
+
+  /** Notes which part of the video plays now, regularly and at once after a jump or where an ad starts or ends. */
+  private sampleClock(video: HTMLVideoElement, ad: boolean): void {
+    const now = performance.now();
+    const time = this.time(video);
+    const last = this.lastClockSample;
+    const due = !video.paused && (now - last.at > CLOCK_INTERVAL_MS || Math.abs(time - last.time) > 1);
+    if (!due && ad === last.ad) return;
+    this.lastClockSample = { at: now, time, ad };
+    this.clock.record(Date.now(), ad ? undefined : time, video.playbackRate);
+    // Where an ad just ended, the player can still be at the ad's time.
+    if (!ad && !last.ad) this.heard.add(time);
+  }
+
+  /** Puts the line on screen that belongs there at `time`. */
+  private showLineAt(video: HTMLVideoElement, time: number): void {
+    const state = this.store.get();
+    const cues = state.track?.cues ?? [];
+    const lineIndex = findCueIndexAtOrBefore(cues, time);
+    let display = findActiveCueIndex(cues, time);
+    const linger = state.trackKey === TRANSCRIPT_KEY && this.transcribing ? TRANSCRIPT_LINGER_SECONDS : video.paused ? LINGER_SECONDS : 0;
+    if (display === -1 && lineIndex !== -1) {
+      // A slow computer can recognise the last line so late that its time is over: it's shown from then on.
+      const late = linger > 0 && lineIndex === cues.length - 1 && state.trackKey === TRANSCRIPT_KEY && time >= this.lineArrived;
+      if (time - (late ? Math.max(cues[lineIndex]!.end, this.lineArrived) : cues[lineIndex]!.end) < linger) display = lineIndex;
+    }
+    if (display === state.displayIndex && lineIndex === state.lineIndex) return;
+    this.store.set({ displayIndex: display, lineIndex, reachedIndex: Math.max(state.reachedIndex, lineIndex) });
+    if (display !== state.displayIndex) this.translateAround(display);
+  }
 
   /**
    * How long nothing on screen can be due to change, in milliseconds; 0 looks again with the next frame. Asking
@@ -1257,7 +1361,7 @@ export abstract class SubtitleController {
     if (settings.translator === 'browser') {
       if (!isBrowserTranslatorSupported()) return;
       const generation = this.trackGeneration;
-      this.setLineTranslation(index, { state: 'loading', draft: this.drafts.get(index) });
+      this.setLineTranslation(index, { state: 'loading', ...this.drafts.get(index) });
       void this.browserTranslator.availability(track.lang, settings.nativeLanguage).then((availability) => {
         if (this.trackGeneration !== generation) return;
         if (availability === 'available') this.translateLine(index, track.lang, cue);
@@ -1284,7 +1388,7 @@ export abstract class SubtitleController {
   private translateLine(index: number, lang: string, cue: Cue): void {
     const draft = this.drafts.get(index);
     this.drafts.delete(index);
-    this.setLineTranslation(index, { state: 'loading', draft });
+    this.setLineTranslation(index, { state: 'loading', ...draft });
     if (this.store.get().settings.translator === 'ai') return this.lineQueue.add(index);
     const current = this.stillWanted(index, cue);
     this.translate(cue.text, lang, { context: subtitleContext(this.store.get().track?.cues ?? [], index) }).then(
@@ -1647,7 +1751,7 @@ export abstract class SubtitleController {
 
   /** Moves the subtitles while the viewer drags them; `save` stores the position once they let go. */
   moveSubtitles(position: number, save: boolean): void {
-    const subtitlePosition = Math.round(Math.min(MAX_SUBTITLE_POSITION, Math.max(0, position)) * 10) / 10;
+    const subtitlePosition = Math.round(Math.min(MAX_SUBTITLE_POSITION, Math.max(SCREEN_EDGE_POSITION, position)) * 10) / 10;
     this.store.set((state) => ({ settings: { ...state.settings, subtitlePosition } }));
     if (save) void updateSettings({ subtitlePosition });
   }

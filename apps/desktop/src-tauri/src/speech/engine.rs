@@ -1,5 +1,5 @@
-//! Nemotron 3.5 streaming, run by NVIDIA's NeMo-Speech.cpp inside this process: its library is loaded from
-//! the app's data folder (see setup.rs). The bindings match include/nemo_speech/asr.h of the pinned release
+//! Nemotron 3.5 streaming, run by NVIDIA's NeMo-Speech.cpp: its library is loaded from the app's data folder (see
+//! setup.rs), in a helper process (see graphics.rs). The bindings match include/nemo_speech/asr.h of the pinned release
 //! and apps/companion/glossa_companion.py, which uses the same engine.
 
 use super::parakeet::Word;
@@ -62,6 +62,17 @@ struct Endpointing {
     stop_history_eou_ms: i32,
 }
 #[repr(C)]
+struct Batching {
+    size: usize,
+    enable: bool,
+    // 0 stands for the default, in the delays -1.
+    max_batch_size: i32,
+    max_queue_delay_us: i32,
+    max_queue_depth: i32,
+    ingress_cohort_delay_us: i32,
+    state_arena_slots: i32,
+}
+#[repr(C)]
 struct Config {
     size: usize,
     backend: *const Backend,
@@ -72,7 +83,7 @@ struct Config {
     endpointing: *const Endpointing,
     postproc: *const c_void,
     diar: *const c_void,
-    batching: *const c_void,
+    batching: *const Batching,
 }
 #[repr(C)]
 struct Options {
@@ -115,7 +126,7 @@ struct Api {
 }
 
 #[cfg(windows)]
-unsafe fn open_library(path: &Path) -> Result<Library, String> {
+pub(super) unsafe fn open_library(path: &Path) -> Result<Library, String> {
     use windows::core::HSTRING;
     use windows::Win32::System::LibraryLoader::{AddDllDirectory, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR};
     // The library loads others from its own folder, some of them only when it starts.
@@ -125,18 +136,22 @@ unsafe fn open_library(path: &Path) -> Result<Library, String> {
 }
 
 #[cfg(not(windows))]
-unsafe fn open_library(path: &Path) -> Result<Library, String> {
+pub(super) unsafe fn open_library(path: &Path) -> Result<Library, String> {
     Library::new(path).map_err(|e| describe(&e))
 }
 
 /// libloading keeps the system's message in the error's source.
-fn describe(error: &dyn std::error::Error) -> String {
+pub(super) fn describe(error: &dyn std::error::Error) -> String {
     error.source().map_or_else(|| error.to_string(), |source| format!("{error}: {source}"))
 }
 
 impl Api {
     unsafe fn load(path: &Path) -> Result<Self, String> {
         let library = open_library(path)?;
+        #[cfg(windows)]
+        if let Err(error) = smaller::limit(path) {
+            eprintln!("The speech engine reserves more memory than it needs: {error}");
+        }
         macro_rules! symbol {
             ($name:literal) => {
                 *library.get(concat!("nemo_speech_asr_", $name, "\0").as_bytes()).map_err(|e| describe(&e))?
@@ -168,59 +183,125 @@ impl Api {
         if status == 0 {
             return Ok(());
         }
-        Err(format!("Speech recognition failed: {}", unsafe { text((self.last_error)()) }))
+        Err(unsafe { text((self.last_error)()) })
     }
 }
 
-unsafe fn text(pointer: *const c_char) -> String {
+/// Makes the engine reserve less memory. For each part of a model it plans for calculations of up to 65,536 steps
+/// and sets 1.4 GB aside for that, while the largest here has 2,636. Windows counts all of it as taken, so other
+/// programs could run out of memory. The engine has no setting for it, so its calls to the function that does this
+/// (`ggml_backend_sched_new`) go through `sched_new` here, which asks for less.
+#[cfg(windows)]
+mod smaller {
+    use super::{c_char, c_void, CStr, Handle, Path};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use windows::core::HSTRING;
+    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows::Win32::System::Memory::{VirtualProtect, PAGE_PROTECTION_FLAGS, PAGE_READWRITE};
+
+    /// With too few, the engine's process would end at the first sound; the values that go into it count too.
+    const STEPS: usize = 8192;
+
+    type New = unsafe extern "C" fn(*mut Handle, *mut Handle, i32, usize, bool, bool) -> Handle;
+    static ORIGINAL: AtomicUsize = AtomicUsize::new(0);
+
+    unsafe extern "C" fn sched_new(backends: *mut Handle, buffers: *mut Handle, count: i32, steps: usize, parallel: bool, offload: bool) -> Handle {
+        let original: New = std::mem::transmute(ORIGINAL.load(Ordering::Relaxed));
+        original(backends, buffers, count, steps.min(STEPS), parallel, offload)
+    }
+
+    /// Has the engine's libraries, which are loaded, call `sched_new`.
+    pub unsafe fn limit(library: &Path) -> Result<(), String> {
+        let mut found = false;
+        for file in std::fs::read_dir(library.parent().unwrap_or(library)).map_err(|e| e.to_string())?.flatten() {
+            if let Ok(module) = GetModuleHandleW(&HSTRING::from(file.file_name().as_os_str())) {
+                found |= redirect(module.0 as *const u8)?;
+            }
+        }
+        if found { Ok(()) } else { Err("ggml_backend_sched_new isn't where it was".into()) }
+    }
+
+    /// Finds the function in the list of what a library takes from others, and puts `sched_new` in its place.
+    /// Offsets are those of 64-bit Windows programs (PE32+).
+    unsafe fn redirect(base: *const u8) -> Result<bool, String> {
+        let number = |at: usize| base.add(at).cast::<u32>().read_unaligned() as usize;
+        let header = number(0x3c);
+        const IMPORTS: usize = 24 + 112 + 8;
+        let mut library = number(header + IMPORTS);
+        while library != 0 && number(library + 12) != 0 {
+            let (names, functions) = (number(library), number(library + 16));
+            for at in 0.. {
+                let entry = base.add(names + at * 8).cast::<u64>().read_unaligned();
+                if names == 0 || entry == 0 {
+                    break;
+                }
+                // Others are taken by number.
+                if entry >> 63 == 0 && CStr::from_ptr(base.add(entry as usize + 2).cast::<c_char>()) == c"ggml_backend_sched_new" {
+                    let function = base.add(functions + at * 8).cast_mut().cast::<usize>();
+                    if function.read() != sched_new as *const () as usize {
+                        let mut before = PAGE_PROTECTION_FLAGS::default();
+                        VirtualProtect(function.cast::<c_void>(), 8, PAGE_READWRITE, &mut before).map_err(|e| e.to_string())?;
+                        ORIGINAL.store(function.read(), Ordering::Relaxed);
+                        function.write(sched_new as *const () as usize);
+                        let _ = VirtualProtect(function.cast::<c_void>(), 8, before, &mut before);
+                    }
+                    return Ok(true);
+                }
+            }
+            library += 20;
+        }
+        Ok(false)
+    }
+}
+
+pub(super) unsafe fn text(pointer: *const c_char) -> String {
     if pointer.is_null() {
         return String::new();
     }
     CStr::from_ptr(pointer).to_string_lossy().trim().to_owned()
 }
 
-/// Loads a model on the first of `devices` that works: a graphics card's number, or -1 for the processor.
-fn create(api: &Api, model: &Path, streaming: Option<&Streaming>, endpointing: Option<&Endpointing>, devices: &[i32]) -> Result<(Handle, bool), String> {
+/// Loads a model on `device`: a graphics card's number, or -1 for the processor.
+fn create(api: &Api, model: &Path, streaming: Option<&Streaming>, endpointing: Option<&Endpointing>, device: i32) -> Result<Handle, String> {
     let path = CString::new(model.to_string_lossy().as_bytes()).map_err(|e| e.to_string())?;
     let model = Model { size: size_of::<Model>(), path: path.as_ptr(), name: null() };
-    let mut last = String::new();
-    for device in devices {
-        let backend = Backend { size: size_of::<Backend>(), gpu: *device };
-        let config = Config {
-            size: size_of::<Config>(),
-            backend: &backend,
-            model: &model,
-            streaming: streaming.map_or(null(), |streaming| streaming),
-            decoder: null(),
-            vad: null(),
-            endpointing: endpointing.map_or(null(), |endpointing| endpointing),
-            postproc: null(),
-            diar: null(),
-            batching: null(),
-        };
-        let mut recognizer = null_mut();
-        match api.check(unsafe { (api.create)(&config, &mut recognizer) }) {
-            Ok(()) => return Ok((recognizer, *device >= 0)),
-            Err(error) => last = error,
-        }
-    }
-    Err(last)
+    let backend = Backend { size: size_of::<Backend>(), gpu: device };
+    // The engine is made for servers and has room for 16 streams, unless it's told that there's only one.
+    let batching = Batching {
+        size: size_of::<Batching>(),
+        enable: false,
+        max_batch_size: 0,
+        max_queue_delay_us: -1,
+        max_queue_depth: 0,
+        ingress_cohort_delay_us: -1,
+        state_arena_slots: 1,
+    };
+    let config = Config {
+        size: size_of::<Config>(),
+        backend: &backend,
+        model: &model,
+        streaming: streaming.map_or(null(), |streaming| streaming),
+        decoder: null(),
+        vad: null(),
+        endpointing: endpointing.map_or(null(), |endpointing| endpointing),
+        postproc: null(),
+        diar: null(),
+        batching: &batching,
+    };
+    let mut recognizer = null_mut();
+    api.check(unsafe { (api.create)(&config, &mut recognizer) })?;
+    Ok(recognizer)
 }
 
-/// The loaded model. Kept for as long as the app runs, since loading takes seconds.
-/// Dropping it leaves the model in memory: destroying it before its library unloads crashed on Windows.
+/// The loaded model. Dropping it leaves it in memory until the process ends: destroying it before its library
+/// unloads crashed on Windows.
 pub struct Nemotron {
     api: Arc<Api>,
     recognizer: Handle,
-    pub on_gpu: bool,
 }
 
-// Used by one listening thread at a time (see mod.rs).
-unsafe impl Send for Nemotron {}
-unsafe impl Sync for Nemotron {}
-
 impl Nemotron {
-    pub fn load(library: &Path, model: &Path, devices: &[i32]) -> Result<Self, String> {
+    pub fn load(library: &Path, model: &Path, device: i32) -> Result<Self, String> {
         let api = Arc::new(unsafe { Api::load(library)? });
         // 320 ms steps, and a line ends after 800 ms without speech. Against the 80 ms and 500 ms before, on four
         // minutes each of read Japanese, German and English and six of a talk show: as many words right or a few
@@ -228,27 +309,22 @@ impl Nemotron {
         let streaming =
             Streaming { size: size_of::<Streaming>(), chunk_size: 0.16, ctc_left_padding: 1.92, ctc_right_padding: 1.92, rnnt_right_context: 3 };
         let endpointing = Endpointing { size: size_of::<Endpointing>(), enable: true, vad_based: false, stop_history_eou_ms: 800 };
-        let (recognizer, on_gpu) = create(&api, model, Some(&streaming), Some(&endpointing), devices)?;
-        Ok(Self { api, recognizer, on_gpu })
+        let recognizer = create(&api, model, Some(&streaming), Some(&endpointing), device)?;
+        Ok(Self { api, recognizer })
     }
 }
 
-/// The second model (parakeet.rs). Like the first, it stays in memory until Glossa quits.
+/// The second model (parakeet.rs). Like the first, it stays in memory until its process ends.
 pub struct Parakeet {
     api: Arc<Api>,
     recognizer: Handle,
-    pub on_gpu: bool,
 }
 
-// Used by one thread at a time, the second model's worker.
-unsafe impl Send for Parakeet {}
-unsafe impl Sync for Parakeet {}
-
 impl Parakeet {
-    pub fn load(library: &Path, model: &Path, devices: &[i32]) -> Result<Self, String> {
+    pub fn load(library: &Path, model: &Path, device: i32) -> Result<Self, String> {
         let api = Arc::new(unsafe { Api::load(library)? });
-        let (recognizer, on_gpu) = create(&api, model, None, None, devices)?;
-        let loaded = Self { api, recognizer, on_gpu };
+        let recognizer = create(&api, model, None, None, device)?;
+        let loaded = Self { api, recognizer };
         // The first time takes longer.
         loaded.listen(&vec![0.0; super::audio::RATE])?;
         Ok(loaded)
@@ -270,6 +346,7 @@ impl Parakeet {
             let words = (0..(api.word_count)(result, 0))
                 .map(|at| Word {
                     text: text((api.word_text)(result, 0, at)),
+                    joined: false,
                     start: seconds((api.word_start)(result, 0, at)),
                     end: seconds((api.word_end)(result, 0, at)),
                 })

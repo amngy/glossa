@@ -46,13 +46,16 @@ export function updatePrefs(patch: Partial<DesktopPrefs>): DesktopPrefs {
 export interface SpeechStatus {
   supported: boolean;
   listening: boolean;
-  downloading: boolean;
+  /** What's being downloaded now; one part at a time. */
+  downloading: SpeechPart | null;
   /** Speech can be recognised with what's downloaded, if only on the processor. */
   ready: boolean;
   /** Bytes still to download for the best this PC can do. */
   missingBytes: number;
   /** Bytes still to download for the second model. */
   secondMissingBytes: number;
+  /** The same for the one for Japanese. */
+  japaneseMissingBytes: number;
   /** Bytes still to download for taking music out of the sound. */
   cleanerMissingBytes: number;
   /** The graphics that can recognise speech. `other`: AMD or Intel. */
@@ -66,8 +69,8 @@ export interface SpeechStatus {
 }
 
 export const speechStatus = () => invoke<SpeechStatus>('speech_status');
-/** What can be downloaded: the engine with its model, the second model, or the one that takes music out of the sound. */
-export type SpeechPart = 'speech' | 'second' | 'cleaner';
+/** What can be downloaded: the engine with its model, the second model (Japanese has its own), or the one that takes music out of the sound. */
+export type SpeechPart = 'speech' | 'second' | 'japanese' | 'cleaner';
 export const downloadSpeech = (part: SpeechPart) => invoke<void>('speech_download', { part });
 /** Has the next start try the AMD or Intel graphics again. */
 export const retryGraphics = () => invoke<void>('speech_retry_graphics');
@@ -154,12 +157,19 @@ export function isExternal(url: string, origin: string): boolean {
  * Sends the page's requests to other servers (translators, AI models, Wiktionary) through the Rust side.
  * The app's own pages have an origin no server expects, so browsers' cross-origin rules would block most
  * of them; the requests themselves are the same as the extension's.
+ *
+ * They say no origin, like any program's on the PC. The app's own (http://tauri.localhost on Windows) is one
+ * Ollama refuses with a 403.
  */
 export function routeFetchThroughApp(): void {
   const pageFetch = globalThis.fetch.bind(globalThis);
   globalThis.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input);
-    return isExternal(url, location.origin) ? tauriFetch(input, init) : pageFetch(input, init);
+    if (!isExternal(url, location.origin)) return pageFetch(input, init);
+    const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+    // An empty one takes it out (Cargo feature `unsafe-headers` of tauri-plugin-http).
+    headers.set('Origin', '');
+    return tauriFetch(input, { ...init, headers });
   };
 }
 
