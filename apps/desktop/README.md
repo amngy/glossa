@@ -67,7 +67,8 @@ Optional extras under **Watching → More options**, all on your computer:
 - **Turn down music** (15 MB): turns music down before recognising speech. It helps when the music is as loud as
   the voices.
 - **New line for each speaker** (107 MB): when someone else starts to speak, their words start a new line with a dash,
-  as in subtitles. NVIDIA graphics only. It works best where people take turns: on YouTube debates and news it found
+  as in subtitles. NVIDIA graphics only. Keep **Check each sentence a second time** on: without it the break is
+  often a word off. It works best where people take turns: on YouTube debates and news it found
   87 % of the changes, about a second after they happened, with less than one wrong one a minute; in four-person
   meetings, under half. It's NVIDIA's [Nemotron 3 Diarization](https://huggingface.co/nvidia/Nemotron-3-Diarization)
   (OpenMDW-1.1).

@@ -579,7 +579,7 @@ fn listen(app: &AppHandle, language: &str, source: &str, processor: bool, second
             send(feeder.finish()?);
             Ok(())
         };
-        let mut recognised = recognise(&loaded.engine, voices.clone());
+        let mut recognised = recognise(&loaded.engine, voices.take());
         if let (Err(error), true, false) = (&recognised, loaded.on_graphics, stop.load(Ordering::Relaxed)) {
             eprintln!("The graphics card failed: {error}");
             if let Some(verdicts) = verdicts(&files) {

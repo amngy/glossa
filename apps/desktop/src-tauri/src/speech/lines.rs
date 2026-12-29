@@ -32,6 +32,8 @@ const HARD_WIDE: usize = 90;
 const FOLLOWING: usize = 3;
 /// A change of speaker counts for the word that begins at most this many seconds from it.
 const NEAR: f32 = 1.0;
+/// Without the second model, a word's time is this much late, about half a step of the engine.
+const STEP_HEARD: f32 = 0.16;
 /// Seconds of silence that end a line after the end of a sentence, and anywhere.
 const PAUSE: f32 = 0.6;
 const LONG_PAUSE: f32 = 1.5;
@@ -423,19 +425,20 @@ impl Lines {
     }
 
     /// Where someone else starts to speak among `units`: the last unit of the line to end there. A change before
-    /// the first of them only marks the next line.
-    fn turn(&mut self, units: &[Unit]) -> Option<usize> {
+    /// the first of them only marks the next line. `known`: every word that began before this second is among them.
+    /// `late`: their times may be this much after the words.
+    fn turn(&mut self, units: &[Unit], known: f32, late: f32) -> Option<usize> {
         while let Some(&change) = self.changes.first() {
             if change < self.done - NEAR {
                 self.changes.remove(0);
                 continue;
             }
-            // The new speaker's words may not be there yet.
-            if change > units.last()?.start + 0.3 {
+            // The new speaker's words may not be there yet, and then the old one's last word looks nearest.
+            if change > units.last()?.start + 0.3 || change + 0.4 > known {
                 return None;
             }
             self.changes.remove(0);
-            let off = |at: &usize| (units[*at].start - change).abs();
+            let off = |at: &usize| (units[*at].start - late - change).abs();
             let first = (0..units.len()).min_by(|a, b| off(a).total_cmp(&off(b)))?;
             if first == 0 {
                 self.turned = true;
@@ -457,8 +460,10 @@ impl Lines {
     /// Without the second model: the engine's own lines, cut at the ends of sentences and when they get long.
     fn settle_alone(&mut self, ended: bool, out: &mut Vec<Heard>) {
         let mut units = self.first();
+        let known = if ended { f32::INFINITY } else { self.now() - LATE.1 };
         loop {
-            let turn = self.turn(&units);
+            // The engine's times are those it was first heard at, a step or so after the word.
+            let turn = self.turn(&units, known, STEP_HEARD);
             let Some(at) = turn.or_else(|| cut(&units, if ended { f32::INFINITY } else { 0.0 }, 0)) else { break };
             let line: Vec<Unit> = units.drain(..=at).collect();
             self.forget_first(line.len());
@@ -487,8 +492,9 @@ impl Lines {
         rest.drain(..aligned(&known, &rest));
 
         let more = rest.iter().map(Unit::letters).sum();
+        let known = if over || still { f32::INFINITY } else { until - edge };
         loop {
-            let turn = self.turn(&words);
+            let turn = self.turn(&words, known, 0.0);
             let Some(at) = turn.or_else(|| words.last().and_then(|last| cut(&words, until - last.end, more))) else { break };
             let line: Vec<Unit> = words.drain(..=at).collect();
             self.words.drain(..=at);
@@ -865,6 +871,18 @@ pub mod tests {
         assert_eq!(finals(&out), ["are you coming", "- no I stay here."]);
         // Nothing near a word's start: whatever it was, the line isn't cut in the middle.
         assert_eq!(finals(&run_with_voices(vec![(9.0, 9.0)])), ["are you coming no I stay here."]);
+    }
+
+    #[test]
+    fn a_line_isnt_cut_before_the_new_speakers_words_are_there() {
+        let unit = |text: &str, start: f32| Unit { text: text.into(), spaced: true, start, end: start + 0.2 };
+        let mut lines = Lines::new(Box::new(Script(Vec::new(), 0)), None, None);
+        lines.changes = vec![2.0];
+        // Only the old speaker's last word, which began just before the change.
+        let mut words = vec![unit("are", 1.0), unit("coming", 1.8)];
+        assert_eq!(lines.turn(&words, 2.1, 0.0), None);
+        words.push(unit("no", 2.05));
+        assert_eq!(lines.turn(&words, 3.0, 0.0), Some(1));
     }
 
     #[test]

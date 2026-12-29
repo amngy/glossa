@@ -11,8 +11,9 @@ use libloading::Library;
 use std::ffi::{c_char, c_void, CString};
 use std::path::{Path, PathBuf};
 use std::ptr::{null, null_mut};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -312,19 +313,35 @@ enum Order {
     Hear(Vec<f32>),
 }
 
+/// Which stream is wanted, and whether any is.
+#[derive(Default)]
+struct Wanted {
+    stream: AtomicU32,
+    stopped: AtomicBool,
+}
+
+type Found = (u32, Vec<f32>);
+
 /// Asks the helper on a thread of its own, so the words don't wait for it. The thread ends with this value.
 pub struct Worker {
     orders: Option<Sender<(u32, Order)>>,
-    found: Mutex<(u32, Receiver<(u32, Vec<f32>)>)>,
+    found: Mutex<Receiver<Found>>,
+    wanted: Arc<Wanted>,
     thread: Option<JoinHandle<()>>,
 }
 
 impl Worker {
-    pub fn new(helper: std::sync::Arc<Helper>) -> Self {
+    pub fn new(helper: Arc<Helper>) -> Self {
         let (orders, waiting) = channel::<(u32, Order)>();
         let (sender, found) = channel();
+        let wanted = Arc::new(Wanted::default());
+        let theirs = wanted.clone();
         let thread = std::thread::spawn(move || {
             for (stream, order) in waiting {
+                // What's still waiting is of no use then, and on a busy graphics card it can be a lot.
+                if theirs.stopped.load(Ordering::Relaxed) || stream != theirs.stream.load(Ordering::Relaxed) {
+                    continue;
+                }
                 let answer = match order {
                     Order::Restart => helper.ask(RESTART, &[]),
                     Order::Hear(sound) => helper.ask(HEAR, &to_bytes(&sound)),
@@ -344,20 +361,19 @@ impl Worker {
                 }
             }
         });
-        Self { orders: Some(orders), found: Mutex::new((0, found)), thread: Some(thread) }
+        Self { orders: Some(orders), found: Mutex::new(found), wanted, thread: Some(thread) }
     }
 
     fn order(&self, order: Order) {
-        let stream = self.found.lock().unwrap().0;
         if let Some(orders) = &self.orders {
-            let _ = orders.send((stream, order));
+            let _ = orders.send((self.wanted.stream.load(Ordering::Relaxed), order));
         }
     }
 }
 
 impl Speakers for Worker {
     fn restart(&self) {
-        self.found.lock().unwrap().0 += 1;
+        self.wanted.stream.fetch_add(1, Ordering::Relaxed);
         self.order(Order::Restart);
     }
 
@@ -366,14 +382,15 @@ impl Speakers for Worker {
     }
 
     fn changes(&self) -> Vec<f32> {
-        let found = self.found.lock().unwrap();
+        let current = self.wanted.stream.load(Ordering::Relaxed);
         // Answers about an earlier stream are of no use.
-        found.1.try_iter().filter(|(stream, _)| *stream == found.0).flat_map(|(_, changes)| changes).collect()
+        self.found.lock().unwrap().try_iter().filter(|(stream, _)| *stream == current).flat_map(|(_, changes)| changes).collect()
     }
 }
 
 impl Drop for Worker {
     fn drop(&mut self) {
+        self.wanted.stopped.store(true, Ordering::Relaxed);
         self.orders = None;
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
