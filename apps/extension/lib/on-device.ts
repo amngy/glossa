@@ -35,7 +35,14 @@ export interface SpeakRequest {
 }
 
 /** Speech recognition also runs in the offscreen document (see lib/asr.ts). */
-export type OffscreenMessage = OffscreenRequest | ReadingsRequest | SpeakRequest | AsrRequest;
+/** Reading the text in a part of a video frame also happens there, in its own worker. */
+export interface PictureRequest {
+  type: 'read-picture';
+  /** A PNG, as a data URL. */
+  image: string;
+}
+
+export type OffscreenMessage = OffscreenRequest | ReadingsRequest | SpeakRequest | AsrRequest | PictureRequest;
 
 export interface OffscreenEnvelope {
   glossaOffscreen: true;

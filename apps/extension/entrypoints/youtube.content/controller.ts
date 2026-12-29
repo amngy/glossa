@@ -11,7 +11,7 @@ import {
   type Cue,
   type SubtitleTrack,
 } from '@glossa/core';
-import { errorMessage, SubtitleController, TRANSCRIPT_KEY } from '@/components/overlay/controller';
+import { errorMessage, PICTURE_KEY, SubtitleController, TRANSCRIPT_KEY } from '@/components/overlay/controller';
 import { sendMessage } from '@/lib/messages';
 import type { TrackOption } from '@/components/overlay/state';
 import { toBase64, type AheadAudio } from '@/lib/asr';
@@ -292,7 +292,7 @@ export class YouTubeController extends SubtitleController {
       return;
     }
     const { settings, trackKey } = this.store.get();
-    if (!this.fileTrack && !this.sawCaptionsForVideo && trackKey !== TRANSCRIPT_KEY && settings.enabled) {
+    if (!this.fileTrack && !this.sawCaptionsForVideo && trackKey !== TRANSCRIPT_KEY && trackKey !== PICTURE_KEY && settings.enabled) {
       const preferred = chooseDefaultTrack(tracks, original);
       if (preferred) this.loadTrack(preferred);
     }
@@ -347,6 +347,8 @@ export class YouTubeController extends SubtitleController {
     if (this.fileTrack) options.push({ key: FILE_KEY, name: this.fileTrack.label ?? 'Subtitle file' });
     const transcript = this.transcriptOption();
     if (transcript) options.push(transcript);
+    const picture = this.pictureOption();
+    if (picture) options.push(picture);
     return options;
   }
 
@@ -420,7 +422,15 @@ export class YouTubeController extends SubtitleController {
     super.showTranscript();
   }
 
+  protected override onPictureReady(): void {
+    this.store.set({ tracks: this.trackOptions() });
+  }
+
   selectTrack(key: string): void {
+    if (key === PICTURE_KEY) {
+      this.readPicture();
+      return;
+    }
     if (key === TRANSCRIPT_KEY) {
       this.showTranscript();
       return;

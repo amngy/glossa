@@ -61,6 +61,39 @@
   pointer-events: auto;
 }
 
+/* The words of a line that's part of the video's picture: invisible, over the letters they stand for. */
+.glossa-picture .glossa-line {
+  font-size: inherit;
+}
+
+.glossa-picture .glossa-word {
+  position: absolute;
+  overflow: hidden;
+  color: transparent;
+  text-shadow: none;
+  line-height: 1;
+  white-space: nowrap;
+  border-radius: 4px;
+  pointer-events: auto;
+}
+
+.glossa-picture .glossa-word:hover,
+.glossa-picture .glossa-word-selected {
+  position: absolute;
+  background: none;
+  color: transparent;
+  box-shadow: inset 0 0 0 3px var(--glossa-accent-light);
+}
+
+.glossa-picture .glossa-word-saved {
+  box-shadow: inset 0 -3px 0 var(--glossa-saved);
+}
+
+/* A new word is underlined only as faintly as in written lines, which would be noise over the picture. */
+.glossa-picture .glossa-word-new {
+  text-decoration: none;
+}
+
 .glossa-room {
   display: contents;
 }

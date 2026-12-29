@@ -2,7 +2,7 @@ import { browser } from '#imports';
 import { languageName } from '@glossa/core';
 import { useEffect } from 'preact/hooks';
 import { LanguagePicker } from '@/components/LanguagePicker';
-import { PARAKEET_EUROPEAN, PARAKEET_JAPANESE, SPEECH_PACKS, understands, WHISPER_BASE } from '@/lib/packs';
+import { PARAKEET_EUROPEAN, PARAKEET_JAPANESE, PICTURE_READER, SPEECH_PACKS, understands, WHISPER_BASE } from '@/lib/packs';
 import type { Settings } from '@/lib/settings';
 import { clearTranscripts, MAX_TRANSCRIPTS, watchTranscriptCount } from '@/lib/transcript-store';
 import { Field, More, Section, Switch } from './field';
@@ -69,6 +69,9 @@ export function SpeechPage({ settings, change }: { settings: Settings; change: (
     settings.lookAhead || settings.companion || settings.chromeSpeech || !settings.translatePrevious || (settings.translator === 'ai' && settings.sourceGloss !== 'pending');
   return (
     <>
+      <Section title="Subtitles in the picture" intro="For videos whose subtitles are part of the image. Glossa reads them and makes the words clickable.">
+        <PackRow pack={PICTURE_READER} />
+      </Section>
       <Section title="Videos without subtitles" intro="Glossa can write the subtitles from the sound, on this computer. It needs one download for the language, and works offline afterwards.">
         <Field label="Language spoken in the videos">
           <LanguagePicker label="Language spoken in the videos" value={language} onPick={(spokenLanguage) => change({ spokenLanguage })} />

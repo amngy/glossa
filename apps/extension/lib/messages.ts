@@ -1,5 +1,5 @@
 import { browser } from '#imports';
-import type { DictionaryEntry, ExplainRequest, GlossRequest, LinesRequest, ReadingToken, SpeechSegment, TranslationRequest, WordChange } from '@glossa/core';
+import type { DictionaryEntry, ExplainRequest, FoundRow, GlossRequest, LinesRequest, ReadingToken, SpeechSegment, TranslationRequest, WordChange } from '@glossa/core';
 import type { AsrStatus } from './asr';
 import type { OnDeviceStatus } from './on-device';
 import type { TranslatorStatus } from './translation-models';
@@ -42,6 +42,10 @@ export interface MessageMap {
   /** Starts the download; follow it with onDeviceStatus. */
   onDeviceDownload: { request: { model: string }; response: null };
   onDeviceDelete: { request: { model: string }; response: null };
+  /** Whether the subtitle reader is installed, so the overlay can offer it. */
+  pictureReady: { request: null; response: boolean };
+  /** The rows of text in a PNG (data URL) of part of a video frame, in fractions of that part. */
+  readPicture: { request: { image: string }; response: FoundRow[] };
   /** Readings for a line: furigana (Japanese, from the "Japanese readings" pack) or pinyin (Chinese). */
   readings: { request: { text: string; lang: string }; response: ReadingToken[] };
   /**

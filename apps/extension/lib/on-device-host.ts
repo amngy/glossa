@@ -4,6 +4,7 @@ import { isAheadAudio, isAheadPlayhead, isPageAudio, type AsrEnvelope, type AsrE
 import { CHROME_SPEECH, ChromeSpeechSession } from './chrome-speech';
 import { japaneseReadings } from './japanese-readings';
 import type { OffscreenMessage, OffscreenReply, OffscreenRequest, WorkerReply, WorkerRequest } from './on-device';
+import { readPicture } from './picture-host';
 import { speakWithPack } from './tts-player';
 
 /**
@@ -90,6 +91,8 @@ export async function runOnDevice(request: OffscreenMessage, tell: (message: Asr
   switch (request.type) {
     case 'readings':
       return japaneseReadings(request.text);
+    case 'read-picture':
+      return readPicture(request.image);
     case 'speak':
       return speakWithPack(request.pieces);
     case 'asr-start':

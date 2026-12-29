@@ -136,6 +136,10 @@ export interface OverlayState {
   /** The mouse is over the subtitles (with a short grace period after it leaves). */
   hovering: boolean;
   adShowing: boolean;
+  /** The subtitle reader is installed. */
+  pictureReady: boolean;
+  /** Where the video's picture is drawn, in the viewport, while text is read from it. */
+  pictureRect?: VideoBox;
   playerHeight: number;
   card?: CardState;
   /** The word picked with the keyboard, which has the focus (or its card has). The video is paused meanwhile. */
@@ -166,6 +170,7 @@ export function initialState(settings: Settings): OverlayState {
     controlsHeight: 0,
     hovering: false,
     adShowing: false,
+    pictureReady: false,
     playerHeight: 480,
     savedKeys: new Set(),
     knownKeys: new Set(),
