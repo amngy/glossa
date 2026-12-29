@@ -15,7 +15,7 @@ import { syncServerRules } from '@/lib/server-rules';
 import { getSettings, updateSettings, watchSettings } from '@/lib/settings';
 import { originPattern } from '@/lib/permissions';
 import { spokenLanguageFor } from '@/lib/spoken-language';
-import { findDirectVideo, startTranscribing, TAB_CAPTURE, usesLookAhead, youTubeVideo } from '@/lib/transcribe';
+import { findDirectVideo, isYouTube, startByItself, startTranscribing, TAB_CAPTURE, usesLookAhead, youTubeVideo } from '@/lib/transcribe';
 import { syncVideoSites, watchVideoSites } from '@/lib/video-sites';
 import { translatorStatus } from '@/lib/translation-models';
 import { changeWords } from '@/lib/vocab-store';
@@ -221,6 +221,17 @@ export default defineBackground(() => {
     },
 
     asrStart,
+    async asrAuto({ language, title, url }, tabId) {
+      const settings = await getSettings();
+      if (!settings.enabled || !settings.autoTranscribe || tabId === undefined) return 'off';
+      // Not away from a video that's still playing in another tab.
+      if (asrTab !== null && asrTab !== tabId && (await browser.tabs.get(asrTab).catch(() => null))?.audible) return 'busy';
+      const spoken = language ?? (await spokenLanguageFor('https://www.youtube.com/', settings));
+      if (!(await startByItself({ tabId, title }, settings, spoken, asrStart))) return 'no-speech-pack';
+      // Without a click on Glossa in the tab, the browser doesn't tell `asrStart` its address.
+      asrVideo = youTubeVideo(url);
+      return 'started';
+    },
     async asrHold({ hold }) {
       await askOffscreen({ type: 'asr-hold', hold });
       return null;
@@ -250,10 +261,10 @@ export default defineBackground(() => {
     let directSrc = settings.lookAhead ? await findDirectVideo(tab) : null;
     const server = directSrc && originPattern(directSrc);
     if (server && !(await browser.permissions.contains({ origins: [server] }))) directSrc = null;
-    // Without the audio permission, the popup asks for it (a shortcut can't).
+    // Without the audio permission, which YouTube doesn't need, the popup asks for it (a shortcut can't).
     const language = await spokenLanguageFor(tab.url, settings);
     const ahead = usesLookAhead(tab, settings, directSrc) && (settings.companion || !!(await installedSpeechPack(language)));
-    if (!ahead && !(await browser.permissions.contains(TAB_CAPTURE))) return void browser.action.openPopup().catch(() => {});
+    if (!ahead && !isYouTube(tab.url) && !(await browser.permissions.contains(TAB_CAPTURE))) return void browser.action.openPopup().catch(() => {});
     const tabId = tab.id;
     startTranscribing(tab, settings, language, asrStart, directSrc).catch((error: unknown) => {
       const event = { kind: 'error', message: error instanceof Error ? error.message : String(error) } as const;

@@ -169,6 +169,7 @@ export function startBackground(): void {
     onDeviceDelete: notHere,
     asrStart: notHere,
     asrStop: async () => null,
+    asrAuto: async () => 'off',
     asrHold: async () => null,
     companionPing: notHere,
     companionTranscribe: notHere,

@@ -10,7 +10,7 @@ export type AsrRequest =
   /**
    * Without `streamId`, the audio comes from the page as `AheadAudio` (look-ahead on YouTube, #44), or,
    * with `src`, is read ahead from that video file (a plain `<video src>`).
-   * With `fromTab`, the page captures its video's sound and sends it as `PageAudio` (Firefox).
+   * With `fromTab`, the page captures its video's sound and sends it as `PageAudio`.
    * `pack` is a speech pack id, CHROME_SPEECH, or COMPANION_HOST for the desktop companion.
    * `notice` replaces the usual loading message. `phrases` bias Chrome's recognizer (the video title, saved words).
    */
@@ -41,7 +41,8 @@ export type AsrEvent =
   /** The current best guess for the line being spoken; it may change with the next update. Empty: the line ended without a final. */
   | { kind: 'partial'; text: string }
   | { kind: 'error'; message: string }
-  | { kind: 'stopped' };
+  /** `taken`: another tab is being transcribed now. */
+  | { kind: 'stopped'; taken?: boolean };
 
 /** From the offscreen document to the background worker, which passes it on to the tab. */
 export interface AsrEnvelope {
@@ -72,8 +73,8 @@ export interface AheadAudio {
   frames: { time: number; data: string }[];
 }
 
-/** Firefox: a block of the video's sound, 16 kHz mono, captured in the page (lib/page-audio.ts), or why there is none. */
-export type PageAudio = { glossaPageAudio: true } & ({ samples: Float32Array; startWall: number } | { error: string });
+/** A block of the video's sound, captured in the page (lib/page-audio.ts), or why there is none. `pcm` is from `encodePcm`: 16 kHz mono. */
+export type PageAudio = { glossaPageAudio: true } & ({ pcm: string; startWall: number } | { error: string });
 
 export function isPageAudio(message: unknown): message is PageAudio {
   return typeof message === 'object' && message !== null && (message as PageAudio).glossaPageAudio === true;

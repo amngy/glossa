@@ -1,6 +1,7 @@
 /**
- * Hears a video from its own page, for Firefox, which has no tab capture. Before the standard `captureStream`,
- * Firefox stops playing the sound of a captured video for as long as the page is open, so Glossa plays it from then on.
+ * Hears a video from its own page: for Firefox, which has no tab capture, and on YouTube in Chrome, whose tab capture
+ * can't start by itself. Before the standard `captureStream`, Firefox stops playing the sound of a captured video for
+ * as long as the page is open, so Glossa plays it from then on.
  */
 
 /** Whisper's input rate. */
@@ -26,68 +27,101 @@ function deaf(video: HTMLVideoElement): string | null {
   if (video.mediaKeys) return 'This video is protected (DRM), so Glossa can’t hear it.';
   const { protocol, origin } = new URL(video.currentSrc || location.href, location.href);
   if (/^https?:$/.test(protocol) && origin !== location.origin && !video.crossOrigin) {
-    return 'This video comes from another server, and Firefox doesn’t let Glossa hear it. Turn on “Transcribe ahead” in Glossa’s settings, under Optional packs, and start again.';
+    return 'This video comes from another server, and the browser doesn’t let Glossa hear it. Turn on “Transcribe ahead” in Glossa’s settings, under Optional packs, and start again.';
   }
   return null;
 }
 
-/** Firefox lets a page play sound only after a click or a key press in it, or where the viewer allowed it. */
+/** Browsers let a page use sound only after a click or a key press in it, or where the viewer allowed it. */
 async function running(context: AudioContext): Promise<boolean> {
   if (context.state !== 'running') await Promise.race([context.resume().catch(() => {}), new Promise((resolve) => setTimeout(resolve, 1000))]);
   return (context.state as AudioContextState) === 'running';
 }
 
-/** Calls `onBlock` with the video's sound, 16 kHz mono, and the wall-clock time (ms) each block starts. Returns a function that stops it. */
-export async function hearVideo(video: HTMLVideoElement, onBlock: OnBlock): Promise<() => void> {
+/** The next click or key press in the page, or `context` running after all, or `signal`. */
+function gesture(context: AudioContext, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const done = new AbortController();
+    const finish = () => {
+      done.abort();
+      resolve();
+    };
+    for (const type of ['pointerup', 'keydown']) window.addEventListener(type, finish, { capture: true, passive: true, signal: done.signal });
+    context.addEventListener('statechange', finish, { signal: done.signal });
+    signal.addEventListener('abort', finish, { signal: done.signal });
+  });
+}
+
+/**
+ * Calls `onBlock` with the video's sound, 16 kHz mono, and the wall-clock time (ms) each block starts, until `signal`.
+ * Where the browser wants a click first, it calls `onWait` and waits for one.
+ */
+export async function hearVideo(video: HTMLVideoElement, onBlock: OnBlock, signal: AbortSignal, onWait: () => void): Promise<void> {
   let capture = captures.get(video);
   if (!capture) {
     const reason = deaf(video);
     if (reason) throw new Error(reason);
-    const playback = new AudioContext();
     const analysis = new AudioContext({ sampleRate: SAMPLE_RATE });
-    if (!(await running(playback)) || !(await running(analysis))) {
-      void playback.close();
-      void analysis.close();
-      throw new Error('Click the page once, then start transcribing again. Firefox lets Glossa hear the video only after a click there.');
+    while (!(await running(analysis)) && !signal.aborted) {
+      onWait();
+      await gesture(analysis, signal);
     }
-    capture = start(video, playback, analysis);
+    // Another start may have captured it meanwhile.
+    capture = captures.get(video);
+    if (signal.aborted || capture) void analysis.close();
+    if (signal.aborted) return;
+    capture ??= start(video, analysis);
     captures.set(video, capture);
   }
   const heard = capture;
   heard.onBlock = onBlock;
-  return () => {
+  signal.addEventListener('abort', () => {
     if (heard.onBlock === onBlock) heard.onBlock = null;
-  };
+  });
 }
 
-function start(video: HTMLVideoElement, playback: AudioContext, analysis: AudioContext): Capture {
+function start(video: HTMLVideoElement, analysis: AudioContext): Capture {
   const { captureStream, mozCaptureStream } = video as HTMLVideoElement & { captureStream?(): MediaStream; mozCaptureStream(): MediaStream };
   const stream = (captureStream ?? mozCaptureStream).call(video);
   const capture: Capture = { onBlock: null };
 
-  const volume = playback.createGain();
-  const followVolume = () => (volume.gain.value = video.muted ? 0 : video.volume);
-  followVolume();
-  video.addEventListener('volumechange', followVolume);
-  if (!captureStream) volume.connect(playback.destination);
+  const playback = captureStream ? null : new AudioContext();
+  const volume = playback?.createGain();
+  if (playback && volume) {
+    const followVolume = () => (volume.gain.value = video.muted ? 0 : video.volume);
+    followVolume();
+    video.addEventListener('volumechange', followVolume);
+    volume.connect(playback.destination);
+  }
 
   // An AudioWorklet would need its script to be readable by web pages, and by that they could tell that Glossa is here.
   const recorder = analysis.createScriptProcessor(BLOCK, 1, 1);
   recorder.onaudioprocess = ({ inputBuffer }) => {
-    capture.onBlock?.(inputBuffer.getChannelData(0).slice(), Date.now() - inputBuffer.duration * 1000);
+    // An array of Glossa's own: in Firefox, `getChannelData` gives one of the page's, whose bytes can't be read here.
+    const samples = new Float32Array(inputBuffer.length);
+    inputBuffer.copyFromChannel(samples, 0);
+    capture.onBlock?.(samples, Date.now() - inputBuffer.duration * 1000);
   };
   recorder.connect(analysis.destination);
 
   // The video gets new tracks with each new source, e.g. YouTube's next video.
   const connect = (track: MediaStreamTrack) => {
-    if (track.kind !== 'audio') return;
+    if (track.kind !== 'audio') {
+      // Chrome copies every picture for it as long as it runs.
+      if (!import.meta.env.FIREFOX) track.stop();
+      return;
+    }
     const sound = new MediaStream([track]);
-    const sources = [playback.createMediaStreamSource(sound), analysis.createMediaStreamSource(sound)] as const;
-    sources[0].connect(volume);
-    sources[1].connect(recorder);
+    const sources = [analysis.createMediaStreamSource(sound)];
+    sources[0]!.connect(recorder);
+    if (playback && volume) {
+      const heard = playback.createMediaStreamSource(sound);
+      heard.connect(volume);
+      sources.push(heard);
+    }
     track.addEventListener('ended', () => sources.forEach((source) => source.disconnect()));
   };
-  stream.getAudioTracks().forEach(connect);
+  stream.getTracks().forEach(connect);
   stream.addEventListener('addtrack', ({ track }) => connect(track));
   return capture;
 }

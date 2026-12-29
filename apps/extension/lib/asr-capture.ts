@@ -1,5 +1,5 @@
 import { browser, type Browser } from '#imports';
-import { COMPANION_HOST, encodePcm, Endpointer, liveGuess, LongLine, mixToMono, segmentsToCues, VoiceDetector, type CompanionReply, type SpokenLine } from '@glossa/core';
+import { COMPANION_HOST, decodePcm, encodePcm, Endpointer, liveGuess, LongLine, mixToMono, segmentsToCues, VoiceDetector, type CompanionReply, type SpokenLine } from '@glossa/core';
 import { fromBase64, type AheadAudio, type AsrEvent, type PageAudio, type AsrWorkerReply, type AsrWorkerRequest } from './asr';
 import { COMPANION_STREAM, type CompanionStreamMessage } from './companion';
 import { DirectAudioReader, type DirectFrames } from './direct-audio';
@@ -202,13 +202,14 @@ export class AsrSession {
     };
   }
 
-  /** Sound of the video captured in the page (Firefox), cut at pauses. */
+  /** Sound of the video captured in the page, cut at pauses. */
   hear(audio: PageAudio): void {
     if (this.stopped || this.fromPage) return;
     if ('error' in audio) return this.fail(audio.error);
     const cut = (utterances: { samples: Float32Array; start: number }[]) => {
       for (const { samples, start } of utterances) this.enqueue({ samples, startWall: this.wallOf(start) });
     };
+    const samples = decodePcm(audio.pcm);
     // Blocks follow each other on the page's audio clock, which stands still while the computer sleeps.
     if (Math.abs(audio.startWall - this.wallOf(this.heard)) > MAX_DRIFT_MS) {
       cut(this.endpointer.flush());
@@ -216,8 +217,8 @@ export class AsrSession {
       this.heard = 0;
       this.clockBase = audio.startWall;
     }
-    this.heard += audio.samples.length;
-    cut(this.endpointer.push(this.hold ? new Float32Array(audio.samples.length) : audio.samples));
+    this.heard += samples.length;
+    cut(this.endpointer.push(this.hold ? new Float32Array(samples.length) : samples));
     this.guess();
   }
 
@@ -332,7 +333,8 @@ export class AsrSession {
     }, COVERAGE_INTERVAL_MS);
   }
 
-  stop(): void {
+  /** `taken`: because another tab is transcribed now. */
+  stop(taken = false): void {
     if (this.stopped) return;
     this.stopped = true;
     clearTimeout(this.coverageTimer);
@@ -342,7 +344,7 @@ export class AsrSession {
     for (const { decoder } of this.ahead.values()) if (decoder.state !== 'closed') decoder.close();
     this.streams?.getTracks().forEach((track) => track.stop());
     for (const context of this.contexts) void context.close();
-    this.emit({ kind: 'stopped' });
+    this.emit({ kind: 'stopped', taken });
     this.onEnd();
   }
 

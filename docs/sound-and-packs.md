@@ -8,11 +8,24 @@ For videos without subtitles:
 
 1. Under **Settings → Optional packs**, install a speech pack.
 2. Open the video, click Glossa's toolbar button, pick the spoken language and press
-   **Transcribe this video's audio**. Chrome and Edge ask once for permission to listen to the tab.
+   **Transcribe this video's audio**. Outside YouTube, Chrome and Edge ask once for permission to listen to the tab.
 
 After the first time, <kbd>Alt</kbd>+<kbd>T</kbd> starts and stops it (not in Firefox).
 
-If Chrome refuses a tab you've already used, Glossa says so and offers to reopen it. A YouTube tab that was open
+**Always on YouTube.** Turn this on in the popup, and every YouTube video starts by itself as soon as it plays in the
+tab you're looking at. It's off by default, since it uses your processor and battery.
+
+- The spoken language comes from YouTube's automatic captions. A video without any captions uses the language you
+  picked last.
+- Left alone: videos in your own language, and videos with subtitles someone wrote in the spoken language or, without
+  automatic captions, in any language. You can still start those yourself.
+- If YouTube plays its AI dub, Glossa switches to the original sound.
+- One video is transcribed at a time. A video still playing in another tab goes on first.
+- If you stop it, it stays off until the next video.
+- The browser may ask for one click in the page before Glossa can hear the video.
+
+If Chrome refuses a tab you've already used, Glossa says so and offers to reopen it (on YouTube it isn't needed: Glossa
+takes the sound from the video itself). A YouTube tab that was open
 while Glossa was installed or updated is reloaded once before it starts.
 
 **What to expect**

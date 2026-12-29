@@ -60,15 +60,15 @@ async function startAsr({ tabId, streamId, src, fromTab, language, pack, notice,
   const mine = ++turn;
   const weights = await voiceWeights();
   if (mine !== turn) return;
-  asr?.stop();
+  asr?.stop(asr.tabId !== tabId);
   const emit = (event: AsrEvent) => tell({ glossaAsr: true, tabId, event });
   const onEnd = () => {
     if (asr === session) asr = null;
   };
-  // Look-ahead (no stream id) feeds decoded audio, which only the Whisper session takes.
-  const session = pack === CHROME_SPEECH && streamId ? new ChromeSpeechSession(tabId, emit, onEnd) : new AsrSession(tabId, emit, onEnd, weights);
+  // Look-ahead feeds decoded audio, which only the Whisper session takes.
+  const session = pack === CHROME_SPEECH && (streamId || fromTab) ? new ChromeSpeechSession(tabId, emit, onEnd) : new AsrSession(tabId, emit, onEnd, weights);
   asr = session;
-  (session instanceof ChromeSpeechSession ? session.start(streamId!, language, phrases) : session.start({ streamId, src, fromTab, language, pack, notice })).catch(
+  (session instanceof ChromeSpeechSession ? session.start(streamId, language, phrases) : session.start({ streamId, src, fromTab, language, pack, notice })).catch(
     (error: unknown) => {
       emit({ kind: 'error', message: error instanceof Error ? error.message : String(error) });
       session.stop();
@@ -78,10 +78,11 @@ async function startAsr({ tabId, streamId, src, fromTab, language, pack, notice,
 
 /** Audio and times that come straight from the tab's content script, in order; only the tab being transcribed is heard. */
 export function hearTab(message: unknown, tabId: number | undefined): void {
-  if (!(asr instanceof AsrSession) || asr.tabId !== tabId) return;
+  if (!asr || asr.tabId !== tabId) return;
+  if (isPageAudio(message)) return asr.hear(message);
+  if (!(asr instanceof AsrSession)) return;
   if (isAheadAudio(message)) asr.feed(message);
   else if (isAheadPlayhead(message)) asr.setPlayhead(message.time);
-  else if (isPageAudio(message)) asr.hear(message);
 }
 
 /** Answers one request. `tell` gets what speech recognition has to say to the tab, at any later time. */

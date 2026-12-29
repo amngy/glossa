@@ -53,9 +53,14 @@ export interface MessageMap {
    * Starts recognising the speech in a tab's audio. `streamId` comes from tabCapture.getMediaStreamId;
    * without it, the YouTube page sends the audio its player has buffered (look-ahead), or, with `src`,
    * the offscreen document reads the audio of that video file ahead of the playhead, or, with `fromTab`, the page
-   * captures its video's sound (Firefox).
+   * captures its video's sound.
    */
   asrStart: { request: { tabId: number; streamId?: string; src?: string; fromTab?: boolean; language: string; pack: string; phrases?: string[] }; response: null };
+  /**
+   * From a YouTube page: transcribe it without being asked (`autoTranscribe`), in `language` or else the one last picked.
+   * `no-speech-pack`: nothing here knows the language. `busy`: another tab that's playing is being transcribed.
+   */
+  asrAuto: { request: { language?: string; title: string; url: string }; response: 'started' | 'no-speech-pack' | 'busy' | 'off' };
   asrStop: { request: null; response: null };
   /** Pauses recognition while the viewer replays a part that was already transcribed, or an ad plays. */
   asrHold: { request: { hold: boolean }; response: null };
@@ -95,15 +100,16 @@ export async function sendMessage<T extends MessageType>(
 }
 
 export type MessageHandlers = {
-  [T in MessageType]: (payload: MessageMap[T]['request']) => Promise<MessageMap[T]['response']>;
+  /** `tabId` is the tab it came from, if from a page. */
+  [T in MessageType]: (payload: MessageMap[T]['request'], tabId?: number) => Promise<MessageMap[T]['response']>;
 };
 
 export function handleMessages(handlers: MessageHandlers): void {
   browser.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
     if (sender.id !== browser.runtime.id || !isEnvelope(message)) return;
-    const handler = handlers[message.type] as ((payload: unknown) => Promise<unknown>) | undefined;
+    const handler = handlers[message.type] as ((payload: unknown, tabId?: number) => Promise<unknown>) | undefined;
     if (!handler) return;
-    handler(message.payload).then(
+    handler(message.payload, (sender as { tab?: { id?: number } }).tab?.id).then(
       (data) => sendResponse({ ok: true, data } satisfies Reply),
       (error: unknown) =>
         sendResponse({ ok: false, error: error instanceof Error ? error.message : String(error) } satisfies Reply),
