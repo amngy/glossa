@@ -12,12 +12,20 @@ describe('linesForQuestion', () => {
   it('keeps the passage that names someone, however long ago, and the latest lines', () => {
     const lines = [...filler];
     lines[20] = 'She was called Ines.';
-    const sent = linesForQuestion('Who is Inez?', lines, 'en', 400);
+    const sent = linesForQuestion('Who is Inez?', lines, 'en', [], 400);
     expect(sent).toContain(20);
     expect(sent).toContain(21);
     expect(sent.at(-1)).toBe(299);
     expect(sent).toEqual([...sent].sort((a, b) => a - b));
     expect(sent.length).toBeLessThan(40);
+  });
+});
+
+describe('linesForQuestion with translations', () => {
+  it('finds a name the question has from the translation', () => {
+    const also = filler.map(() => '');
+    also[10] = 'Sie hieß Ines.';
+    expect(linesForQuestion('Wer ist Ines?', filler, 'en', also, 400)).toContain(10);
   });
 });
 

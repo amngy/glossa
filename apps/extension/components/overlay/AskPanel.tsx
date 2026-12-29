@@ -1,5 +1,5 @@
-import type { Cue } from '@glossa/core';
-import { useRef, useState } from 'preact/hooks';
+import { linesForQuestion, type Cue } from '@glossa/core';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { sendMessage } from '@/lib/messages';
 import type { Settings } from '@/lib/settings';
 import { errorMessage } from './controller';
@@ -11,10 +11,9 @@ const MISSED_SECONDS = 120;
 type Answer =
   | { state: 'idle' | 'loading' }
   | { state: 'error'; message: string }
-  | { state: 'done'; rows: AnswerRow[]; missed: boolean };
+  | { state: 'done'; rows: AnswerRow[]; missed: boolean; /** Not all lines so far fitted into the question. */ partly?: boolean };
 
 interface AnswerRow {
-  index: number;
   cue: Cue;
   /** The model named this line; the others are there so that it can be understood. */
   picked: boolean;
@@ -25,7 +24,7 @@ interface AnswerRow {
 /** Each named line with the one before and after it: "The summer after." alone says nothing. */
 export function withNeighbours(cues: readonly Cue[], picked: readonly number[]): AnswerRow[] {
   const wanted = [...new Set(picked.flatMap((i) => [i - 1, i, i + 1]))].filter((i) => cues[i]).sort((a, b) => a - b);
-  return wanted.map((index, n) => ({ index, cue: cues[index]!, picked: picked.includes(index), gap: n > 0 && wanted[n - 1] !== index - 1 }));
+  return wanted.map((index, n) => ({ cue: cues[index]!, picked: picked.includes(index), gap: n > 0 && wanted[n - 1] !== index - 1 }));
 }
 
 /** The places of the lines said in the last two minutes before `now`. */
@@ -46,23 +45,30 @@ export function AskPanel({
   translationOf,
   onPlay,
   onOpenSettings,
+  autoFocus,
 }: {
   cues: readonly Cue[];
   lang: string;
   /** Where the viewer is, in the cues' time. */
   now: () => number;
   settings: Settings;
-  timeOf: (index: number) => string;
+  timeOf: (cue: Cue) => string;
   translationOf: (index: number) => string | undefined;
   /** Goes to a line, where that's possible. */
   onPlay?: (index: number) => void;
   onOpenSettings: () => void;
+  /** Takes the keyboard when it appears. */
+  autoFocus?: boolean;
 }) {
   const [question, setQuestion] = useState('');
   const [answer, setAnswer] = useState<Answer>({ state: 'idle' });
   /** Only the newest question is answered. */
   const asked = useRef(0);
   const { provider } = settings.ai;
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (autoFocus) (form.current?.querySelector('input') ?? form.current?.querySelector('button'))?.focus({ preventScroll: true });
+  }, []);
 
   const ask = (event: Event) => {
     event.preventDefault();
@@ -71,20 +77,23 @@ export function AskPanel({
     setAnswer({ state: 'loading' });
     const until = now();
     const seen = cues.filter((cue) => cue.start <= until);
-    sendMessage('findMoments', { question, cues: seen, now: until, lang }).then(
-      (found) => id === asked.current && setAnswer({ state: 'done', rows: withNeighbours(seen, found), missed: false }),
+    // A question in the viewer's own language names things as the translations do.
+    const also = seen.map((_, i) => translationOf(i) ?? '');
+    const partly = linesForQuestion(question, seen.map((cue) => cue.text), lang, also).length < seen.length;
+    sendMessage('findMoments', { question, cues: seen, now: until, lang, also }).then(
+      (found) => id === asked.current && setAnswer({ state: 'done', rows: withNeighbours(seen, found), missed: false, partly }),
       (error: unknown) => id === asked.current && setAnswer({ state: 'error', message: errorMessage(error) }),
     );
   };
   const showMissed = () => {
     asked.current++;
-    const rows = missedLines(cues, now()).map((index) => ({ index, cue: cues[index]!, picked: true, gap: false }));
+    const rows = missedLines(cues, now()).map((index) => ({ cue: cues[index]!, picked: true, gap: false }));
     setAnswer({ state: 'done', rows, missed: true });
   };
 
   return (
     <>
-      <form class="glossa-ask-form" onSubmit={ask}>
+      <form ref={form} class="glossa-ask-form" onSubmit={ask}>
         <button type="button" class="glossa-ask-button glossa-ask-missed" onClick={showMissed}>
           What did I miss?
         </button>
@@ -120,20 +129,22 @@ export function AskPanel({
         {answer.state === 'done' && (
           <>
             <p class="glossa-ask-note">
-              {answer.rows.length === 0 ? (answer.missed ? 'Nothing was said in the last two minutes.' : 'No line so far seems to say.') : answer.missed ? 'The last two minutes' : 'Lines that may help'}
+              {answer.rows.length === 0 ? (answer.missed ? 'Nothing was said in the last two minutes.' : answer.partly ? 'Nothing found in the lines searched. A video this long can’t be searched whole.' : 'No line so far seems to say.') : answer.missed ? 'The last two minutes' : 'Lines that may help'}
             </p>
             <ol class="glossa-ask-lines">
-              {answer.rows.map(({ index, cue, picked, gap }) => {
-                const translation = translationOf(index);
+              {answer.rows.map(({ cue, picked, gap }) => {
+                // Lines can be added while the answer shows, so its place is looked up.
+                const index = cues.findIndex((other) => other.start === cue.start && other.text === cue.text);
+                const translation = index < 0 ? undefined : translationOf(index);
                 return (
-                  <li key={index} class={`${picked ? '' : 'glossa-ask-near'}${gap ? ' glossa-ask-gap' : ''}`}>
-                    <span class="glossa-ask-time">{timeOf(index)}</span>
+                  <li key={`${cue.start} ${cue.text}`} class={`${picked ? '' : 'glossa-ask-near'}${gap ? ' glossa-ask-gap' : ''}`}>
+                    <span class="glossa-ask-time">{timeOf(cue)}</span>
                     <span class="glossa-ask-line">
-                      <span lang={lang}>{cue.text}</span>
+                      <span lang={(cue as { lang?: string }).lang ?? lang}>{cue.text}</span>
                       {translation && <span lang={settings.nativeLanguage}>{translation}</span>}
                     </span>
-                    {onPlay && (
-                      <button type="button" class="glossa-link glossa-ask-play" aria-label={`Play from ${timeOf(index)}`} onClick={() => onPlay(index)}>
+                    {onPlay && index >= 0 && (
+                      <button type="button" class="glossa-link glossa-ask-play" aria-label={`Play from ${timeOf(cue)}`} onClick={() => onPlay(index)}>
                         <ReplayIcon /> Play
                       </button>
                     )}

@@ -132,7 +132,7 @@ export function startHandlers(): void {
     async findMoments(request) {
       const model = await createChatModel();
       if (!model) throw new Error('Choose an AI model in Glossa’s settings to ask questions.');
-      return findMoments(model, request);
+      return findMoments(model, request).catch((error: unknown) => Promise.reject(describeNetworkError(error)));
     },
     async explain(request) {
       const model = await createChatModel();

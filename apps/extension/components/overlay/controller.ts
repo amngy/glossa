@@ -892,6 +892,8 @@ export abstract class SubtitleController {
   /** Shows a new track (or none), starting over with its translations. */
   protected setTrack(track: SubtitleTrack | undefined, patch: Partial<OverlayState> = {}): void {
     if (patch.trackKey !== undefined && patch.trackKey !== PICTURE_KEY) this.stopPicture();
+    // Another track has other lines; more lines of the same one leave the panel as it is.
+    if (patch.trackKey !== undefined && patch.trackKey !== this.store.get().trackKey) this.closeAsk();
     this.trackGeneration++;
     this.autoPausedIndex = -1;
     this.drafts.clear();
@@ -910,7 +912,6 @@ export abstract class SubtitleController {
       reachedIndex: -1,
       card: undefined,
       picking: undefined,
-      askOpen: false,
       ...patch,
     });
   }
@@ -1049,6 +1050,8 @@ export abstract class SubtitleController {
 
       this.waitForLine(video, cues, time);
 
+      // The viewer played on with the panel open.
+      if (!video.paused) this.closeAsk(false);
       this.showLineAt(video, time);
       if (!video.paused) this.translateNextLines(time);
     }
@@ -1214,6 +1217,7 @@ export abstract class SubtitleController {
       this.leaveList();
     } else {
       this.stopPicking();
+      this.closeAsk(false);
       this.focusBeforeList = document.activeElement;
       this.listWantsFocus = byKeyboard;
     }
@@ -1264,7 +1268,7 @@ export abstract class SubtitleController {
       this.hoverEndTimer = undefined;
       this.store.set({ hovering: false });
       const { card, picking } = this.store.get();
-      if (this.pausedByHover && !card && !picking) void this.video?.play();
+      if (this.pausedByHover && !card && !picking && !this.store.get().askOpen) void this.video?.play();
       this.pausedByHover = false;
     }, HOVER_GRACE_MS);
   }
@@ -1862,21 +1866,27 @@ export abstract class SubtitleController {
 
   /** Opens or closes the panel for questions about the video, paused while it's open. */
   toggleAsk(): void {
-    if (this.store.get().askOpen) {
-      this.store.set({ askOpen: false });
-      this.resumePlayback(true);
-      return;
-    }
+    if (this.store.get().askOpen) return this.closeAsk();
     this.closeCard();
     this.stopPicking();
+    this.focusBeforeAsk = document.activeElement;
     this.pauseForCard();
-    this.store.set({ askOpen: true });
+    this.store.set({ askOpen: true, listOpen: false });
+  }
+
+  /** What had the focus before the panel opened. */
+  private focusBeforeAsk: Element | null = null;
+
+  closeAsk(resume = true): void {
+    if (!this.store.get().askOpen) return;
+    this.giveFocusBack(this.focusBeforeAsk, '.glossa-ask');
+    this.store.set({ askOpen: false });
+    this.resumePlayback(resume);
   }
 
   /** Goes to a line the panel showed. */
   playFromAsk(index: number): void {
-    this.store.set({ askOpen: false });
-    this.resumeAfterCard = false;
+    this.closeAsk(false);
     this.jumpToLine(index);
   }
 
@@ -1957,7 +1967,8 @@ export abstract class SubtitleController {
       event.stopPropagation();
       return;
     }
-    if (event.key === 'Escape' && target instanceof Element && target.closest('.glossa-ask')) {
+    // Esc also leaves what's being typed with an input method, e.g. Japanese.
+    if (event.key === 'Escape' && !event.isComposing && target instanceof Element && target.closest('.glossa-ask')) {
       this.toggleAsk();
       this.heldKeys.add(event.code);
       event.preventDefault();
@@ -2007,6 +2018,7 @@ export abstract class SubtitleController {
       case 'escape':
         if (card) this.closeCard();
         else if (picking) this.stopPicking();
+        else if (this.store.get().askOpen) this.closeAsk();
         else return;
         break;
       default:

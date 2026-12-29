@@ -1075,13 +1075,23 @@ rt {
   cursor: auto;
 }
 
-.glossa-subs > .glossa-ask {
+.glossa-ask-place {
   position: absolute;
   z-index: 2;
-  bottom: calc(100% + 6px);
-  left: 50%;
-  translate: -50%;
-  width: 520px;
+  top: 8px;
+  right: 8px;
+  left: 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  pointer-events: none;
+}
+
+.glossa-ask-place > .glossa-ask {
+  min-height: 0;
+  width: min(520px, 100%);
+  pointer-events: auto;
 }
 
 .glossa-ask-header {

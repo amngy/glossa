@@ -17,7 +17,8 @@ const MAX_MOMENTS = 4;
 /** A careful guess without a tokenizer: about 3 letters of Latin script make a token, and 1 of most others. */
 function tokens(line: string): number {
   const latin = line.replace(/[^\u0000-\u024f]/g, '').length;
-  return Math.ceil(latin / 3) + (line.length - latin) + 3;
+  // The number in front and the line break are about 5.
+  return Math.ceil(latin / 3) + (line.length - latin) + 5;
 }
 
 /** Not `tokenize`: it brings a Japanese phrase model into the background worker, and names don't need it. */
@@ -39,7 +40,8 @@ function alike(a: string, b: string): boolean {
  * Which lines to send: all, if they fit. Otherwise the passages that name what the question names, rarest word
  * first, in up to half the room, and the latest lines in the rest. In the order they were said.
  */
-export function linesForQuestion(question: string, lines: readonly string[], lang: string, room = LINE_TOKENS): number[] {
+export function linesForQuestion(question: string, lines: readonly string[], lang: string, also: readonly string[] = [], room = LINE_TOKENS): number[] {
+  room -= tokens(question);
   const sizes = lines.map(tokens);
   if (sizes.reduce((sum, size) => sum + size, 0) <= room) return lines.map((_, i) => i);
   const picked = new Set<number>();
@@ -49,7 +51,7 @@ export function linesForQuestion(question: string, lines: readonly string[], lan
     picked.add(i);
     used += sizes[i]!;
   };
-  const said = lines.map((line) => words(line, lang));
+  const said = lines.map((line, i) => words(`${line} ${also[i] ?? ''}`, lang));
   const found = words(question, lang)
     .map((word) => said.flatMap((line, i) => (line.some((other) => alike(word, other)) ? [i] : [])))
     // A word in every tenth line is "the" or "she", in whatever language.
@@ -77,13 +79,15 @@ export interface MomentsRequest {
   now: number;
   /** Language of the lines (BCP 47). */
   lang: string;
+  /** Translations of `cues`, where there are some: names in the question are looked for in them too. */
+  also?: readonly string[];
 }
 
 /** The places in `cues` of the lines that may answer the question, earliest first. None if the model finds none. */
-export async function findMoments(model: ChatModel, { question, cues, now, lang }: MomentsRequest, signal?: AbortSignal): Promise<number[]> {
+export async function findMoments(model: ChatModel, { question, cues, now, lang, also }: MomentsRequest, signal?: AbortSignal): Promise<number[]> {
   const seen = cues.flatMap((cue, index) => (cue.start <= now ? [{ text: cue.text.replace(/\s+/g, ' '), index }] : []));
   if (seen.length === 0 || !question.trim()) return [];
-  const sent = linesForQuestion(question, seen.map((line) => line.text), lang).map((i) => seen[i]!);
+  const sent = linesForQuestion(question, seen.map((line) => line.text), lang, seen.map(({ index }) => also?.[index] ?? '')).map((i) => seen[i]!);
   const numbered = sent.map((line, i) => `${i + 1} ${line.text}`).join('\n');
   const reply = await model.complete(ASK_SYSTEM_PROMPT, `Subtitles so far:\n${numbered}\n\nQuestion: ${question.trim()}`, {
     signal,
