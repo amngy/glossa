@@ -347,7 +347,7 @@ function BuiltInTranslator({ from, to }: { from: string; to: string }) {
     return () => void unlisten.then((stop) => stop());
   }, [from, to]);
 
-  if (!from) return <p class="muted">Choose the language you listen to above, and Glossa shows what to download for it.</p>;
+  if (!from) return <p class="muted">Choose the language you listen to under Watching, and Glossa shows what to download for it.</p>;
   if (!needed) return <p class="muted">You listen to the language you translate into, so there’s nothing to translate.</p>;
   if (!status) return error ? <p class="error">{error}</p> : null;
   const languages = `${languageName(from, 'en')} to ${languageName(to, 'en')}`;
