@@ -655,6 +655,13 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
     return () => observer.disconnect();
   }, [visible]);
 
+  const overPicture = visible && !!state.track?.cues[state.displayIndex]?.picture && state.trackKey === PICTURE_KEY;
+  // For a site's host.css, which may have to lift the overlay over the player's controls (YouTube).
+  useEffect(() => {
+    const host = (rootRef.current?.getRootNode() as Partial<ShadowRoot> | undefined)?.host;
+    host?.toggleAttribute('data-glossa-picture', overPicture);
+  }, [overPicture]);
+
   if (!visible) return null;
 
   const live = state.live;

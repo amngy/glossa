@@ -9,3 +9,9 @@
   z-index: 45 !important;
   pointer-events: none !important;
 }
+
+/* Words that are part of the picture lie where the video has them, often under the control bar, which would take
+ * the clicks. So while such a line shows, the overlay is above the bar (59) and below the player's menus. */
+:host([data-glossa-picture]) {
+  z-index: 60 !important;
+}
