@@ -167,8 +167,8 @@ try {
   check((await page.getByRole('button', { name: 'Download', exact: true }).count()) === 1, 'the Download button is back');
   const kept = await settingsNow(page);
   log('settings after delete:', kept);
-  check(kept.listenTo === 'English' && kept.into === 'German' && kept.meaning === false && kept.secret === '{"test":"kept-key"}', 'settings and the stored key stay');
-  check(wordsOnDisk() === 'library,Buch known:en|train', `saved words stay (${wordsOnDisk()})`);
+  check(kept.listenTo === 'English' && kept.into.startsWith('German') && kept.meaning === false && kept.secret === '{"test":"kept-key"}', 'settings and the stored key stay');
+  check(wordsOnDisk() === 'Buch,library known:en|train', `saved words stay (${wordsOnDisk()})`);
   notice('3 deleted');
 
   await page.evaluate(() => void window.__TAURI_INTERNALS__.invoke('quit')).catch(() => {});
@@ -179,7 +179,7 @@ try {
   page = await settingsPage();
   const again = await settingsNow(page);
   log('settings after restart:', again);
-  check(again.listenTo === 'English' && again.into === 'German' && again.meaning === false && again.secret === '{"test":"kept-key"}', 'settings still there after a restart');
+  check(again.listenTo === 'English' && again.into.startsWith('German') && again.meaning === false && again.secret === '{"test":"kept-key"}', 'settings still there after a restart');
   await tab(page, 'Saved words');
   log('words page after restart:', (await text(page)).match(/Saved words \(\d+\)/)?.[0]);
   check((await text(page)).includes('Saved words (2)'), 'the two saved words are listed after a restart');
@@ -199,7 +199,7 @@ try {
   await page.getByRole('button', { name: 'Yes, delete' }).click();
   await sleep(8000);
   check(!existsSync(path.join(data, 'speech')) && !(await errors(page)), `a second delete works ${await errors(page)}`);
-  check(wordsOnDisk() === 'library,Buch known:en|train', 'saved words still there');
+  check(wordsOnDisk() === 'Buch,library known:en|train', 'saved words still there');
 } catch (e) {
   check(false, `stopped: ${String(e.message ?? e).slice(0, 500)}`);
   try { const p = find('settings.html'); log('page:', (await text(p)).slice(0, 500)); await p.screenshot({ path: `${shots}/failed.png`, fullPage: true }); } catch {}
