@@ -29,6 +29,12 @@ jobs:
         run: |
           mkdir pw && cp .github/delete-check/check.mjs pw/
           cd pw && npm install --no-save playwright-core@1
+      # The runner is an administrator, and WebView2 then ignores the variable for its arguments.
+      - shell: pwsh
+        run: |
+          $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item $key -Force | Out-Null
+          New-ItemProperty $key -Name 'glossa-desktop.exe' -Value '--remote-debugging-port=9222' | Out-Null
       - shell: bash
         env:
           APP: ${{ github.workspace }}/app/glossa-desktop.exe
