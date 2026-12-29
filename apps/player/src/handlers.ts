@@ -180,6 +180,7 @@ export function startHandlers(): void {
     onDeviceDelete: unavailable,
     asrStart: unavailable,
     asrStop: async () => null,
+    asrAuto: async () => 'off',
     asrHold: async () => null,
     companionPing: unavailable,
     companionTranscribe: unavailable,

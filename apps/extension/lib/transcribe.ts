@@ -34,6 +34,13 @@ export function isYouTube(url: string | undefined): boolean {
   }
 }
 
+/** The video a YouTube page is about, or null on its other pages and elsewhere. */
+export function youTubeVideo(url: string | undefined): string | null {
+  if (!url || !isYouTube(url)) return null;
+  const { pathname, searchParams } = new URL(url);
+  return pathname === '/watch' ? searchParams.get('v') : null;
+}
+
 /** Answered by Glossa on a YouTube page, so that one without it can be told apart. */
 export const PING = { glossaPing: true } as const;
 
@@ -92,7 +99,7 @@ export async function findDirectVideo(tab: Browser.tabs.Tab): Promise<string | n
 /**
  * Starts transcribing a tab, starting Glossa's overlay there first if needed. Only right after the viewer
  * clicked Glossa's button or pressed its shortcut: tab capture needs that. Tab capture's permission must
- * already be granted unless look-ahead is used. With `directSrc`, access to that file's server must be. The background worker passes its own `asrStart`, since it
+ * already be granted, except on YouTube or with look-ahead. With `directSrc`, access to that file's server must be. The background worker passes its own `asrStart`, since it
  * can't message itself.
  */
 export async function startTranscribing(
@@ -120,9 +127,38 @@ export async function startTranscribing(
     await asrStart({ tabId, fromTab: true, language, pack: pack ?? '' });
     return;
   }
-  const streamId = await tabStream(tabId);
+  let streamId: string | undefined;
+  try {
+    streamId = await tabStream(tabId);
+  } catch (error) {
+    // On YouTube, the page's own copy of Glossa can hear the video, with no permission and no need to open the tab again.
+    if (!isYouTube(tab.url)) throw error;
+  }
   // Other sites need Glossa's overlay started first.
   if (!isYouTube(tab.url)) await startOnTab(tabId);
   const phrases = settings.chromeSpeech ? speechPhrases(tab.title, await getVocab(), language) : undefined;
-  await asrStart({ tabId, streamId, language, pack: (settings.chromeSpeech ? CHROME_SPEECH : pack) ?? '', phrases });
+  await asrStart({ tabId, streamId, fromTab: !streamId, language, pack: (settings.chromeSpeech ? CHROME_SPEECH : pack) ?? '', phrases });
+}
+
+/**
+ * Transcribes a YouTube video that started playing, for `autoTranscribe`. Nobody clicked Glossa, so there's no tab
+ * capture: the sound comes from the page, or from what the player has loaded (look-ahead). Says whether anything here
+ * can recognise the language.
+ */
+export async function startByItself(
+  { tabId, title }: { tabId: number; title: string },
+  settings: Settings,
+  language: string,
+  asrStart: (request: MessageMap['asrStart']['request']) => Promise<unknown>,
+): Promise<boolean> {
+  const pack = (await installedSpeechPack(language))?.id;
+  if (settings.lookAhead && (pack || settings.companion)) {
+    await asrStart({ tabId, language, pack: pack ?? '' });
+    return true;
+  }
+  const chrome = !import.meta.env.FIREFOX && settings.chromeSpeech;
+  if (!pack && !chrome && !settings.companion) return false;
+  const phrases = chrome ? speechPhrases(title, await getVocab(), language) : undefined;
+  await asrStart({ tabId, fromTab: true, language, pack: (chrome ? CHROME_SPEECH : pack) ?? '', phrases });
+  return true;
 }

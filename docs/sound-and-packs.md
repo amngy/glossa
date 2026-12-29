@@ -8,23 +8,40 @@ For videos without subtitles:
 
 1. Under **Settings → Videos without subtitles**, pick the spoken language and install the download it suggests.
 2. Open the video, click Glossa's toolbar button, pick the spoken language and press
-   **Transcribe this video's audio**. Chrome and Edge ask once for permission to listen to the tab.
+   **Transcribe this video's audio**. Outside YouTube, Chrome and Edge ask once for permission to listen to the tab.
 
 After the first time, <kbd>Alt</kbd>+<kbd>T</kbd> starts and stops it (not in Firefox).
 
-If Chrome refuses a tab you've already used, Glossa says so and offers to reopen it. A YouTube tab that was open
+**Always on YouTube.** Turn this on in the popup, and every YouTube video starts by itself as soon as it plays in the
+tab you're looking at. It's off by default, since it uses your processor and battery.
+
+- The spoken language comes from YouTube's automatic captions. A video without any captions uses the language you
+  picked last.
+- Left alone: videos in your own language, and videos with subtitles someone wrote in the spoken language or, without
+  automatic captions, in any language. You can still start those yourself.
+- If YouTube plays its AI dub, Glossa switches to the original sound.
+- One video is transcribed at a time. A video still playing in another tab goes on first.
+- If you stop it, it stays off until the next video.
+- The browser may ask for one click in the page before Glossa can hear the video.
+
+If Chrome refuses a tab you've already used, Glossa says so and offers to reopen it (on YouTube it isn't needed: Glossa
+takes the sound from the video itself). A YouTube tab that was open
 while Glossa was installed or updated is reloaded once before it starts.
 
 **What to expect**
 
-- Lines appear a few seconds after they're spoken. Press <kbd>A</kbd> to go back, or turn on
+- Words show while they're spoken, and can still change until the line is finished. Slow computers show a line only
+  once it's finished, a few seconds later. Press <kbd>A</kbd> to go back, or turn on
   **Pause after every line**.
+- A line is about two rows at most. When someone talks on without a pause, it's cut at a full stop or comma, or else
+  before a word such as "and" or "but".
 - It makes mistakes. Use the pack made for your language if there is one.
 - It runs on your computer. Nothing is sent anywhere and the sound isn't saved. A slow computer may fall behind
   and skip parts.
 - On YouTube, the lines of your last 30 videos are kept in the browser, so they're there when you come back.
   **Delete saved transcripts** removes them, and the download button saves them as a subtitle file.
 - Videos with copy protection may give silence.
+- YouTube's ads are left out. Lines from an ad that an older Glossa saved go away once that part is transcribed again.
 
 **Extras**
 

@@ -170,7 +170,8 @@ function Transcribe({ tab, settings, spoken }: { tab: Browser.tabs.Tab; settings
         setMessage(`Glossa needs access to ${new URL(directSrc!).hostname} to read the video file ahead.`);
         return;
       }
-      if (!import.meta.env.FIREFOX && !aheadReady && !(await browser.permissions.contains(TAB_CAPTURE)) && !(await browser.permissions.request(TAB_CAPTURE))) {
+      // YouTube's page can be heard without it.
+      if (!import.meta.env.FIREFOX && !aheadReady && !isYouTube(tab.url) && !(await browser.permissions.contains(TAB_CAPTURE)) && !(await browser.permissions.request(TAB_CAPTURE))) {
         setMessage('Glossa needs permission to listen to this tab’s audio.');
         return;
       }
@@ -209,6 +210,22 @@ function Transcribe({ tab, settings, spoken }: { tab: Browser.tabs.Tab; settings
                 Shortcut: <kbd>Alt</kbd> <kbd>T</kbd>.
               </>
             )}
+          </p>
+        </>
+      )}
+      {isYouTube(tab.url) && (
+        <>
+          <label class="switch popup-always">
+            <input
+              type="checkbox"
+              checked={settings.autoTranscribe}
+              onChange={(event) => void updateSettings({ autoTranscribe: event.currentTarget.checked })}
+            />
+            Always on YouTube
+          </label>
+          <p class="popup-hint muted">
+            Starts by itself on every video, except those in {languageName(settings.nativeLanguage)} or with written subtitles in the spoken
+            language. Uses more battery.
           </p>
         </>
       )}
