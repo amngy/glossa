@@ -105,19 +105,25 @@ impl Link {
     }
 }
 
-/// Starts a helper process and waits until its model is loaded. Also says on which device.
-pub(super) fn connect(mut command: Command) -> Result<(Link, String), String> {
+/// Starts a process without a window, which ends when Glossa does.
+pub fn spawn_helper(command: &mut Command) -> std::io::Result<Child> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         command.creation_flags(CREATE_NO_WINDOW);
     }
-    let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
+    let child = command.spawn()?;
     #[cfg(windows)]
     if let Err(error) = attach(&child) {
         eprintln!("The helper process runs with Windows' own settings: {error}");
     }
+    Ok(child)
+}
+
+/// Starts a helper process and waits until its model is loaded. Also says on which device.
+pub(super) fn connect(mut command: Command) -> Result<(Link, String), String> {
+    let mut child = spawn_helper(command.stdin(Stdio::piped()).stdout(Stdio::piped())).map_err(|e| e.to_string())?;
     let requests = child.stdin.take().expect("piped");
     let output = child.stdout.take().expect("piped");
     let (sender, answers) = channel();

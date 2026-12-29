@@ -129,5 +129,64 @@ jobs:
             Copy-Item (Get-ChildItem vulkan -Recurse -Filter vulkan-1.dll | Where-Object FullName -match 'x64' | Select-Object -First 1).FullName $library
           }
       - run: mkdir -Force apps/desktop/dist | Out-Null; Set-Content apps/desktop/dist/index.html ''
-      - run: cargo test --lib -- --include-ignored --nocapture --test-threads=1
+      - run: cargo test --lib -- --include-ignored --skip gemma::tests::translates_with_the_real_model --nocapture --test-threads=1
+        working-directory: apps/desktop/src-tauri
+
+  # Gemma in its real engine, on the processor and through Vulkan. Downloads 4.2 GB, so only when its code changed.
+  gemma:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      GLOSSA_TEST_DIR: ${{ github.workspace }}\models
+      # Says where the model went.
+      LLAMA_ARG_LOG_VERBOSITY: '4'
+    steps:
+      - uses: actions/checkout@v7
+      - id: changed
+        shell: bash
+        run: |
+          [ -z "$PR" ] || gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" --jq '.[].filename' | grep -qx apps/desktop/src-tauri/src/gemma.rs && echo yes=1 >> "$GITHUB_OUTPUT" || echo "Gemma's code didn't change."
+        env:
+          PR: ${{ github.event.number }}
+          GH_TOKEN: ${{ github.token }}
+      - if: steps.changed.outputs.yes
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            apps/desktop/src-tauri/target
+          key: desktop-test-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}
+          restore-keys: desktop-test-
+      # AMD and Intel graphics use Vulkan. These machines have no graphics card, but Mesa's Vulkan driver does
+      # it all on the processor: slow, and enough to check the results.
+      - if: steps.changed.outputs.yes
+        name: Install a Vulkan driver that needs no graphics card
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          curl.exe -sSLfo mesa.7z https://github.com/pal1000/mesa-dist-win/releases/download/26.3.2/mesa3d-26.3.2-release-msvc.7z
+          if ((Get-FileHash mesa.7z).Hash -ne 'C84F03AB5732298821E9D72C9D459F5301A1F1A98CE9A195F0E5FABFC8056D08') { throw 'mesa.7z is not the expected file' }
+          7z x mesa.7z -omesa -y | Out-Null
+          $driver = (Get-ChildItem mesa -Recurse -Filter 'lvp_icd*.json' | Where-Object FullName -match 'x64|x86_64' | Select-Object -First 1).FullName
+          Write-Host "Driver: $driver"
+          # As drivers' installers do it. The variable for it (VK_DRIVER_FILES) is ignored for administrators.
+          New-Item 'HKLM:\SOFTWARE\Khronos\Vulkan\Drivers' -Force | Out-Null
+          New-ItemProperty 'HKLM:\SOFTWARE\Khronos\Vulkan\Drivers' -Name $driver -Value 0 -PropertyType DWord | Out-Null
+          # The engine leaves such drivers out unless it's told which one to use.
+          Add-Content $env:GITHUB_ENV 'GGML_VK_VISIBLE_DEVICES=0'
+          Add-Content $env:GITHUB_ENV 'GLOSSA_TEST_VULKAN=1'
+          # Real drivers bring Vulkan's own library along.
+          $library = "$env:SystemRoot\System32\vulkan-1.dll"
+          if (-not (Test-Path $library)) {
+            curl.exe -sSLfo vulkan.zip https://sdk.lunarg.com/sdk/download/latest/windows/vulkan-runtime-components.zip
+            Expand-Archive vulkan.zip vulkan
+            Copy-Item (Get-ChildItem vulkan -Recurse -Filter vulkan-1.dll | Where-Object FullName -match 'x64' | Select-Object -First 1).FullName $library
+          }
+      - if: steps.changed.outputs.yes
+        run: mkdir -Force apps/desktop/dist | Out-Null; Set-Content apps/desktop/dist/index.html ''
+      - if: steps.changed.outputs.yes
+        run: cargo test --lib gemma -- --include-ignored --nocapture --test-threads=1
         working-directory: apps/desktop/src-tauri

@@ -3,6 +3,7 @@
 //! controls and its credential store.
 
 mod extension;
+mod gemma;
 mod keyboard;
 mod media;
 mod screen;
@@ -57,6 +58,7 @@ pub fn run() {
         .manage(keyboard::Keyboard::default())
         .manage(speech::Speech::default())
         .manage(translate::Translate::default())
+        .manage(gemma::Gemma::default())
         .invoke_handler(tauri::generate_handler![
             speech::speech_status,
             speech::speech_download,
@@ -68,6 +70,11 @@ pub fn run() {
             extension::extension_unpack,
             extension::extension_open_browser,
             extension::extension_open_firefox,
+            gemma::gemma_status,
+            gemma::gemma_download,
+            gemma::gemma_cancel_download,
+            gemma::gemma_delete,
+            gemma::gemma_connect,
             keyboard::keyboard_available,
             keyboard::keyboard_give_back,
             keyboard::keyboard_reserve,
@@ -93,6 +100,7 @@ pub fn run() {
             media::watch(app.handle());
             extension::update(app.handle());
             words::register();
+            gemma::watch(app.handle());
 
             let listen = MenuItem::with_id(app, "listen", "Start listening", true, None::<&str>)?;
             let next_screen = MenuItem::with_id(app, "screen", "Move to the next screen", true, None::<&str>)?;

@@ -147,7 +147,8 @@ function TranslationSection({ settings, secrets, change, changeSecret, saved, fr
   );
 }
 
-export function AiSection({ settings, secrets, change, changeSecret, saved }: SetupPageProps) {
+/** `gemma` is the desktop app's setup for the model it runs itself; none where it can't. */
+export function AiSection({ settings, secrets, change, changeSecret, saved, gemma }: SetupPageProps & { gemma?: ComponentChildren }) {
   const { ai } = settings;
   const changeAi = (patch: Partial<Settings['ai']>) => change({ ai: { ...ai, ...patch } });
   const changeKey = (openaiCompatibleApiKey: string) => changeSecret({ openaiCompatibleApiKey });
@@ -167,7 +168,7 @@ export function AiSection({ settings, secrets, change, changeSecret, saved }: Se
   };
   // The desktop app can't run a browser's models.
   const noBrowserModels = import.meta.env.FIREFOX || import.meta.env.DESKTOP;
-  const firstProgram = noBrowserModels ? 'ollama' : isBrowserLanguageModelSupported() ? 'built-in' : 'on-device';
+  const firstProgram = gemma ? 'on-device' : noBrowserModels ? 'ollama' : isBrowserLanguageModelSupported() ? 'built-in' : 'on-device';
 
   return (
     <Section title="AI explanations" intro="Ask what a word or line means here: the grammar, the idiom, the dictionary form. Glossa works without it.">
@@ -177,7 +178,8 @@ export function AiSection({ settings, secrets, change, changeSecret, saved }: Se
           <Field label="Model">
             <select value={program} onChange={(event) => chooseProgram(event.currentTarget.value)}>
               {(!noBrowserModels || program === 'built-in') && <option value="built-in">Chrome’s own model (easiest)</option>}
-              {(!noBrowserModels || program === 'on-device') && <option value="on-device">Glossa’s model, on your graphics card (more languages)</option>}
+              {gemma && <option value="on-device">Gemma, run by Glossa (recommended)</option>}
+              {!gemma && (!noBrowserModels || program === 'on-device') && <option value="on-device">Glossa’s model, on your graphics card (more languages)</option>}
               {LOCAL.map((one) => (
                 <option key={one.id} value={one.id}>
                   From {one.label}, a program you install
@@ -186,11 +188,12 @@ export function AiSection({ settings, secrets, change, changeSecret, saved }: Se
               <option value="other">From another server of yours</option>
             </select>
           </Field>
-          {import.meta.env.DESKTOP && (program === 'built-in' || program === 'on-device') && <p class="error">The desktop app can’t run this one. Choose another.</p>}
+          {program === 'on-device' && gemma}
+          {import.meta.env.DESKTOP && (program === 'built-in' || (program === 'on-device' && !gemma)) && <p class="error">The desktop app can’t run this one. Choose another.</p>}
           {!import.meta.env.DESKTOP && program === 'built-in' && <BuiltInModelSetup language={settings.nativeLanguage} />}
           {!import.meta.env.DESKTOP && program === 'on-device' && <OnDeviceModelSetup value={ai.onDeviceModel} onChange={(onDeviceModel) => changeAi({ onDeviceModel })} />}
           {ai.provider === 'openai-compatible' && <LocalServerSetup key={program} ai={ai} apiKey={secrets.openaiCompatibleApiKey} changeAi={changeAi} changeApiKey={changeKey} />}
-          {import.meta.env.DESKTOP && (
+          {import.meta.env.DESKTOP && program !== 'on-device' && (
             <p class="muted small">
               The model shares your graphics card with speech recognition. If the video stutters, choose a smaller model.
               {settings.translator !== 'ai' && ' To have it translate the lines too, choose “The AI model below” under Translation.'}

@@ -30,6 +30,7 @@ An AI model explains a word or line in context. It also sees the lines around it
 | **Glossa's on-device model** | Free, on your computer | Chrome and Edge. A one-time download of 1.1 GB (recommended), 2.4 GB or 5.1 GB. |
 | **Claude** | Pay per use, about $0.002 per explanation | The best explanations. Needs a key from [console.anthropic.com](https://console.anthropic.com). |
 | **ChatGPT, Gemini, DeepSeek, Mistral, Groq, OpenRouter** | Mostly pay per use | Paste an API key from the service. A ChatGPT subscription doesn't include one. |
+| **Gemma, run by Glossa** | Free, on your computer | Desktop app only. A one-time download of 4.2 GB, best with a graphics card ([more](../apps/desktop/README.md#gemma-on-your-pc)). |
 | **Ollama or LM Studio** | Free, on your computer | Press **Find my models**. We recommend `gemma4:e4b`, or `qwen3.5:4b` on a weaker machine. |
 
 Small models make mistakes, so treat their explanations as hints. [How we tested models](model-tests.md).

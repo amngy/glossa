@@ -13,6 +13,8 @@ import { sendMessage } from '@/lib/messages';
 import { getSecrets, getSettings, updateSecrets, updateSettings, type Secrets, type Settings } from '@/lib/settings';
 import { startBackground } from './background';
 import { BrowserExtension } from './browser-extension';
+import { gemmaStatus, type GemmaStatus } from './gemma';
+import { GemmaSetup } from './gemma-setup';
 import './settings.css';
 import { cancelTranslatorDownload, downloadTranslator, onTranslatorProgress, provideTranslator, translatorStatus, type TranslatorStatus } from './translator';
 import { Words } from './words';
@@ -400,30 +402,7 @@ function BuiltInTranslator({ from, to }: { from: string; to: string }) {
   );
 }
 
-/** The built-in translator loses the meaning of much spoken Japanese; Gemma, run by Ollama, keeps most of it. */
-function BetterJapanese() {
-  return (
-    <>
-      <p>The built-in translator is rough for Japanese. Gemma, a free AI model that runs on your PC, is much better:</p>
-      <ol class="steps">
-        <li>Install Ollama from ollama.com and start it.</li>
-        <li>
-          Open Terminal and type <code>ollama pull gemma4:e4b</code>. That downloads Gemma, up to 10 GB.
-        </li>
-        <li>
-          Under <strong>AI model</strong> below, choose “ChatGPT, Gemini, DeepSeek, Ollama…”, set <strong>Server</strong> to Ollama and{' '}
-          <strong>Model name</strong> to <code>gemma4:e4b</code>.
-        </li>
-        <li>
-          Set <strong>Translator</strong> above to “The AI model below”.
-        </li>
-      </ol>
-      <p class="muted">Gemma needs a lot of graphics memory, so close other programs that use your graphics card.</p>
-    </>
-  );
-}
-
-function App({ initial, initialSecrets, secretsError }: { initial: Settings; initialSecrets: Secrets; secretsError?: string }) {
+function App({ initial, initialSecrets, secretsError, gemma }: { initial: Settings; initialSecrets: Secrets; secretsError?: string; gemma: GemmaStatus | null }) {
   const [settings, setSettings] = useState(initial);
   const [secrets, setSecrets] = useState(initialSecrets);
   const [keyError, setKeyError] = useState(secretsError);
@@ -465,7 +444,9 @@ function App({ initial, initialSecrets, secretsError }: { initial: Settings; ini
           </select>
         </Field>
         {settings.translator === 'browser' && <BuiltInTranslator from={settings.spokenLanguage} to={settings.nativeLanguage} />}
-        {settings.translator === 'browser' && settings.spokenLanguage.split('-')[0] === 'ja' && <BetterJapanese />}
+        {settings.translator === 'browser' && gemma && settings.spokenLanguage.split('-')[0] === 'ja' && (
+          <p class="muted">The built-in translator is rough for Japanese. Gemma, under “AI explanations” below, is much better.</p>
+        )}
         {settings.translator === 'libretranslate' && (
           <>
             <Field label="LibreTranslate URL" hint="docker run -p 5000:5000 libretranslate/libretranslate">
@@ -494,6 +475,13 @@ function App({ initial, initialSecrets, secretsError }: { initial: Settings; ini
         change={(patch) => void (saving.current = save(patch))}
         changeSecret={saveSecret}
         saved={() => saving.current}
+        gemma={
+          gemma?.supported && (
+            <GemmaSetup status={gemma} translates={settings.translator === 'ai'} translate={() => void (saving.current = save({ translator: 'ai' }))}>
+              <BuiltInTranslator from={settings.spokenLanguage} to={settings.nativeLanguage} />
+            </GemmaSetup>
+          )
+        }
       />
 
       <Section title="Look">
@@ -537,7 +525,8 @@ async function main(): Promise<void> {
     (value) => ({ value, error: undefined }),
     (error: unknown) => ({ value: { anthropicApiKey: '', openaiCompatibleApiKey: '', deeplApiKey: '', libreTranslateApiKey: '' }, error: String(error) }),
   );
-  render(<App initial={settings} initialSecrets={secrets.value} secretsError={secrets.error} />, document.getElementById('root')!);
+  const gemma = await gemmaStatus().catch(() => null);
+  render(<App initial={settings} initialSecrets={secrets.value} secretsError={secrets.error} gemma={gemma} />, document.getElementById('root')!);
 }
 
 void main();

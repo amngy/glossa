@@ -316,8 +316,42 @@ fn cards(_any: bool) -> Result<Vec<Card>, String> {
 /// Downloads under another name until it's checked, so a broken download is never taken as done. One that
 /// was interrupted goes on where it stopped.
 pub async fn fetch_file(url: &str, sha256: &str, to: &Path, cancel: &AtomicBool, progress: impl Fn(u64)) -> Result<(), String> {
-    let offline = |e: reqwest::Error| format!("The download failed: {e}. Try again to go on where it stopped.");
-    let disk = |e: std::io::Error| format!("Couldn’t save the download: {e}");
+    // A connection can go silent without ever failing.
+    fetch_with(STALLED, url, sha256, to, cancel, progress).await
+}
+
+const STALLED: std::time::Duration = std::time::Duration::from_secs(30);
+/// In a row, each without a single new byte.
+const TRIES: u32 = 3;
+
+async fn fetch_with(stalled: std::time::Duration, url: &str, sha256: &str, to: &Path, cancel: &AtomicBool, progress: impl Fn(u64)) -> Result<(), String> {
+    let client = reqwest::Client::builder().connect_timeout(stalled).read_timeout(stalled).build().map_err(|e| e.to_string())?;
+    let size = || fs::metadata(to.with_extension("part")).map_or(0, |part| part.len());
+    let mut tries = 0;
+    loop {
+        let before = size();
+        match fetch_once(&client, url, sha256, to, cancel, &progress).await {
+            Err(Broken::Connection(e)) => {
+                tries = if size() > before { 1 } else { tries + 1 };
+                if tries >= TRIES || cancel.load(Ordering::Relaxed) {
+                    return Err(format!("The download failed: {e}. Try again to go on where it stopped."));
+                }
+                eprintln!("The download goes on where it stopped: {e}");
+            }
+            Err(Broken::Other(message)) => return Err(message),
+            Ok(()) => return Ok(()),
+        }
+    }
+}
+
+enum Broken {
+    Connection(reqwest::Error),
+    Other(String),
+}
+
+async fn fetch_once(client: &reqwest::Client, url: &str, sha256: &str, to: &Path, cancel: &AtomicBool, progress: &impl Fn(u64)) -> Result<(), Broken> {
+    let offline = Broken::Connection;
+    let disk = |e: std::io::Error| Broken::Other(format!("Couldn’t save the download: {e}"));
     let part = to.with_extension("part");
     let mut hash = Sha256::new();
     let mut done = 0u64;
@@ -332,7 +366,7 @@ pub async fn fetch_file(url: &str, sha256: &str, to: &Path, cancel: &AtomicBool,
             done += read as u64;
         }
     }
-    let mut request = reqwest::Client::new().get(url);
+    let mut request = client.get(url);
     if done > 0 {
         request = request.header("Range", format!("bytes={done}-"));
     }
@@ -348,7 +382,7 @@ pub async fn fetch_file(url: &str, sha256: &str, to: &Path, cancel: &AtomicBool,
         let mut file = OpenOptions::new().create(true).write(true).append(done > 0).truncate(done == 0).open(&part).map_err(disk)?;
         while let Some(bytes) = response.chunk().await.map_err(offline)? {
             if cancel.load(Ordering::Relaxed) {
-                return Err("The download was stopped. Start it again to go on.".into());
+                return Err(Broken::Other("The download was stopped. Start it again to go on.".into()));
             }
             file.write_all(&bytes).map_err(disk)?;
             hash.update(&bytes);
@@ -360,14 +394,14 @@ pub async fn fetch_file(url: &str, sha256: &str, to: &Path, cancel: &AtomicBool,
     let found: String = hash.finalize().iter().map(|byte| format!("{byte:02x}")).collect();
     if found != sha256 {
         let _ = fs::remove_file(&part);
-        return Err("The downloaded file isn’t the expected one, so it was deleted. Try again.".into());
+        return Err(Broken::Other("The downloaded file isn’t the expected one, so it was deleted. Try again.".into()));
     }
     fs::rename(&part, to).map_err(disk)
 }
 
 /// Unpacks beside its final place first, so a half-unpacked engine is never used.
-fn unpack(archive: &Path, into: &Path, name: &str) -> Result<(), String> {
-    let failed = |e: String| format!("Couldn’t unpack the speech engine: {e}");
+pub fn unpack(archive: &Path, into: &Path, name: &str) -> Result<(), String> {
+    let failed = |e: String| format!("Couldn’t unpack the engine: {e}");
     let temporary = into.join(format!("{name}.unpacking"));
     let _ = fs::remove_dir_all(&temporary);
     let mut zip = zip::ZipArchive::new(File::open(archive).map_err(|e| failed(e.to_string()))?).map_err(|e| failed(e.to_string()))?;
@@ -382,4 +416,58 @@ fn unpack(archive: &Path, into: &Path, name: &str) -> Result<(), String> {
     let _ = fs::remove_dir_all(&temporary);
     let _ = fs::remove_file(archive);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{BufRead, BufReader};
+    use std::net::{TcpListener, TcpStream};
+    use std::time::Duration;
+
+    /// Answers like a download server. `serve` gets each connection and the byte it was asked to start at.
+    fn server(serve: impl Fn(&mut TcpStream, usize) + Send + 'static) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/file", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for connection in listener.incoming() {
+                let mut connection = connection.unwrap();
+                let lines = BufReader::new(connection.try_clone().unwrap()).lines().map_while(Result::ok);
+                let head: Vec<String> = lines.take_while(|line| !line.is_empty()).collect();
+                let range = head.iter().find_map(|line| line.to_lowercase().strip_prefix("range: bytes=").map(str::to_owned));
+                serve(&mut connection, range.map_or(0, |range| range.trim_end_matches('-').parse().unwrap()));
+            }
+        });
+        url
+    }
+
+    fn fetch(url: &str, name: &str, content: &[u8]) -> Result<Vec<u8>, String> {
+        let to = std::env::temp_dir().join(format!("glossa-fetch-{}-{name}", std::process::id()));
+        let sha256: String = Sha256::digest(content).iter().map(|byte| format!("{byte:02x}")).collect();
+        let done = tauri::async_runtime::block_on(fetch_with(Duration::from_millis(300), url, &sha256, &to, &AtomicBool::new(false), |_| {}));
+        let file = fs::read(&to);
+        let _ = fs::remove_file(&to);
+        let _ = fs::remove_file(to.with_extension("part"));
+        done.map(|()| file.unwrap())
+    }
+
+    #[test]
+    fn a_silent_download_goes_on_where_it_stopped() {
+        let content: Vec<u8> = (0..50_000u32).map(|i| i as u8).collect();
+        let whole = content.clone();
+        // Each connection brings a fifth of the file and then nothing more, without closing.
+        let url = server(move |connection, from| {
+            let status = if from > 0 { "206 Partial Content" } else { "200 OK" };
+            write!(connection, "HTTP/1.1 {status}\r\nContent-Length: {}\r\n\r\n", whole.len() - from).unwrap();
+            connection.write_all(&whole[from..whole.len().min(from + 10_000)]).unwrap();
+            std::mem::forget(connection.try_clone().unwrap());
+        });
+        assert_eq!(fetch(&url, "silent", &content).unwrap(), content);
+    }
+
+    #[test]
+    fn a_download_that_brings_nothing_fails() {
+        let url = server(|connection, _| std::mem::forget(connection.try_clone().unwrap()));
+        assert!(fetch(&url, "nothing", b"some file").unwrap_err().contains("The download failed"));
+    }
 }
