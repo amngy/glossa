@@ -42,7 +42,7 @@ For anything that plays on your PC.
 
 ### Browser extension
 
-For YouTube and many other video sites, in Chrome, Edge or Brave.
+For YouTube and many other video sites, in Chrome, Edge, Brave or Firefox.
 
 In the Windows app's settings, go to **Browser extension** and press **Set up**.
 [No Windows, or using Firefox?](docs/install.md#browser-extension)
