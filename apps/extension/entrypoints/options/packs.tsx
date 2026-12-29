@@ -28,7 +28,7 @@ export function usePackInstalled(pack: Pack): boolean | undefined {
   return installed;
 }
 
-function PackRow({ pack }: { pack: Pack }) {
+export function PackRow({ pack, title, description }: { pack: Pack; title?: string; description?: string }) {
   const installed = usePackInstalled(pack);
   const key = `pack:${pack.id}`;
   const { download, error } = useDownload(key);
@@ -47,9 +47,9 @@ function PackRow({ pack }: { pack: Pack }) {
   return (
     <div class="pack">
       <div>
-        <strong>{pack.name}</strong> <span class="muted">· {pack.sizeMB} MB</span>
+        <strong>{title ?? pack.name}</strong> <span class="muted">· {pack.sizeMB} MB</span>
         <span class="muted small block">
-          {pack.description} Downloads once from {pack.host}, then works offline.
+          {description ?? pack.description} Downloads once from {pack.host}, then works offline.
           {pack.license && (
             <>
               {' '}
@@ -88,16 +88,6 @@ function PackRow({ pack }: { pack: Pack }) {
   );
 }
 
-export function OptionalPacks() {
-  return (
-    <>
-      {PACKS.map((pack) => (
-        <PackRow key={pack.id} pack={pack} />
-      ))}
-    </>
-  );
-}
-
 /** Opt-in switch for Chrome's on-device speech recognition, and the one-time language pack download. */
 export function ChromeSpeechSetup({ enabled, language, onToggle }: { enabled: boolean; language: string; onToggle: (on: boolean) => void }) {
   const [status, setStatus] = useKept<string | undefined>(`chrome-speech:${language}`, undefined);
@@ -120,7 +110,7 @@ export function ChromeSpeechSetup({ enabled, language, onToggle }: { enabled: bo
         Recognises the video’s sound on your device with the engine behind Live Caption. Needs a language pack of about 60 MB, downloaded
         once from Google when you press the button. Glossa never uses Chrome’s cloud recognizer: if the pack is missing, it stops.
       </span>
-      {enabled && !language && <p class="muted small">Pick a spoken language in the toolbar popup first.</p>}
+      {enabled && !language && <p class="muted small">Choose the language spoken in the videos above first.</p>}
       {enabled && language && status === 'unavailable' && <p class="muted small">Not available for this language or browser.</p>}
       {enabled && language && status === 'available' && <span class="ok">Language pack installed.</span>}
       {enabled && language && (status === 'downloadable' || status === 'downloading') && (

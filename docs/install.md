@@ -47,7 +47,7 @@ Glossa isn't in the browser extension stores.
   are kept.
 
 **Then:** pick your language on the settings page that opens, and open a YouTube video with subtitles. In Firefox,
-also download your languages under **Settings → Translation**.
+also download your languages under **Settings → Translation and AI**.
 
 **Updating** (unless the Windows app does it): replace the folder's contents with the new zip's and press the
 reload button on the extensions page. In Firefox, install the new file the same way.

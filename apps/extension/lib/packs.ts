@@ -145,7 +145,7 @@ const VOICE_REVISION = '0642207fc25f1a390cde0d7a4536de477d372b4a';
 
 export const VOICE_PACK: Pack = {
   id: 'voice-supertonic',
-  name: 'Offline voice',
+  name: 'Extra voice',
   description:
     'Reads words aloud on your device when your system has no voice for the language. 31 languages, including Japanese; no Chinese.',
   sizeMB: 207.4,

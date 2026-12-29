@@ -21,7 +21,7 @@ Only when you press the button. These servers see the download and nothing else.
 | --- | --- |
 | GitHub | Built-in translator languages (Firefox; desktop app, with `storage.googleapis.com` as a fallback) |
 | Google or Microsoft | Chrome's and Edge's own translator languages; Chrome's speech recognition pack |
-| Hugging Face | Glossa's on-device AI model, speech packs, the offline voice |
+| Hugging Face | Glossa's on-device AI model, speech packs, the extra voice |
 | jsDelivr | Japanese readings pack |
 | PyPI, Hugging Face, GitHub | Installing the desktop companion |
 | GitHub, Hugging Face | Desktop app: speech engine, speech model and the optional models (for Japanese also the program that runs it) |
@@ -37,17 +37,18 @@ Only when you press the button. These servers see the download and nothing else.
   playlist) from the site you're watching. On Prime Video it may ask Amazon once more, with the player's own
   request.
 - **Other sites:** Glossa reads the subtitles the page already loaded, or your file, and sends nothing to the site.
-- **Transcribe ahead on an MP4 video:** after you allow it, Glossa downloads the file's index and the coming audio
+- **Writing lines ahead on an MP4 video:** after you allow it, Glossa downloads the file's index and the coming audio
   from the video's server.
 
 ## What is kept on your device
 
 - **API keys** are stored in the browser (desktop app: Windows Credential Manager) and never synced. Only Glossa's
   background script and settings page read them.
-- **Transcripts** of your last 30 YouTube videos, until you delete them in **Settings → Optional packs**.
+- **Transcripts** of your last 30 YouTube videos, until you delete them in **Settings → Videos without subtitles → More options**.
 - **Saved words.** [Shared with the desktop app](features.md#saved-words-and-anki), they're a file on your
   computer, with no network connection.
-- Glossa asks for permission to reach a server only when you save a setting that needs it.
+- Glossa asks for permission to reach a server only when you press a button that needs it,
+  such as **Connect and try it**.
 
 ## Desktop app and web player
 

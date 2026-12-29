@@ -6,7 +6,7 @@
 
 For videos without subtitles:
 
-1. Under **Settings → Optional packs**, install a speech pack.
+1. Under **Settings → Videos without subtitles**, pick the spoken language and install the download it suggests.
 2. Open the video, click Glossa's toolbar button, pick the spoken language and press
    **Transcribe this video's audio**. Outside YouTube, Chrome and Edge ask once for permission to listen to the tab.
 
@@ -47,8 +47,7 @@ while Glossa was installed or updated is reloaded once before it starts.
 
 - **Chrome's built-in recognition** (Google Chrome only, not Arabic): use it instead of a speech pack. It downloads
   about 60 MB from Google per language and then runs on your computer.
-- **Transcribe ahead (experimental):** on YouTube, and for plain MP4 videos on other sites, lines can be ready
-  before they're spoken. On other sites it asks for access to the video's server.
+- **Write lines before they're spoken (experimental, under More options):** on YouTube, and for plain MP4 videos on other sites. On other sites it asks for access to the video's server.
 - **Japanese, Korean and Hindi:** with an AI model as translator, a word-by-word gloss follows the sentence while
   it's still being spoken.
 - **Firefox and LibreWolf** take the sound from the video itself, so only the video is heard. Chrome's recognition
@@ -56,7 +55,8 @@ while Glossa was installed or updated is reloaded once before it starts.
 
 ## Optional packs
 
-Nothing is downloaded until you press **Install**. Packs are data only, checked against a fixed checksum, and work
+Settings offers each one where it's used: speech recognition under **Videos without subtitles**, Japanese readings and
+the extra voice under **Watching**. Nothing is downloaded until you press **Install**. Packs are data only, checked against a fixed checksum, and work
 offline afterwards. Remove them in the same place.
 
 | Pack | Size | From | For |
@@ -66,7 +66,7 @@ offline afterwards. Remove them in the same place.
 | Speech recognition (Japanese) | 656 MB | Hugging Face | Japanese |
 | Speech recognition (tiny) | 44 MB | Hugging Face | Nearly all languages |
 | Speech recognition (base) | 80 MB | Hugging Face | The same, more accurate |
-| Offline voice | 207 MB | Hugging Face | Hearing words, if your system has no voice for the language (not Chinese) |
+| Extra voice | 207 MB | Hugging Face | Hearing words, if your system has no voice for the language (not Chinese) |
 
 Your system's own voices are used first. On Windows, add one under **Settings → Time & language → Speech → Add
 voices**, then restart the browser.
@@ -75,14 +75,14 @@ voices**, then restart the browser.
 [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) and
 [Parakeet TDT-CTC 0.6B Japanese](https://huggingface.co/nvidia/parakeet-tdt_ctc-0.6b-ja) (CC BY 4.0), converted by
 the [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) project. The tiny and base packs are OpenAI's Whisper.
-The offline voice is Supertone's [Supertonic 3](https://huggingface.co/open-world-group/Supertonic-3-ONNX), in a
+The extra voice is Supertone's [Supertonic 3](https://huggingface.co/open-world-group/Supertonic-3-ONNX), in a
 third-party repackaging, under OpenRAIL-M: it restricts some uses and isn't an open-source licence. Speech is
 found with [Silero VAD](https://github.com/snakers4/silero-vad) (MIT).
 
 ## Desktop companion (optional, Windows)
 
 For people comfortable with PowerShell. It recognises speech on your own NVIDIA graphics card, more accurately than
-the browser can: `large-v3` for YouTube's transcribe ahead, and Nemotron 3.5 for live lines on any site. You need a
+the browser can: `large-v3` for lines written ahead on YouTube, and Nemotron 3.5 for live lines on any site. You need a
 recent NVIDIA driver, about 4 GB of video memory (1 GB more for live lines), [uv](https://docs.astral.sh/uv/) and
 Chrome, Edge or Brave.
 
@@ -90,7 +90,7 @@ Chrome, Edge or Brave.
    It needs no admin rights and downloads about 6 GB: Python packages and CUDA libraries (PyPI), the models
    (Hugging Face) and NVIDIA's NeMo-Speech.cpp (GitHub).
 2. Restart the browser.
-3. Under **Settings → Optional packs**, turn on **Use the desktop companion for speech recognition**.
+3. Under **Settings → Videos without subtitles** → **More options**, turn on **Use the desktop companion for speech recognition**.
 
 It only runs while the browser has it open, only Glossa can talk to it, and after step 1 it never goes online. If it
 doesn't answer, Glossa says so and uses your speech pack.

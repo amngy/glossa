@@ -53,12 +53,30 @@ function ColorChoice({ label, own, value, colors, onChange }: {
   );
 }
 
-/** Picks the look of the subtitle lines, with the viewer's own colors folded away. */
-export function StylePicker({ settings, onChange }: { settings: Settings; onChange: (patch: Partial<Settings>) => void }) {
-  const styles = Object.entries(SUBTITLE_STYLES) as [SubtitleStyle, (typeof SUBTITLE_STYLES)[SubtitleStyle]][];
+interface PickerProps {
+  settings: Settings;
+  onChange: (patch: Partial<Settings>) => void;
+}
+
+/** The viewer's own colors, instead of the style's. */
+export function OwnColors({ settings, onChange }: PickerProps) {
   const style = SUBTITLE_STYLES[settings.subtitleStyle];
   /** A panel color would do nothing with no panel, as in Cinema. */
   const choosePanel = (panelColor: string) => onChange(panelColor && settings.panelOpacity === 0 ? { panelColor, panelOpacity: 0.8 } : { panelColor });
+  return (
+    <>
+      <ColorChoice label="Text" own={style.text} value={settings.textColor} colors={TEXT_COLORS} onChange={(textColor) => onChange({ textColor })} />
+      <ColorChoice label="Panel" own={style.panel} value={settings.panelColor} colors={PANEL_COLORS} onChange={choosePanel} />
+      <p class="muted field-hint">
+        Glossa makes a color lighter or darker if it can’t be read on the panel. Picking a style brings its own colors back.
+      </p>
+    </>
+  );
+}
+
+/** Picks the look of the subtitle lines, with the viewer's own colors folded away unless the page has its own place for them. */
+export function StylePicker({ settings, onChange, colors = true }: PickerProps & { colors?: boolean }) {
+  const styles = Object.entries(SUBTITLE_STYLES) as [SubtitleStyle, (typeof SUBTITLE_STYLES)[SubtitleStyle]][];
   return (
     <>
       <fieldset class="styles">
@@ -77,14 +95,12 @@ export function StylePicker({ settings, onChange }: { settings: Settings; onChan
           );
         })}
       </fieldset>
-      <details class="style-own-colors">
-        <summary>Your own colors</summary>
-        <ColorChoice label="Text" own={style.text} value={settings.textColor} colors={TEXT_COLORS} onChange={(textColor) => onChange({ textColor })} />
-        <ColorChoice label="Panel" own={style.panel} value={settings.panelColor} colors={PANEL_COLORS} onChange={choosePanel} />
-        <p class="muted field-hint">
-          Glossa makes a color lighter or darker if it can’t be read on the panel. Picking a style brings its own colors back.
-        </p>
-      </details>
+      {colors && (
+        <details class="style-own-colors">
+          <summary>Your own colors</summary>
+          <OwnColors settings={settings} onChange={onChange} />
+        </details>
+      )}
     </>
   );
 }

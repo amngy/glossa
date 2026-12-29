@@ -27,7 +27,7 @@ function deaf(video: HTMLVideoElement): string | null {
   if (video.mediaKeys) return 'This video is protected (DRM), so Glossa can’t hear it.';
   const { protocol, origin } = new URL(video.currentSrc || location.href, location.href);
   if (/^https?:$/.test(protocol) && origin !== location.origin && !video.crossOrigin) {
-    return 'This video comes from another server, and the browser doesn’t let Glossa hear it. Turn on “Transcribe ahead” in Glossa’s settings, under Optional packs, and start again.';
+    return 'This video comes from another server, and the browser doesn’t let Glossa hear it. In Glossa’s settings, under Videos without subtitles → More options, turn on “Write lines before they’re spoken” and start again.';
   }
   return null;
 }

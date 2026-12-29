@@ -77,7 +77,7 @@ export default defineBackground(() => {
         if (streamId && !live) throw new Error('No live engine.');
         pack = COMPANION_HOST;
       } catch {
-        if (!pack) throw new Error('The desktop companion can’t take this audio and no speech pack is installed. See Settings → Optional packs.');
+        if (!pack) throw new Error('The desktop companion can’t take this audio and no speech pack is installed. Install one in Settings → Videos without subtitles.');
         notice = 'The desktop companion can’t take this audio, so the speech pack is used. Loading it…';
       }
     }

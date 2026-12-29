@@ -1,0 +1,234 @@
+import { browser } from '#imports';
+import { BrowserTranslator, isBrowserLanguageModelSupported, isBrowserTranslatorSupported } from '@glossa/core';
+import type { ComponentChildren } from 'preact';
+import { useEffect, useState } from 'preact/hooks';
+import { sendMessage } from '@/lib/messages';
+import { requestOrigins, requiredOrigins } from '@/lib/permissions';
+import type { Secrets, Settings, TranslatorChoice } from '@/lib/settings';
+import { BuiltInModelSetup, OnDeviceModelSetup } from './ai-models';
+import { AiServiceSetup, FIRST_SERVICE, isHostedService, LOCAL, LocalServerSetup, presetFor } from './ai-server';
+import { Choice, Field, Section } from './field';
+import { LocalTranslatorSetup } from './translator';
+
+export interface SetupPageProps {
+  settings: Settings;
+  secrets: Secrets;
+  change: (patch: Partial<Settings>) => void;
+  changeSecret: (patch: Partial<Secrets>) => void;
+  /** Resolves once every change so far is stored, for requests that read the settings. */
+  saved: () => Promise<unknown>;
+}
+
+function KeyField({ label, value, hint, onChange }: { label: string; value: string; hint?: ComponentChildren; onChange: (key: string) => void }) {
+  return (
+    <Field label={label} hint={hint}>
+      <input type="password" autocomplete="off" value={value} onInput={(event) => onChange(event.currentTarget.value.trim())} />
+    </Field>
+  );
+}
+
+/** Asks for access to the chosen servers if that's still needed, then tries them out. */
+function TryButton({ label, settings, saved, run, disabled }: { label: string; settings: Settings; saved: SetupPageProps['saved']; run: () => Promise<string>; disabled?: boolean }) {
+  const [result, setResult] = useState<{ kind: 'ok' | 'error' | 'muted'; text: string } | null>(null);
+  const origins = requiredOrigins(settings);
+  /** Whether the browser lets Glossa talk to the server; asked again after each try. */
+  const [allowed, setAllowed] = useState(true);
+  useEffect(() => {
+    if (origins.length === 0) return setAllowed(true);
+    void browser.permissions.contains({ origins }).then(setAllowed, () => {});
+  }, [origins.join(), result]);
+
+  const start = () => {
+    setResult({ kind: 'muted', text: 'Trying…' });
+    // Asked from the click itself: browsers need the user gesture.
+    requestOrigins(origins)
+      .then(async (granted) => {
+        if (!granted) throw new Error('Glossa may not talk to this server yet. Press the button again and choose Allow.');
+        await saved();
+        setResult({ kind: 'ok', text: await run() });
+      })
+      .catch((error: unknown) => setResult({ kind: 'error', text: error instanceof Error ? error.message : String(error) }));
+  };
+  return (
+    <div class="row">
+      <button class="button" type="button" disabled={disabled} onClick={start}>
+        {label}
+      </button>
+      <span role="status" class={`${result?.kind ?? ''} pre`}>
+        {result?.text ?? (!allowed && 'Not connected yet. Press the button and choose Allow.')}
+      </span>
+    </div>
+  );
+}
+
+const OTHER_TRANSLATORS: [TranslatorChoice, string][] = [
+  ['deepl', 'DeepL'],
+  ['ai', 'The AI model below'],
+  ['libretranslate', 'LibreTranslate, on your own server'],
+];
+
+function TranslationSection({ settings, secrets, change, changeSecret, saved, from }: SetupPageProps & { from: string }) {
+  const own = settings.translator === 'browser';
+  const available = import.meta.env.FIREFOX || isBrowserTranslatorSupported();
+  const test = async () => {
+    const text = own
+      ? await new BrowserTranslator().translate({ text: 'Where is the library?', from: 'en', to: settings.nativeLanguage })
+      : await sendMessage('testTranslator', null);
+    return `It works: “Where is the library?” → “${text}”`;
+  };
+  return (
+    <Section title="Translation">
+      <div class="choices">
+        <Choice
+          name="translator"
+          checked={own}
+          onSelect={() => change({ translator: 'browser' })}
+          title="Built in"
+          description={
+            available
+              ? 'Free, and runs on this computer.'
+              : 'This browser has none. Choose another translator below, or use Glossa in Chrome, Edge (138 or newer) or Firefox.'
+          }
+        >
+          {import.meta.env.FIREFOX && <LocalTranslatorSetup from={from || settings.spokenLanguage} to={settings.nativeLanguage} />}
+        </Choice>
+        <Choice
+          name="translator"
+          checked={!own}
+          onSelect={() => change({ translator: 'deepl' })}
+          title="Another translator"
+          description="DeepL, your AI model or your own server."
+        >
+          <Field label="Translator">
+            <select value={settings.translator} onChange={(event) => change({ translator: event.currentTarget.value as TranslatorChoice })}>
+              {OTHER_TRANSLATORS.map(([value, name]) => (
+                <option key={value} value={value}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          {settings.translator === 'deepl' && (
+            <KeyField
+              label="DeepL API key"
+              hint={
+                <>
+                  Free for 500,000 characters a month.{' '}
+                  <a href="https://www.deepl.com/your-account/keys" target="_blank" rel="noreferrer noopener">
+                    Get a key from deepl.com
+                  </a>
+                </>
+              }
+              value={secrets.deeplApiKey}
+              onChange={(deeplApiKey) => changeSecret({ deeplApiKey })}
+            />
+          )}
+          {settings.translator === 'ai' &&
+            (settings.ai.provider === 'none' ? (
+              <p class="error">No AI model is set up yet. Choose one under AI explanations below.</p>
+            ) : (
+              <p class="muted small">Good with slang and context, but slower.</p>
+            ))}
+          {settings.translator === 'libretranslate' && (
+            <>
+              <Field label="Server address" hint="On this computer it’s usually http://localhost:5000.">
+                <input type="url" value={settings.libreTranslateUrl} onInput={(event) => change({ libreTranslateUrl: event.currentTarget.value.trim() })} />
+              </Field>
+              <KeyField label="API key (if the server needs one)" value={secrets.libreTranslateApiKey} onChange={(libreTranslateApiKey) => changeSecret({ libreTranslateApiKey })} />
+            </>
+          )}
+        </Choice>
+      </div>
+      {/* Glossa's own translator says above whether it's ready; the test's English may not be downloaded. */}
+      {!(import.meta.env.FIREFOX && own) && (
+        <TryButton key={settings.translator} label={own ? 'Try it' : 'Connect and try it'} settings={settings.translator === 'ai' ? settings : { ...settings, ai: { ...settings.ai, provider: 'none' } }} saved={saved} run={test} />
+      )}
+    </Section>
+  );
+}
+
+function AiSection({ settings, secrets, change, changeSecret, saved }: SetupPageProps) {
+  const { ai } = settings;
+  const changeAi = (patch: Partial<Settings['ai']>) => change({ ai: { ...ai, ...patch } });
+  const changeKey = (openaiCompatibleApiKey: string) => changeSecret({ openaiCompatibleApiKey });
+  // Remembered, so that typing an address Glossa knows doesn't switch to that program meanwhile.
+  const [other, setOther] = useState(ai.provider === 'openai-compatible' && !presetFor(ai.baseUrl));
+  const service = ai.provider === 'anthropic' || (ai.provider === 'openai-compatible' && !other && isHostedService(ai.baseUrl));
+  const local = ai.provider !== 'none' && !service;
+  const program = ai.provider !== 'openai-compatible' ? ai.provider : other ? 'other' : (presetFor(ai.baseUrl)?.id ?? 'other');
+
+  const chooseProgram = (id: string) => {
+    setOther(id === 'other');
+    if (id === 'built-in' || id === 'on-device') return changeAi({ provider: id });
+    const server = LOCAL.find((one) => one.id === id);
+    // One key is kept for all servers, so it must never be carried over to a different one.
+    changeKey('');
+    changeAi({ provider: 'openai-compatible', baseUrl: server?.baseUrl ?? '', model: server?.model ?? '' });
+  };
+  const firstProgram = import.meta.env.FIREFOX ? 'ollama' : isBrowserLanguageModelSupported() ? 'built-in' : 'on-device';
+
+  return (
+    <Section title="AI explanations" intro="Ask what a word or line means here: the grammar, the idiom, the dictionary form. Glossa works without it.">
+      <div class="choices">
+        <Choice name="ai" checked={ai.provider === 'none'} onSelect={() => changeAi({ provider: 'none' })} title="Off" description="Dictionary and translations only." />
+        <Choice name="ai" checked={local} onSelect={() => chooseProgram(firstProgram)} title="On this computer" description="Free. Your lines stay on this computer, or on a server of your own. Needs a large download.">
+          <Field label="Model">
+            <select value={program} onChange={(event) => chooseProgram(event.currentTarget.value)}>
+              {(!import.meta.env.FIREFOX || program === 'built-in') && <option value="built-in">Chrome’s own model (easiest)</option>}
+              {(!import.meta.env.FIREFOX || program === 'on-device') && <option value="on-device">Glossa’s model, on your graphics card (more languages)</option>}
+              {LOCAL.map((one) => (
+                <option key={one.id} value={one.id}>
+                  From {one.label}, a program you install
+                </option>
+              ))}
+              <option value="other">From another server of yours</option>
+            </select>
+          </Field>
+          {program === 'built-in' && <BuiltInModelSetup language={settings.nativeLanguage} />}
+          {program === 'on-device' && <OnDeviceModelSetup value={ai.onDeviceModel} onChange={(onDeviceModel) => changeAi({ onDeviceModel })} />}
+          {ai.provider === 'openai-compatible' && <LocalServerSetup key={program} ai={ai} apiKey={secrets.openaiCompatibleApiKey} changeAi={changeAi} changeApiKey={changeKey} />}
+        </Choice>
+        <Choice
+          name="ai"
+          checked={service}
+          onSelect={() => {
+            setOther(false);
+            changeKey('');
+            changeAi({ provider: 'openai-compatible', ...FIRST_SERVICE });
+          }}
+          title="With an online service"
+          description="ChatGPT, Claude, Gemini and others. You need a key from the service, and most charge per use. The word and the lines around it are sent there."
+        >
+          <AiServiceSetup
+            ai={ai}
+            apiKey={secrets.openaiCompatibleApiKey}
+            changeAi={changeAi}
+            changeApiKey={changeKey}
+            anthropicKey={secrets.anthropicApiKey}
+            changeAnthropicKey={(anthropicApiKey) => changeSecret({ anthropicApiKey })}
+          />
+        </Choice>
+      </div>
+      {ai.provider !== 'none' && (
+        <TryButton
+          key={`${ai.provider}${ai.baseUrl}`}
+          label={ai.provider === 'anthropic' || ai.provider === 'openai-compatible' ? 'Connect and try it' : 'Try it'}
+          settings={{ ...settings, translator: 'browser' }}
+          saved={saved}
+          run={() => sendMessage('testAi', null)}
+          disabled={service && !(ai.provider === 'anthropic' ? secrets.anthropicApiKey : secrets.openaiCompatibleApiKey)}
+        />
+      )}
+      {service && <p class="muted small">Your key stays in this browser and is sent only to the service it belongs to.</p>}
+    </Section>
+  );
+}
+
+export function TranslationAiPage(props: SetupPageProps & { from: string }) {
+  return (
+    <>
+      <TranslationSection {...props} />
+      <AiSection {...props} />
+    </>
+  );
+}

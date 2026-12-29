@@ -9,7 +9,7 @@ YouTube works right away. Elsewhere, Glossa only looks at a page when you ask it
 3. No subtitles? Click the file button above the video and pick a `.srt`, `.vtt`, `.ass` or `.ttml` file, or
    [transcribe the sound](sound-and-packs.md#subtitles-from-sound).
 
-Tick **Always on** in the popup to start there by itself. Remove sites under **Other sites** in the settings.
+Tick **Always on** in the popup to start there by itself. Remove sites under **Sites and shortcuts** in the settings.
 
 | Site | What to know |
 | --- | --- |

@@ -2,7 +2,9 @@
 
 # Translation and AI options
 
-Set these up on the settings page (toolbar popup, or the gear under the subtitles). Each has a **Test** button.
+Set these up on the settings page (toolbar popup, or the gear under the subtitles), under **Translation and AI**. Changes
+count as soon as you make them. For DeepL, an online AI service or a server, press **Connect and try it** once: the
+browser asks whether Glossa may reach it, and you see whether it works.
 
 ## Translation
 
@@ -19,7 +21,8 @@ YouTube's own translation is used where there is one, unless you pick DeepL or a
 
 ## AI explanations (optional)
 
-An AI model explains a word or line in context. It also sees the lines around it.
+An AI model explains a word or line in context. It also sees the lines around it. Choose **On this computer** or
+**With an online service**, then the model or the service.
 
 | Option | Cost | What to know |
 | --- | --- | --- |

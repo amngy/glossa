@@ -82,7 +82,7 @@ backups go to your Downloads folder.
 
 It has been tried on one real PC (NVIDIA RTX 3070), in English and Hungarian. Not yet: other languages live, AMD or
 Intel cards, several screens, calls, other players than a browser, and the history window. Not there yet: a
-keyboard shortcut to start and stop, Japanese readings, the offline voice, subtitle files, and Linux or macOS.
+keyboard shortcut to start and stop, Japanese readings, the extra voice, subtitle files, and Linux or macOS.
 
 ## Privacy
 
