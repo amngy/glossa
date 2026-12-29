@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
+use std::time::{Duration, Instant};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
@@ -316,32 +317,64 @@ fn cards(_any: bool) -> Result<Vec<Card>, String> {
 /// Downloads under another name until it's checked, so a broken download is never taken as done. One that
 /// was interrupted goes on where it stopped.
 pub async fn fetch_file(url: &str, sha256: &str, to: &Path, cancel: &AtomicBool, progress: impl Fn(u64)) -> Result<(), String> {
-    // A connection can go silent without ever failing.
-    fetch_with(STALLED, url, sha256, to, cancel, progress).await
+    fetch_with(&PATIENCE, url, sha256, to, cancel, progress).await
 }
 
-const STALLED: std::time::Duration = std::time::Duration::from_secs(30);
-/// In a row, each without a single new byte.
-const TRIES: u32 = 3;
+struct Patience {
+    /// Without a byte. A connection can go silent without ever failing.
+    stalled: Duration,
+    /// Before each new try in a row that brought nothing. Together they outlast a short dropout, and someone who is
+    /// offline still learns about it soon.
+    waits: &'static [Duration],
+}
 
-async fn fetch_with(stalled: std::time::Duration, url: &str, sha256: &str, to: &Path, cancel: &AtomicBool, progress: impl Fn(u64)) -> Result<(), String> {
-    let client = reqwest::Client::builder().connect_timeout(stalled).read_timeout(stalled).build().map_err(|e| e.to_string())?;
+const PATIENCE: Patience = Patience {
+    stalled: Duration::from_secs(30),
+    waits: &[Duration::from_secs(1), Duration::from_secs(2), Duration::from_secs(4), Duration::from_secs(8), Duration::from_secs(15)],
+};
+
+const STOPPED: &str = "The download was stopped. Start it again to go on.";
+
+async fn fetch_with(patience: &Patience, url: &str, sha256: &str, to: &Path, cancel: &AtomicBool, progress: impl Fn(u64)) -> Result<(), String> {
+    let client = reqwest::Client::builder().connect_timeout(patience.stalled).read_timeout(patience.stalled).build().map_err(|e| e.to_string())?;
     let size = || fs::metadata(to.with_extension("part")).map_or(0, |part| part.len());
-    let mut tries = 0;
+    let mut waits = patience.waits.iter();
     loop {
         let before = size();
-        match fetch_once(&client, url, sha256, to, cancel, &progress).await {
-            Err(Broken::Connection(e)) => {
-                tries = if size() > before { 1 } else { tries + 1 };
-                if tries >= TRIES || cancel.load(Ordering::Relaxed) {
-                    return Err(format!("The download failed: {e}. Try again to go on where it stopped."));
-                }
-                eprintln!("The download goes on where it stopped: {e}");
-            }
+        let error = match fetch_once(&client, url, sha256, to, cancel, &progress).await {
+            Err(Broken::Connection(error)) => error,
             Err(Broken::Other(message)) => return Err(message),
             Ok(()) => return Ok(()),
+        };
+        eprintln!("The download broke off: {error:?}");
+        if size() > before {
+            waits = patience.waits.iter();
+        }
+        // A file that isn't there won't be there in a moment either.
+        let hopeless = error.status().is_some_and(|status| status.is_client_error() && !matches!(status.as_u16(), 408 | 429));
+        let Some(wait) = waits.next().filter(|_| !hopeless) else {
+            return Err(in_plain_words(url, error.status().map(|status| status.as_u16())));
+        };
+        let started = Instant::now();
+        while started.elapsed() < *wait {
+            if cancel.load(Ordering::Relaxed) {
+                return Err(STOPPED.into());
+            }
+            pause(Duration::from_millis(100).min(*wait)).await;
         }
     }
+}
+
+fn in_plain_words(url: &str, status: Option<u16>) -> String {
+    let site = reqwest::Url::parse(url).ok().and_then(|url| url.host_str().map(str::to_owned)).unwrap_or_default();
+    match status {
+        Some(status) => format!("The download failed, because {site} didn’t give out the file (error {status}). Please try again later."),
+        None => format!("The download failed, because Glossa couldn’t reach {site}. Check your internet connection, then press Download again. It goes on where it stopped."),
+    }
+}
+
+pub async fn pause(time: Duration) {
+    let _ = tauri::async_runtime::spawn_blocking(move || std::thread::sleep(time)).await;
 }
 
 enum Broken {
@@ -382,7 +415,7 @@ async fn fetch_once(client: &reqwest::Client, url: &str, sha256: &str, to: &Path
         let mut file = OpenOptions::new().create(true).write(true).append(done > 0).truncate(done == 0).open(&part).map_err(disk)?;
         while let Some(bytes) = response.chunk().await.map_err(offline)? {
             if cancel.load(Ordering::Relaxed) {
-                return Err(Broken::Other("The download was stopped. Start it again to go on.".into()));
+                return Err(Broken::Other(STOPPED.into()));
             }
             file.write_all(&bytes).map_err(disk)?;
             hash.update(&bytes);
@@ -423,7 +456,6 @@ mod tests {
     use super::*;
     use std::io::{BufRead, BufReader};
     use std::net::{TcpListener, TcpStream};
-    use std::time::Duration;
 
     /// Answers like a download server. `serve` gets each connection and the byte it was asked to start at.
     fn server(serve: impl Fn(&mut TcpStream, usize) + Send + 'static) -> String {
@@ -441,10 +473,15 @@ mod tests {
         url
     }
 
+    const HURRY: Patience = Patience {
+        stalled: Duration::from_millis(300),
+        waits: &[Duration::from_millis(50), Duration::from_millis(100), Duration::from_millis(200), Duration::from_millis(400)],
+    };
+
     fn fetch(url: &str, name: &str, content: &[u8]) -> Result<Vec<u8>, String> {
         let to = std::env::temp_dir().join(format!("glossa-fetch-{}-{name}", std::process::id()));
         let sha256: String = Sha256::digest(content).iter().map(|byte| format!("{byte:02x}")).collect();
-        let done = tauri::async_runtime::block_on(fetch_with(Duration::from_millis(300), url, &sha256, &to, &AtomicBool::new(false), |_| {}));
+        let done = tauri::async_runtime::block_on(fetch_with(&HURRY, url, &sha256, &to, &AtomicBool::new(false), |_| {}));
         let file = fs::read(&to);
         let _ = fs::remove_file(&to);
         let _ = fs::remove_file(to.with_extension("part"));
@@ -468,6 +505,31 @@ mod tests {
     #[test]
     fn a_download_that_brings_nothing_fails() {
         let url = server(|connection, _| std::mem::forget(connection.try_clone().unwrap()));
-        assert!(fetch(&url, "nothing", b"some file").unwrap_err().contains("The download failed"));
+        assert!(fetch(&url, "nothing", b"some file").unwrap_err().contains("couldn’t reach 127.0.0.1"));
+    }
+
+    #[test]
+    fn a_short_dropout_passes_unnoticed() {
+        let address = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+        // Nobody answers there at first.
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(200));
+            let (mut connection, _) = TcpListener::bind(address).unwrap().accept().unwrap();
+            let _ = BufReader::new(connection.try_clone().unwrap()).lines().map_while(Result::ok).take_while(|line| !line.is_empty()).count();
+            connection.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nsome file").unwrap();
+        });
+        assert_eq!(fetch(&format!("http://{address}/file"), "dropout", b"some file").unwrap(), b"some file");
+    }
+
+    #[test]
+    fn a_missing_file_is_asked_for_once() {
+        let asked = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let count = asked.clone();
+        let url = server(move |connection, _| {
+            count.fetch_add(1, Ordering::Relaxed);
+            connection.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n").unwrap();
+        });
+        assert!(fetch(&url, "missing", b"some file").unwrap_err().contains("didn’t give out the file (error 404)"));
+        assert_eq!(asked.load(Ordering::Relaxed), 1);
     }
 }

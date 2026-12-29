@@ -5,7 +5,7 @@
 //! It must never be the viewer's problem that a model is big: before loading, Glossa checks that Windows has the
 //! memory, and after loading it times a line. Where either fails, the pages use the built-in translator.
 
-use crate::speech::{self, fetch_file, unpack};
+use crate::speech::{self, fetch_file, pause, unpack};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::fs::{self, File};
@@ -302,10 +302,6 @@ impl Server {
 /// Never through a proxy set in Windows, which can't reach this PC's own addresses.
 fn local() -> reqwest::Client {
     reqwest::Client::builder().no_proxy().build().unwrap_or_default()
-}
-
-async fn pause(time: Duration) {
-    let _ = tauri::async_runtime::spawn_blocking(move || std::thread::sleep(time)).await;
 }
 
 async fn start_and_time(files: &Files, graphics: bool) -> Result<(Server, Speed), String> {
