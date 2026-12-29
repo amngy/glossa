@@ -8,9 +8,11 @@ const OVERLAY_FONTS = ['fonts/commissioner.woff2', 'fonts/literata.woff2'];
 export default defineConfig({
   manifestVersion: 3,
   manifest: ({ browser, mode }) => ({
-    name: 'Glossa',
+    // Chrome and Edge take the store title from here (`zip:store`); short_name is what stays where room is tight.
+    // Firefox's store title is typed in on addons.mozilla.org.
+    ...(mode === 'store' ? { name: 'Glossa: click any subtitle word', short_name: 'Glossa' } : { name: 'Glossa' }),
     // Also the short summary in the browser stores (132 characters at most).
-    description: 'Two subtitles at once for learning a language. Click any word to see what it means.',
+    description: 'Follow videos in another language: two subtitles at once, and click any word to see what it means.',
     // declarativeNetRequestWithHostAccess: lets Glossa's own requests reach
     // self-hosted servers like Ollama (see lib/server-rules.ts). It only works
     // on hosts Glossa has permission for, so it adds no install warning.
