@@ -1,0 +1,139 @@
+import { ChangeWatch, edgeMask, subtitleIn, type FoundRow, type PictureText } from '@glossa/core';
+import type { VideoBox } from '@/components/overlay/state';
+
+/** How often the picture is looked at. Looking is cheap; reading only follows a change. */
+const LOOK_MS = 150;
+/** Subtitles are looked for in this much of the frame, from its bottom. */
+const BAND = 0.4;
+/** The mask that changes are seen in is this wide. */
+const MASK_WIDTH = 320;
+/** The picture is read at this width at most. */
+const READ_WIDTH = 960;
+/** After this many readings without a line, the whole band is looked at again. */
+const EMPTY_BEFORE_WIDENING = 3;
+
+export interface PictureSink {
+  read(image: string): Promise<FoundRow[]>;
+  time(video: HTMLVideoElement): number;
+  /** What the picture says from `time` on; null when a line is gone. */
+  line(time: number, found: PictureText | null): void;
+  rect(rect: VideoBox): void;
+  problem(message: string): void;
+}
+
+/** Where the video's picture is drawn: the element's box, less the bars `object-fit: contain` leaves. */
+function pictureRect(video: HTMLVideoElement): VideoBox {
+  const box = video.getBoundingClientRect();
+  const scale = Math.min(box.width / video.videoWidth, box.height / video.videoHeight);
+  const width = video.videoWidth * scale;
+  const height = video.videoHeight * scale;
+  return { left: Math.round(box.left + (box.width - width) / 2), top: Math.round(box.top + (box.height - height) / 2), width: Math.round(width), height: Math.round(height) };
+}
+
+/** Watches the lower part of a video's frames and reads the subtitles that are part of the picture. */
+export class PictureReader {
+  private readonly timer: number;
+  private readonly watch = new ChangeWatch();
+  private readonly mask = document.createElement('canvas');
+  private readonly crop = document.createElement('canvas');
+  /** The part of the frame that's watched, from the top, in fractions of its height. */
+  private strip = { top: 1 - BAND, height: BAND };
+  private empty = 0;
+  private reading = false;
+  private stopped = false;
+  private lastTime = 0;
+  /** The video's time at each look since the last reading, by when that was. */
+  private times: { at: number; time: number }[] = [];
+
+  constructor(
+    private readonly video: () => HTMLVideoElement | null,
+    private readonly sink: PictureSink,
+  ) {
+    this.timer = window.setInterval(() => this.look(), LOOK_MS);
+  }
+
+  stop(): void {
+    this.stopped = true;
+    clearInterval(this.timer);
+  }
+
+  private widen(): void {
+    this.strip = { top: 1 - BAND, height: BAND };
+    this.watch.reset();
+  }
+
+  private look(): void {
+    const video = this.video();
+    if (!video || !video.videoWidth || video.readyState < 2 || document.hidden) return;
+    this.sink.rect(pictureRect(video));
+    if (this.reading || video.seeking) return;
+    const time = this.sink.time(video);
+    // A jump: the line that was there ends where the video left it.
+    if (Math.abs(time - this.lastTime) > 1) {
+      this.sink.line(this.lastTime, null);
+      this.watch.reset();
+      this.times = [];
+    }
+    this.lastTime = time;
+
+    const at = performance.now();
+    this.times.push({ at, time });
+    if (this.times.length > 20) this.times.shift();
+    let since: number | null;
+    try {
+      const width = MASK_WIDTH;
+      const height = Math.max(8, Math.round((width * video.videoHeight * this.strip.height) / video.videoWidth));
+      const context = this.draw(this.mask, video, width, height);
+      since = this.watch.look(edgeMask(context.getImageData(0, 0, width, height)), at);
+      if (since === null) return;
+      const readWidth = Math.min(READ_WIDTH, video.videoWidth);
+      this.draw(this.crop, video, readWidth, Math.max(32, Math.round((readWidth * video.videoHeight * this.strip.height) / video.videoWidth)));
+    } catch {
+      this.sink.problem('This site doesn’t let Glossa see the video’s picture.');
+      this.stop();
+      return;
+    }
+    const changed = this.times.find((entry) => entry.at >= since)?.time ?? time;
+    void this.read(this.crop.toDataURL('image/png'), { ...this.strip }, changed);
+  }
+
+  private draw(canvas: HTMLCanvasElement, video: HTMLVideoElement, width: number, height: number): CanvasRenderingContext2D {
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
+    const context = canvas.getContext('2d', { willReadFrequently: canvas === this.mask })!;
+    context.drawImage(video, 0, this.strip.top * video.videoHeight, video.videoWidth, this.strip.height * video.videoHeight, 0, 0, width, height);
+    return context;
+  }
+
+  private async read(image: string, strip: { top: number; height: number }, time: number): Promise<void> {
+    this.reading = true;
+    try {
+      const rows = await this.sink.read(image);
+      if (this.stopped) return;
+      const found = subtitleIn(rows.map((row) => ({ ...row, box: { ...row.box, y: strip.top + row.box.y * strip.height, height: row.box.height * strip.height } })));
+      this.sink.line(time, found);
+      if (found) this.narrow(found);
+      else if (++this.empty >= EMPTY_BEFORE_WIDENING && this.strip.height < BAND) this.widen();
+    } catch (error) {
+      if (!this.stopped) this.sink.problem(error instanceof Error ? error.message : String(error));
+      this.stop();
+    } finally {
+      this.reading = false;
+    }
+  }
+
+  /** Once a line is found, only the rows around it are watched, so less of the moving picture is in the way. */
+  private narrow(found: PictureText): void {
+    this.empty = 0;
+    const tallest = Math.max(...found.rows.map((row) => row.height));
+    // Room for a second row above and below.
+    const top = Math.max(1 - BAND, found.rows[0]!.top - tallest * 1.2);
+    const last = found.rows.at(-1)!;
+    const bottom = Math.min(1, last.top + last.height + tallest * 1.2);
+    const inside = top >= this.strip.top && bottom <= this.strip.top + this.strip.height;
+    // Only a clearly smaller strip is worth looking at everything anew.
+    if (inside && bottom - top > this.strip.height * 0.7) return;
+    this.strip = { top, height: bottom - top };
+    this.watch.reset();
+  }
+}

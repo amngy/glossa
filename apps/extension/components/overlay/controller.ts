@@ -40,7 +40,11 @@ import {
   type RubySpan,
   type SubtitleTrack,
   type TranslationRequest,
+  sameLine,
+  type PictureText,
 } from '@glossa/core';
+import { languageOfPicture } from '@/lib/picture-language';
+import { PictureReader } from '@/lib/picture-reader';
 import { isAsrEnvelope, type AheadPlayhead, type AsrEvent, type PageAudio } from '@/lib/asr';
 import { detectLanguage } from '@/lib/detect-language';
 import { downloadPage, downloadsInSettings } from '@/lib/local-translator';
@@ -56,6 +60,10 @@ import { findWord, positionOf, wordForKey } from './word-focus';
 
 /** `TrackOption.key` of the lines recognised from the video's audio. */
 export const TRANSCRIPT_KEY = 'transcript';
+/** `TrackOption.key` of the lines read from the video's picture. */
+export const PICTURE_KEY = 'picture';
+/** A line read from the picture stays until the picture changes, or this long if it's never looked at again. */
+const PICTURE_LINE_SECONDS = 30;
 /** The `cueIndex` and `lineTranslations` key of the line still being recognised, which isn't in the track yet. */
 export const LIVE_INDEX = -2;
 /** How often the video's position is sampled to place recognised lines on its timeline. */
@@ -169,6 +177,7 @@ export abstract class SubtitleController {
   private restored = new Set<Cue>();
   /** The video's time when the last recognised line arrived. */
   private lineArrived = 0;
+  private picture: PictureReader | null = null;
   protected transcribing = false;
   /** Transcription started without the viewer asking for this video (`autoTranscribe`). */
   protected startedByItself = false;
@@ -280,6 +289,15 @@ export abstract class SubtitleController {
         this.nextFrame();
       }
     });
+    const lookForReader = () => void sendMessage('pictureReady', null).then((pictureReady) => {
+      if (this.store.get().pictureReady === pictureReady) return;
+      this.store.set({ pictureReady });
+      this.onPictureReady();
+    }, () => {});
+    lookForReader();
+    // Installed in the settings, in another tab.
+    this.ctx.addEventListener(document, 'visibilitychange', () => !document.hidden && lookForReader());
+    this.ctx.onInvalidated(() => this.stopPicture());
     this.onStart();
     this.nextFrame();
   }
@@ -354,6 +372,75 @@ export abstract class SubtitleController {
   /** The toolbar's entry for the recognised lines, once there are some. */
   protected transcriptOption(): TrackOption | undefined {
     return this.transcript ? { key: TRANSCRIPT_KEY, name: 'Transcribed audio' } : undefined;
+  }
+
+  /** The toolbar's choice of reading the text in the picture, once the reader is installed. */
+  protected pictureOption(): TrackOption | undefined {
+    return this.store.get().pictureReady ? { key: PICTURE_KEY, name: 'Text in the picture' } : undefined;
+  }
+
+  /** The reader was installed or removed, so the site's list of tracks changes. */
+  protected onPictureReady(): void {}
+
+  /** Shows the lines that are part of the video's picture, reading them as they appear. */
+  readPicture(): void {
+    this.stopPicture();
+    if (this.transcribing) this.stopTranscribing('');
+    this.setTrack({ lang: 'und', label: 'Text in the picture', cues: [] }, { trackKey: PICTURE_KEY, languageGuessed: false, notice: 'Looking for subtitles in the picture…' });
+    this.picture = new PictureReader(() => this.video, {
+      read: (image) => sendMessage('readPicture', { image }),
+      time: (video) => this.time(video),
+      line: (time, found) => this.onPictureLine(time, found),
+      rect: (pictureRect) => {
+        const old = this.store.get().pictureRect;
+        if (!old || old.left !== pictureRect.left || old.top !== pictureRect.top || old.width !== pictureRect.width || old.height !== pictureRect.height) this.store.set({ pictureRect });
+      },
+      problem: (error) => this.store.set({ status: 'error', error, notice: undefined }),
+    });
+  }
+
+  private stopPicture(): void {
+    if (!this.picture) return;
+    this.picture.stop();
+    this.picture = null;
+    this.store.set({ pictureRect: undefined, notice: undefined });
+  }
+
+  /** `found` is what the picture says from `time` on, or null if the line is gone. */
+  private onPictureLine(time: number, found: PictureText | null): void {
+    const { track } = this.store.get();
+    if (!track) return;
+    const cues = track.cues.slice();
+    const at = findCueIndexAtOrBefore(cues, time + 0.05);
+    const before = cues[at];
+    if (before && found && before.end > time - 0.5 && sameLine(before.text, found.text)) {
+      // Still there, or read again after a jump.
+      if (before.end >= time) return;
+      cues[at] = { ...before, end: cues[at + 1]?.start ?? time + PICTURE_LINE_SECONDS };
+    } else {
+      if (before && before.end > time) cues[at] = { ...before, end: time };
+      if (found) {
+        const next = cues[at + 1];
+        if (next && next.start - time < 0.5 && sameLine(next.text, found.text)) return;
+        cues.splice(at + 1, 0, { start: time, end: next?.start ?? time + PICTURE_LINE_SECONDS, text: found.text, picture: found.rows });
+      }
+    }
+    let lang = languageOfPicture(track.lang, found?.text);
+    if (lang === 'und' && found) {
+      // Latin letters: taken for the language last spoken until the browser's detector says otherwise.
+      lang = this.store.get().settings.spokenLanguage || 'en';
+      void this.guessPictureLanguage(found.text);
+    }
+    if (lang !== track.lang) this.setTrack({ ...track, lang, cues }, { trackKey: PICTURE_KEY });
+    else this.extendTrack(cues);
+    if (cues.length > 0) this.store.set({ notice: undefined });
+    this.wake(MOVING_MS);
+  }
+
+  private async guessPictureLanguage(text: string): Promise<void> {
+    const lang = await detectLanguage(text);
+    const { track, trackKey } = this.store.get();
+    if (lang && track && trackKey === PICTURE_KEY && lang !== track.lang) this.setTrack({ ...track, lang }, { trackKey: PICTURE_KEY });
   }
 
   /** Shows the recognised lines. */
@@ -804,6 +891,7 @@ export abstract class SubtitleController {
 
   /** Shows a new track (or none), starting over with its translations. */
   protected setTrack(track: SubtitleTrack | undefined, patch: Partial<OverlayState> = {}): void {
+    if (patch.trackKey !== undefined && patch.trackKey !== PICTURE_KEY) this.stopPicture();
     this.trackGeneration++;
     this.autoPausedIndex = -1;
     this.drafts.clear();

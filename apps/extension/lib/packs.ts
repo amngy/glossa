@@ -137,6 +137,22 @@ export const WHISPER_BASE = whisperPack('base', '1846881b6b3a3024392c1eea3ad9836
   ['onnx/decoder_model_merged_quantized.onnx', 53693315, 'fa3ef9902734ce5ae6f9ef2bdb2ba9a6c4b5785b09f4f420ce036573dc9d090b'],
 ]);
 
+/** PaddleOCR's PP-OCRv6 small, its ONNX files unchanged, as published on npm. Chinese, Japanese and Latin scripts. */
+export const PICTURE_READER: Pack = {
+  id: 'picture-reader',
+  name: 'Subtitle reader',
+  description: 'Reads subtitles that are part of the picture, on your device. Japanese, Chinese and languages in Latin letters; not Korean.',
+  sizeMB: 31.2,
+  host: 'cdn.jsdelivr.net',
+  baseUrl: 'https://cdn.jsdelivr.net/npm/@img-text-selection/model-ppocrv6-small@1.1.0/',
+  license: { name: 'Apache-2.0, PaddleOCR', url: 'https://github.com/PaddlePaddle/PaddleOCR/blob/main/LICENSE' },
+  files: [
+    { name: 'det.onnx', bytes: 9880512, sha256: 'd73e0058b7a8086bbd57f3d10b8bcd4ff95363f67e06e2762b5e814fe9c9410e' },
+    { name: 'rec.onnx', bytes: 21159378, sha256: '5435fd747c9e0efe15a96d0b378d5bd157e9492ed8fd80edf08f30d02fa24634' },
+    { name: 'dictionary.json', bytes: 112367, sha256: 'd0f188dc99b79444bb4f11747e76197ce43a54e332cf10c0cb6da32415361dae' },
+  ],
+};
+
 /** Best first: the first installed one that knows the language is used for speech recognition. */
 export const SPEECH_PACKS: readonly Pack[] = [PARAKEET_EUROPEAN, PARAKEET_JAPANESE, WHISPER_BASE, WHISPER_TINY];
 
@@ -164,7 +180,7 @@ export const VOICE_PACK: Pack = {
   ],
 };
 
-export const PACKS: readonly Pack[] = [JAPANESE_READINGS, ...SPEECH_PACKS, VOICE_PACK];
+export const PACKS: readonly Pack[] = [JAPANESE_READINGS, ...SPEECH_PACKS, VOICE_PACK, PICTURE_READER];
 
 const DB_NAME = 'glossa-packs';
 const STORE = 'files';

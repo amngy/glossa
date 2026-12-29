@@ -1,9 +1,13 @@
+import type { PictureRow } from '../picture/subtitle';
+
 /** A single timed subtitle line. Times are in seconds. */
 export interface Cue {
   start: number;
   end: number;
   /** Plain text. May contain "\n" for multi-line cues. */
   text: string;
+  /** Where the text is in the video's picture, for a line that was read from it. */
+  picture?: PictureRow[];
 }
 
 export interface SubtitleTrack {

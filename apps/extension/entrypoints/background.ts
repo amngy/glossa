@@ -6,7 +6,7 @@ import { isAsrEnvelope, type AsrEnvelope } from '@/lib/asr';
 import { handleMessages, type MessageMap } from '@/lib/messages';
 import { hearTab } from '@/lib/on-device-host';
 import { askOffscreen, onSpeech } from '@/lib/on-device-client';
-import { installedSpeechPack, isPackInstalled, VOICE_PACK } from '@/lib/packs';
+import { installedSpeechPack, isPackInstalled, PICTURE_READER, VOICE_PACK } from '@/lib/packs';
 import { translateLocally } from '@/lib/local-translator-host';
 import { createChatModel, createTranslator, describeNetworkError } from '@/lib/providers';
 import { sharingStatus, startSharingWords, syncSharedWords } from '@/lib/shared-words';
@@ -207,6 +207,8 @@ export default defineBackground(() => {
     onDeviceDelete: ({ model }) => askOffscreen({ type: 'delete', model }),
 
     // Pinyin's dictionary is bundled and small enough for this worker; Japanese needs kuromoji in the offscreen document.
+    pictureReady: () => isPackInstalled(PICTURE_READER),
+    readPicture: ({ image }) => askOffscreen({ type: 'read-picture', image }),
     readings: async ({ text, lang }) =>
       baseLanguage(lang) === 'zh' ? chineseReadings(text) : cached(`r|${text}`, () => askOffscreen({ type: 'readings', text })),
 

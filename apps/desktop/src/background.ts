@@ -176,6 +176,9 @@ export function startBackground(): void {
       return null;
     },
     // Pinyin is built in; Japanese readings need the extension's pack, which isn't here yet.
+    // Reading the picture needs the video's frames; only the extension has them so far.
+    pictureReady: async () => false,
+    readPicture: async () => [],
     readings: ({ text, lang }) => (baseLanguage(lang) === 'zh' ? Promise.resolve(chineseReadings(text)) : notHere()),
     // The offline voice pack isn't here: Listen uses the system's own voices.
     speak: async () => ({ spoken: false, pack: false }),

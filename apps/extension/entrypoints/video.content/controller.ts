@@ -6,7 +6,7 @@ import {
   type Cue,
   type SubtitleTrack,
 } from '@glossa/core';
-import { fallbackLanguage, MOVING_MS, sampleText, SubtitleController, TRANSCRIPT_KEY } from '@/components/overlay/controller';
+import { fallbackLanguage, MOVING_MS, PICTURE_KEY, sampleText, SubtitleController, TRANSCRIPT_KEY } from '@/components/overlay/controller';
 import type { TrackOption, VideoBox } from '@/components/overlay/state';
 import { detectLanguage } from '@/lib/detect-language';
 
@@ -281,6 +281,8 @@ export class VideoController extends SubtitleController {
     for (const file of this.files) options.push({ key: file.key, name: file.track.label ?? 'Subtitle file' });
     const transcript = this.transcriptOption();
     if (transcript) options.push(transcript);
+    const picture = this.pictureOption();
+    if (picture) options.push(picture);
     this.store.set({ tracks: options });
 
     const { trackKey, settings } = this.store.get();
@@ -304,7 +306,16 @@ export class VideoController extends SubtitleController {
     this.useTextTrack(pick);
   }
 
+  protected override onPictureReady(): void {
+    this.refreshTracks();
+  }
+
   selectTrack(key: string): void {
+    if (key === PICTURE_KEY) {
+      this.primary = null;
+      this.readPicture();
+      return;
+    }
     if (key === TRANSCRIPT_KEY) {
       this.primary = null;
       this.showTranscript();

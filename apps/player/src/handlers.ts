@@ -167,6 +167,9 @@ export function startHandlers(): void {
     },
 
     // Pinyin is bundled with core. Japanese readings need the extension's optional pack (kuromoji).
+    // Reading the picture needs the video's frames; only the extension has them so far.
+    pictureReady: async () => false,
+    readPicture: async () => [],
     readings: async ({ text, lang }) => (baseLanguage(lang) === 'zh' ? chineseReadings(text) : []),
 
     // Only the system's voices (tried before this); the extension's offline voice pack isn't here.

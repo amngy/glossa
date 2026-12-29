@@ -1,4 +1,4 @@
-import { baseLanguage, glossAfter, languageName, rubyIn, tokenize, type Cue, type RubySpan } from '@glossa/core';
+import { baseLanguage, glossAfter, languageName, rubyIn, tokenize, type Cue, type RubySpan, type PictureRow } from '@glossa/core';
 import type { RefObject } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Logo } from '@/components/Logo';
@@ -7,11 +7,11 @@ import { downloadPage } from '@/lib/local-translator';
 import { MAX_SUBTITLE_POSITION, SCREEN_EDGE_POSITION } from '@/lib/settings';
 import { useStore, type Store } from '@/lib/store';
 import { vocabKey } from '@/lib/vocab-store';
-import { LIVE_INDEX, PREVIOUS_LINE_SECONDS, TRANSCRIPT_KEY, type SubtitleController } from './controller';
+import { LIVE_INDEX, PREVIOUS_LINE_SECONDS, PICTURE_KEY, TRANSCRIPT_KEY, type SubtitleController } from './controller';
 import { DownloadIcon, FileIcon, HistoryIcon, ListIcon, MouseIcon, NextIcon, PauseLineIcon, PreviousIcon, ReplayIcon, SettingsIcon, SparkleIcon, TranslateIcon } from './icons';
 import { LineList } from './LineList';
 import { useLook } from './look';
-import type { CardAnchor, CardState, GlossPiece, LineTranslation, OverlayState } from './state';
+import type { CardAnchor, CardState, GlossPiece, LineTranslation, OverlayState , VideoBox } from './state';
 import { WordCard } from './WordCard';
 import { findWord, positionOf } from './word-focus';
 
@@ -170,6 +170,7 @@ export function Line({
   anchorFor,
   tabStop = false,
   settledLength = Infinity,
+  placeOf,
 }: {
   cue: Cue;
   index: number;
@@ -180,6 +181,8 @@ export function Line({
   tabStop?: boolean;
   /** Words starting at or after this many characters are provisional: grey and not clickable. */
   settledLength?: number;
+  /** For a line that's in the video's picture: where the word from `start` to `end` is. Its words lie over it. */
+  placeOf?: (start: number, end: number) => Record<string, string> | undefined;
 }) {
   const lang = state.track!.lang;
   const tokens = useMemo(() => tokenize(cue.text, lang), [cue.text, lang]);
@@ -218,6 +221,7 @@ export function Line({
         const start = offset;
         offset += token.text.length;
         if (!token.isWord) {
+          if (placeOf) return null;
           const parts = token.text.split('\n');
           return parts.map((part, j) => [j > 0 && <br key={`${i}-${j}-br`} />, part]);
         }
@@ -239,6 +243,7 @@ export function Line({
             tabIndex={start === tabStart ? 0 : -1}
             data-cue={index}
             data-start={start}
+            style={placeOf?.(start, offset)}
             onFocus={() => controller.pickWord({ cueIndex: index, start })}
             onMouseDown={keepFocus}
             onClick={(event) => {
@@ -256,7 +261,7 @@ export function Line({
                 part.text
               ),
             )}
-            {start === pickedAt && showsMeaning(state) && <Meaning card={state.card!} lang={state.settings.nativeLanguage} />}
+            {start === pickedAt && !placeOf && showsMeaning(state) && <Meaning card={state.card!} lang={state.settings.nativeLanguage} />}
           </span>
         );
       })}
@@ -506,6 +511,11 @@ function Toolbar({
           )}
         </>
       )}
+      {status === 'no-subtitles' && !state.notice && state.trackKey !== PICTURE_KEY && state.pictureReady && (
+        <button class="glossa-tool glossa-tool-on" onMouseDown={keepFocus} onClick={() => controller.selectTrack(PICTURE_KEY)}>
+          Read the picture
+        </button>
+      )}
       {tracks.length > 1 && (
         <select
           class="glossa-select"
@@ -593,6 +603,29 @@ function Toolbar({
 }
 
 /** Room for what players put in their top corner: on YouTube only in fullscreen, elsewhere anywhere. */
+/** Where the words of a line read from the picture are, in pixels from the overlay's own corner. */
+function picturePlace(rows: readonly PictureRow[], rect: VideoBox, root: DOMRect) {
+  const left = rect.left - root.left;
+  const top = rect.top - root.top;
+  return {
+    top: top + rows[0]!.top * rect.height,
+    of(start: number, end: number): Record<string, string> | undefined {
+      const row = rows.findLast((candidate) => candidate.start <= start);
+      if (!row) return undefined;
+      const from = row.x[start - row.start];
+      const to = row.x[Math.min(end - row.start, row.x.length - 1)];
+      if (from === undefined || to === undefined) return undefined;
+      return {
+        left: `${left + from * rect.width}px`,
+        top: `${top + row.top * rect.height}px`,
+        width: `${(to - from) * rect.width}px`,
+        height: `${row.height * rect.height}px`,
+        fontSize: `${row.height * rect.height * 0.7}px`,
+      };
+    },
+  };
+}
+
 const roomAtTop = ({ box, playerHeight }: OverlayState): number => (box || document.fullscreenElement ? Math.round(Math.min(72, Math.max(56, playerHeight * 0.1))) : 8);
 
 export function Overlay({ store, controller }: { store: Store<OverlayState>; controller: SubtitleController }) {
@@ -655,13 +688,17 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
     ? { inset: 'auto', left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` }
     : {};
 
+  // A line that's in the picture isn't written again: its words lie over the video's, and the translation above them.
+  const root = rootRef.current?.getBoundingClientRect();
+  const inPicture = cue?.picture && state.trackKey === PICTURE_KEY && state.pictureRect && root ? picturePlace(cue.picture, state.pictureRect, root) : undefined;
+
   return (
     <div ref={rootRef} class={`glossa-root${listOpen ? ' glossa-with-list' : ''}${look.classes}`} style={{ '--glossa-font-size': `${fontSize}px`, ...look.style, ...placement }} onFocusOut={(event) => pickingFocusOut(event, controller)}>
       <Announcer state={state} controller={controller} />
       <div
         ref={subsRef}
         class={`glossa-subs${state.hovering || state.controlsVisible || state.picking ? ' glossa-show-toolbar' : ''}${state.card ? ' glossa-has-card' : ''}${showsMeaning(state) ? (state.card!.cueIndex === cueIndex ? ' glossa-has-meaning' : ' glossa-has-meaning-above') : ''}${growing ? ' glossa-growing' : ''}`}
-        style={{ bottom: state.toScreenEdge ? `max(0px, calc(${above} + ${raise}%))` : `calc(${above} + ${raise}%)`, ...edge }}
+        style={inPicture ? { bottom: `${root!.height - inPicture.top + 6}px` } : { bottom: state.toScreenEdge ? `max(0px, calc(${above} + ${raise}%))` : `calc(${above} + ${raise}%)`, ...edge }}
         // Not for touch: a tap would count as hovering until the next tap somewhere else, and keep the video
         // paused after a word card closes (pause while hovering). Phones show the toolbar while paused instead.
         onPointerEnter={(event) => event.pointerType !== 'touch' && controller.hoverStart()}
@@ -685,7 +722,7 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
         {cue && (
           <div class={`glossa-room${growing && translates(state) && controller.hasTranslator() ? ' glossa-room-translated' : ''}`}>
             <div class="glossa-current">
-              <Line cue={cue} index={cueIndex} state={state} controller={controller} anchorFor={anchorFor} settledLength={live?.settledLength} tabStop />
+              {!inPicture && <Line cue={cue} index={cueIndex} state={state} controller={controller} anchorFor={anchorFor} settledLength={live?.settledLength} tabStop />}
               <Gloss index={cueIndex} state={state} />
               <Translation index={cueIndex} state={state} controller={controller} />
             </div>
@@ -696,6 +733,11 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
         )}
         {state.card && <WordCard card={state.card} state={state} controller={controller} />}
       </div>
+      {inPicture && cue && (
+        <div class="glossa-picture" onPointerEnter={(event) => event.pointerType !== 'touch' && controller.hoverStart()} onPointerLeave={(event) => event.pointerType !== 'touch' && controller.hoverEnd()}>
+          <Line cue={cue} index={cueIndex} state={state} controller={controller} anchorFor={anchorFor} placeOf={inPicture.of} tabStop />
+        </div>
+      )}
       {listOpen && (
         // Each track has its own lines, so another one starts the list over.
         <LineList
