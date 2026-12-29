@@ -48,6 +48,9 @@ pub fn run() {
     if std::env::args().nth(1).is_some_and(|argument| argument == speech::haas::HELPER) {
         return speech::haas::run_helper();
     }
+    if std::env::args().nth(1).is_some_and(|argument| argument == speech::speakers::HELPER) {
+        return speech::speakers::run_helper();
+    }
     // A browser started this program to read or write the shared words: no windows, only that.
     if words::started_by_browser() {
         return words::serve();

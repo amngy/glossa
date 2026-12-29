@@ -67,6 +67,8 @@ const SECOND_MODEL_LANGUAGES = 'bg cs da de el en es et fi fr hr hu it lt lv mt 
 const megabytes = (bytes: number) => `${Math.round(bytes / 1e6)} MB`;
 const gigabytes = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`;
 
+const speakersHint = 'Best with clear turns, as in interviews and shows. Needs more graphics memory.';
+
 /** Removes what speech recognition downloaded, after asking once more. */
 function Downloads({ bytes, remove }: { bytes: number; remove: () => void }) {
   const [sure, setSure] = useState(false);
@@ -133,13 +135,13 @@ function Listening({ settings, save }: ListeningProps) {
     if (restarts) run(restart());
   };
   if (!status) return error ? <p class="error">{error}</p> : null;
-  const missing = { speech: status.missingBytes, second: status.secondMissingBytes, japanese: status.japaneseMissingBytes, cleaner: status.cleanerMissingBytes };
+  const missing = { speech: status.missingBytes, second: status.secondMissingBytes, japanese: status.japaneseMissingBytes, cleaner: status.cleanerMissingBytes, speakers: status.speakersMissingBytes };
   const download = (part: SpeechPart) => {
     setProgress({ done: 0, total: missing[part] });
     setStatus({ ...status, downloading: part });
     run(downloadSpeech(part).then(async () => {
       // It's off until it's asked for, and this asks for it.
-      if (part === 'cleaner') setPrefs(updatePrefs({ cleaner: true }));
+      if (part === 'cleaner' || part === 'speakers') setPrefs(updatePrefs({ [part]: true }));
       if (part !== 'speech') await restart();
       // The viewer asked for subtitles: start as soon as they're there.
       else if (language) await startListening();
@@ -161,7 +163,7 @@ function Listening({ settings, save }: ListeningProps) {
   const secondHint = `Fewer mistakes. Needs about ${second === 'japanese' ? '2 GB' : '1 GB'} more memory.`;
   const card = status.graphics.kind !== 'none';
   const running = status.listening ? status.running : null;
-  const changed = prefs.processor || prefs.cleaner || !prefs.second || prefs.source !== 'apps' || !!status.graphicsProblem;
+  const changed = prefs.processor || prefs.cleaner || prefs.speakers || !prefs.second || prefs.source !== 'apps' || !!status.graphicsProblem;
   /** A part that isn't downloaded yet: its button, or its progress while it downloads. */
   const get = (part: SpeechPart, label: string, hint: string) =>
     status.downloading === part ? (
@@ -237,6 +239,13 @@ function Listening({ settings, save }: ListeningProps) {
             ) : (
               <Switch label="Turn down music" hint="Helps when music plays under speech." checked={prefs.cleaner} onChange={(cleaner) => savePrefs({ cleaner })} />
             )}
+            {status.graphics.kind === 'nvidia' &&
+              !prefs.processor &&
+              (status.speakersMissingBytes > 0 ? (
+                get('speakers', 'New line for each speaker', speakersHint)
+              ) : (
+                <Switch label="New line for each speaker" hint={speakersHint} checked={prefs.speakers} onChange={(speakers) => savePrefs({ speakers })} />
+              ))}
           </>
         )}
 

@@ -50,6 +50,8 @@ pub(super) enum Answer {
     Heard(Vec<Heard>),
     /// From the second model for Japanese (haas.rs).
     Words(Vec<Word>),
+    /// When the speaker changed (speakers.rs).
+    Changes(Vec<f32>),
     Failed(String),
 }
 

@@ -76,6 +76,8 @@ jobs:
       GLOSSA_TEST_WAV: ${{ github.workspace }}\speech.wav
       # The same recording for the tests that take 16 kHz mono.
       GLOSSA_TEST_WAVS: ${{ github.workspace }}\speech-16.wav
+      # Two voices, for telling speakers apart.
+      GLOSSA_TEST_VOICES: ${{ github.workspace }}\voices.wav
       GLOSSA_TEST_LANGUAGE: en
       GLOSSA_TEST_PROCESSOR: '1'
       GLOSSA_TEST_WORDS: library train tomorrow
@@ -103,6 +105,12 @@ jobs:
             $voice.Speak('Where is the library? I would like to borrow a book about the history of music.')
             $voice.Speak('The train to the coast leaves tomorrow morning at nine.')
           }
+          $format = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, [System.Speech.AudioFormat.AudioChannel]::Mono)
+          $voice.SetOutputToWaveFile($env:GLOSSA_TEST_VOICES, $format)
+          $voice.SelectVoice('Microsoft David Desktop')
+          $voice.Speak('Where is the library? I would like to borrow a book about the history of music.')
+          $voice.SelectVoice('Microsoft Zira Desktop')
+          $voice.Speak('The train to the coast leaves tomorrow morning at nine, from the second platform.')
           $voice.Dispose()
       # AMD and Intel graphics use Vulkan. These machines have no graphics card, but Mesa's Vulkan driver does
       # it all on the processor: slow, and enough to check the results.

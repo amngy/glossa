@@ -192,7 +192,7 @@ impl Api {
 /// programs could run out of memory. The engine has no setting for it, so its calls to the function that does this
 /// (`ggml_backend_sched_new`) go through `sched_new` here, which asks for less.
 #[cfg(windows)]
-mod smaller {
+pub(super) mod smaller {
     use super::{c_char, c_void, CStr, Handle, Path};
     use std::sync::atomic::{AtomicUsize, Ordering};
     use windows::core::HSTRING;

@@ -79,6 +79,7 @@ export function joinSentences(cues: readonly Cue[], { gap = 1.5, maxSeconds = 10
     if (
       last &&
       !endsSentence(last.text) &&
+      !startsSpeaker(cue.text) &&
       cue.start - last.end < gap &&
       cue.end - last.start <= maxSeconds &&
       lineLength(last.text) <= (typeof maxFirst === 'function' ? maxFirst(last.text) : maxFirst) &&

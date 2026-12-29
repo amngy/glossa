@@ -11,6 +11,7 @@ import {
   lineLength,
   splitCue,
   lineLimits,
+  startsSpeaker,
   MediaClock,
   placeSpokenLines,
   baseLanguage,
@@ -591,8 +592,8 @@ export abstract class SubtitleController {
       if (this.livePrevious !== undefined) this.ensureLineTranslation(this.livePrevious);
     }
     const spoken = text.trim();
-    if (this.liveBefore && lineLength(this.liveBefore) + lineLength(spoken) > lineLimits(this.liveLineLang()).line) {
-      // Too long for one line: what was there before moves up, as it will once this one is finished.
+    if (this.liveBefore && (startsSpeaker(spoken) || lineLength(this.liveBefore) + lineLength(spoken) > lineLimits(this.liveLineLang()).line)) {
+      // Someone else speaks, or it's too long for one line: what was there before moves up, as it will once this one is finished.
       this.liveBefore = '';
       this.livePrevious = track.cues.length - 1;
       this.ensureLineTranslation(this.livePrevious);

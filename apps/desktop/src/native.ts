@@ -18,6 +18,8 @@ export interface DesktopPrefs {
   second: boolean;
   /** Take music out of the sound before recognising it, if the model for that is downloaded. */
   cleaner: boolean;
+  /** Start a new line when someone else speaks (NVIDIA graphics). */
+  speakers: boolean;
   /** Start listening when Glossa opens. */
   autoStart: boolean;
   /** The screen the subtitles are on; empty for the main one. */
@@ -27,7 +29,7 @@ export interface DesktopPrefs {
 }
 
 const PREFS_KEY = 'glossa-desktop:prefs';
-const DEFAULT_PREFS: DesktopPrefs = { source: 'apps', processor: false, second: true, cleaner: false, autoStart: true, screen: '', lookupShortcut: 'super+alt+KeyE' };
+const DEFAULT_PREFS: DesktopPrefs = { source: 'apps', processor: false, second: true, cleaner: false, speakers: false, autoStart: true, screen: '', lookupShortcut: 'super+alt+KeyE' };
 
 export function getPrefs(): DesktopPrefs {
   try {
@@ -58,6 +60,8 @@ export interface SpeechStatus {
   japaneseMissingBytes: number;
   /** Bytes still to download for taking music out of the sound. */
   cleanerMissingBytes: number;
+  /** Bytes still to download for telling speakers apart. */
+  speakersMissingBytes: number;
   /** The graphics that can recognise speech. `other`: AMD or Intel. */
   graphics: { kind: 'none' } | { kind: 'nvidia' } | { kind: 'other'; name: string };
   /** Where speech is recognised, once it has been loaded. */
@@ -73,8 +77,8 @@ export interface SpeechStatus {
 }
 
 export const speechStatus = () => invoke<SpeechStatus>('speech_status');
-/** What can be downloaded: the engine with its model, the second model (Japanese has its own), or the one that takes music out of the sound. */
-export type SpeechPart = 'speech' | 'second' | 'japanese' | 'cleaner';
+/** What can be downloaded: the engine with its model, the second model (Japanese has its own), the one that takes music out of the sound, or the one that tells speakers apart. */
+export type SpeechPart = 'speech' | 'second' | 'japanese' | 'cleaner' | 'speakers';
 export const downloadSpeech = (part: SpeechPart) => invoke<void>('speech_download', { part });
 /** Stops listening and removes what speech recognition downloaded. */
 export const deleteSpeech = () => invoke<void>('speech_delete');
@@ -88,8 +92,8 @@ export const onSpeechProgress = (listener: (progress: { done: number; total: num
 export async function startListening(): Promise<void> {
   const { spokenLanguage } = await getSettings();
   if (!spokenLanguage) throw new Error('Choose the language you listen to in Glossa’s settings.');
-  const { source, processor, second, cleaner } = getPrefs();
-  await invoke('listen_start', { language: spokenLanguage, source, processor, second, cleaner });
+  const { source, processor, second, cleaner, speakers } = getPrefs();
+  await invoke('listen_start', { language: spokenLanguage, source, processor, second, cleaner, speakers });
 }
 export const stopListening = () => invoke<void>('listen_stop');
 export const onAsr = (listener: (event: AsrEvent) => void) => listen<AsrEvent>('asr', (event) => listener(event.payload));

@@ -55,6 +55,13 @@ const JAPANESE_ENGINE: Download = Download {
     bytes: 21_526_457,
 };
 
+const SPEAKERS_FILE: &str = "Nemotron-3-Diarization.q8_0.gguf";
+const SPEAKERS: Download = Download {
+    url: "https://huggingface.co/nvidia/Nemotron-3-Diarization/resolve/52a432672732425e4c19765b9fec9b5810e6f4ba/Nemotron-3-Diarization.q8_0.gguf",
+    sha256: "08456d9e22cd9a323c0364d98375f3746d6e68507ebb705cd46438c534c7a3a1",
+    bytes: 107_012_128,
+};
+
 /// What the viewer can download.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -64,6 +71,7 @@ pub enum Part {
     Second,
     Japanese,
     Cleaner,
+    Speakers,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -217,6 +225,22 @@ impl Files {
             return Ok(());
         }
         fetch_file(CLEANER.url, CLEANER.sha256, &self.cleaner(), cancel, |done| progress(done, CLEANER.bytes)).await
+    }
+
+    pub fn speaker_model(&self) -> PathBuf {
+        self.0.join(SPEAKERS_FILE)
+    }
+
+    /// The bytes still to download for telling speakers apart. 0 when it's here.
+    pub fn speakers_missing(&self) -> u64 {
+        if self.speaker_model().is_file() { 0 } else { SPEAKERS.bytes }
+    }
+
+    pub async fn fetch_speakers(&self, cancel: &AtomicBool, progress: impl Fn(u64, u64)) -> Result<(), String> {
+        if self.speakers_missing() == 0 {
+            return Ok(());
+        }
+        fetch_file(SPEAKERS.url, SPEAKERS.sha256, &self.speaker_model(), cancel, |done| progress(done, SPEAKERS.bytes)).await
     }
 
     /// Downloads what's missing. `progress` hears the bytes done and the total.
