@@ -14,6 +14,7 @@ your computer and shows each line at the bottom of the screen, with the same wor
 
 1. On the first start, choose the language you listen to and press **Download** (745 to 845 MB, once).
 2. Under **Translation**, press **Download** for the built-in translator (11 to 100 MB), or pick another one.
+   For explanations from a free model on your PC, install [Ollama](https://ollama.com) and choose **On this computer**.
 3. Play something. Words show up grey while they're spoken and turn white once they're settled.
 
 Glossa has no window of its own. Its icon by the clock has **Start** or **Stop listening**, **History**,

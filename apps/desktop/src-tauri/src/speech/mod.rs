@@ -35,11 +35,24 @@ pub struct Speech {
     /// while it runs.
     #[cfg(windows)]
     engine: Mutex<Option<Loaded>>,
+    /// Where the engine loaded last runs, for Settings. Apart from `engine`, which a session holds while it runs.
+    running: Mutex<Option<Running>>,
     /// One at a time.
     downloading: Mutex<Option<setup::Part>>,
     cancel_download: AtomicBool,
     /// The tray's "Start listening" item.
     pub menu_item: Mutex<Option<MenuItem<Wry>>>,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Running {
+    /// On a graphics card.
+    graphics: bool,
+    /// The second model too; none while it isn't loaded.
+    second_graphics: Option<bool>,
+    /// What went wrong with the graphics card, if the processor is used because of it.
+    problem: Option<String>,
 }
 
 #[cfg(windows)]
@@ -54,6 +67,17 @@ struct Loaded {
     second: Option<Arc<parakeet::Helper>>,
     /// The one for Japanese, for as long as that's listened to.
     japanese: Option<Arc<haas::Haas>>,
+    /// Why the graphics card isn't used although it was wanted.
+    problem: Option<String>,
+}
+
+#[cfg(windows)]
+impl Loaded {
+    fn running(&self) -> Running {
+        let japanese = || self.japanese.as_ref().map(|japanese| japanese.on_graphics());
+        let second_graphics = self.second.as_ref().map(|second| second.on_gpu).or_else(japanese);
+        Running { graphics: self.on_graphics, second_graphics, problem: self.problem.clone() }
+    }
 }
 
 #[derive(Serialize)]
@@ -74,6 +98,8 @@ pub struct Status {
     /// Still to download for cleaning the sound.
     cleaner_missing_bytes: u64,
     graphics: setup::Graphics,
+    /// Where speech is recognised, once it has been loaded.
+    running: Option<Running>,
     /// Why AMD or Intel graphics aren't used, once they've been tried.
     graphics_problem: Option<String>,
     folder: String,
@@ -128,6 +154,7 @@ pub fn speech_status(app: AppHandle, state: State<'_, Speech>) -> Result<Status,
         japanese_missing_bytes: files.japanese_missing(),
         cleaner_missing_bytes: files.cleaner_missing(),
         graphics: graphics.clone(),
+        running: state.running.lock().unwrap().clone(),
         graphics_problem: verdicts(&files).and_then(|verdicts| verdicts.get().problem),
         folder: files.0.display().to_string(),
         demo: demo().is_some(),
@@ -292,7 +319,7 @@ fn load_on_graphics(files: &setup::Files, engine: setup::Engine) -> Result<Loade
         setup::Engine::Cuda => start_engine(files, graphics::Device::Nvidia)?,
         _ => verdicts(files).ok_or("there are no such graphics")?.start(|device| start_engine(files, device))?,
     };
-    Ok(Loaded { on: helper.device.clone(), engine: helper, wanted: engine, on_graphics: true, second: None, japanese: None })
+    Ok(Loaded { on: helper.device.clone(), engine: helper, wanted: engine, on_graphics: true, second: None, japanese: None, problem: None })
 }
 
 #[cfg(windows)]
@@ -300,7 +327,7 @@ fn load_engine(files: &setup::Files, engine: setup::Engine) -> Result<Loaded, St
     use setup::Engine;
     let on_processor = || {
         let helper = start_engine(files, graphics::Device::Processor)?;
-        Ok(Loaded { on: helper.device.clone(), engine: helper, wanted: Engine::Cpu, on_graphics: false, second: None, japanese: None })
+        Ok(Loaded { on: helper.device.clone(), engine: helper, wanted: Engine::Cpu, on_graphics: false, second: None, japanese: None, problem: None })
     };
     if engine == Engine::Cpu {
         return on_processor();
@@ -309,7 +336,7 @@ fn load_engine(files: &setup::Files, engine: setup::Engine) -> Result<Loaded, St
         // A driver that's too old, for example. The processor is slower but works.
         eprintln!("The graphics card isn't used: {error}");
         // AMD and Intel graphics that were just given up aren't wanted any more.
-        Ok(Loaded { wanted: if engine == Engine::Vulkan { choose(files, false) } else { engine }, ..on_processor()? })
+        Ok(Loaded { wanted: if engine == Engine::Vulkan { choose(files, false) } else { engine }, problem: Some(error), ..on_processor()? })
     })
 }
 
@@ -376,13 +403,17 @@ fn listen(app: &AppHandle, language: &str, source: &str, processor: bool, second
         emit(app, json!({ "kind": "loading", "message": "Trying your graphics card again…" }));
         match load_on_graphics(&files, wanted) {
             Ok(on_graphics) => *on_processor = on_graphics,
-            Err(error) => eprintln!("The graphics card still isn't used: {error}"),
+            Err(error) => {
+                eprintln!("The graphics card still isn't used: {error}");
+                on_processor.problem = Some(error);
+            }
         }
     }
     if loaded.is_none() {
         let first = wanted == setup::Engine::Vulkan && verdicts(&files).is_some_and(|verdicts| verdicts.get().untried());
         let message = if first { "Trying your graphics card. This takes longer the first time…" } else { "Loading speech recognition…" };
         emit(app, json!({ "kind": "loading", "message": message }));
+        *state.running.lock().unwrap() = None;
         *loaded = Some(load_engine(&files, wanted).map_err(failed)?);
     }
     let loaded = loaded.as_mut().expect("loaded above");
@@ -422,6 +453,7 @@ fn listen(app: &AppHandle, language: &str, source: &str, processor: bool, second
             Err(error) => eprintln!("The sound isn't cleaned: {error}"),
         }
     }
+    *state.running.lock().unwrap() = Some(loaded.running());
     if stop.load(Ordering::Relaxed) {
         return Ok(());
     }
@@ -485,7 +517,8 @@ fn listen(app: &AppHandle, language: &str, source: &str, processor: bool, second
             emit(app, json!({ "kind": "loading", "message": "Your graphics card stopped recognising speech. Going on with the processor…" }));
             recognised = load_engine(&files, setup::Engine::Cpu).and_then(|on_processor| {
                 // An NVIDIA card is tried again at the next start, others when Glossa restarts or the choice changes.
-                *loaded = Loaded { wanted: choose(&files, processor), second: loaded.second.take(), japanese: loaded.japanese.take(), ..on_processor };
+                *loaded = Loaded { wanted: choose(&files, processor), second: loaded.second.take(), japanese: loaded.japanese.take(), problem: Some(error.clone()), ..on_processor };
+                *state.running.lock().unwrap() = Some(loaded.running());
                 while chunks.try_recv().is_ok() {}
                 emit(app, json!({ "kind": "listening", "language": language }));
                 recognise(&loaded.engine)

@@ -10,6 +10,8 @@ const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
  */
 export default defineConfig({
   plugins: [lazyPinyin()],
+  // Tells the pages shared with the extension that they're in the app.
+  define: { 'import.meta.env.DESKTOP': 'true' },
   esbuild: { jsx: 'automatic', jsxImportSource: 'preact' },
   resolve: {
     alias: [

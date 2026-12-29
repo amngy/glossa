@@ -20,6 +20,13 @@ const messageListeners = new Set<MessageListener>();
 const RUNTIME_ID = 'glossa-desktop';
 
 export const browser = {
+  /** Chrome's, which the shared setup of browser models asks about. The app never shows that setup. */
+  offscreen: undefined as unknown,
+  /** The app may talk to any server, so there's nothing to ask for. */
+  permissions: {
+    contains: async (_: { origins: string[] }) => true,
+    request: async (_: { origins: string[] }) => true,
+  },
   /** `local` only, as transcript-store uses it. Keys are without the `local:` prefix, as in the extension. */
   storage: {
     local: {

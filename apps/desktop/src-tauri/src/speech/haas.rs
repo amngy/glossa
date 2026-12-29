@@ -103,6 +103,11 @@ impl Haas {
         self.running.lock().unwrap().device.clone()
     }
 
+    /// For now: it moves to the processor when the card gets busy.
+    pub fn on_graphics(&self) -> bool {
+        self.running.lock().unwrap().on_graphics
+    }
+
     /// Whether it still answers. If not, it has to be started again.
     pub fn works(&self) -> bool {
         !self.failed.load(Ordering::Relaxed)

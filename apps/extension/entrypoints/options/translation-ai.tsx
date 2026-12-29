@@ -147,7 +147,7 @@ function TranslationSection({ settings, secrets, change, changeSecret, saved, fr
   );
 }
 
-function AiSection({ settings, secrets, change, changeSecret, saved }: SetupPageProps) {
+export function AiSection({ settings, secrets, change, changeSecret, saved }: SetupPageProps) {
   const { ai } = settings;
   const changeAi = (patch: Partial<Settings['ai']>) => change({ ai: { ...ai, ...patch } });
   const changeKey = (openaiCompatibleApiKey: string) => changeSecret({ openaiCompatibleApiKey });
@@ -165,7 +165,9 @@ function AiSection({ settings, secrets, change, changeSecret, saved }: SetupPage
     changeKey('');
     changeAi({ provider: 'openai-compatible', baseUrl: server?.baseUrl ?? '', model: server?.model ?? '' });
   };
-  const firstProgram = import.meta.env.FIREFOX ? 'ollama' : isBrowserLanguageModelSupported() ? 'built-in' : 'on-device';
+  // The desktop app can't run a browser's models.
+  const noBrowserModels = import.meta.env.FIREFOX || import.meta.env.DESKTOP;
+  const firstProgram = noBrowserModels ? 'ollama' : isBrowserLanguageModelSupported() ? 'built-in' : 'on-device';
 
   return (
     <Section title="AI explanations" intro="Ask what a word or line means here: the grammar, the idiom, the dictionary form. Glossa works without it.">
@@ -174,8 +176,8 @@ function AiSection({ settings, secrets, change, changeSecret, saved }: SetupPage
         <Choice name="ai" checked={local} onSelect={() => chooseProgram(firstProgram)} title="On this computer" description="Free. Your lines stay on this computer, or on a server of your own. Needs a large download.">
           <Field label="Model">
             <select value={program} onChange={(event) => chooseProgram(event.currentTarget.value)}>
-              {(!import.meta.env.FIREFOX || program === 'built-in') && <option value="built-in">Chrome’s own model (easiest)</option>}
-              {(!import.meta.env.FIREFOX || program === 'on-device') && <option value="on-device">Glossa’s model, on your graphics card (more languages)</option>}
+              {(!noBrowserModels || program === 'built-in') && <option value="built-in">Chrome’s own model (easiest)</option>}
+              {(!noBrowserModels || program === 'on-device') && <option value="on-device">Glossa’s model, on your graphics card (more languages)</option>}
               {LOCAL.map((one) => (
                 <option key={one.id} value={one.id}>
                   From {one.label}, a program you install
@@ -184,9 +186,16 @@ function AiSection({ settings, secrets, change, changeSecret, saved }: SetupPage
               <option value="other">From another server of yours</option>
             </select>
           </Field>
-          {program === 'built-in' && <BuiltInModelSetup language={settings.nativeLanguage} />}
-          {program === 'on-device' && <OnDeviceModelSetup value={ai.onDeviceModel} onChange={(onDeviceModel) => changeAi({ onDeviceModel })} />}
+          {import.meta.env.DESKTOP && (program === 'built-in' || program === 'on-device') && <p class="error">The desktop app can’t run this one. Choose another.</p>}
+          {!import.meta.env.DESKTOP && program === 'built-in' && <BuiltInModelSetup language={settings.nativeLanguage} />}
+          {!import.meta.env.DESKTOP && program === 'on-device' && <OnDeviceModelSetup value={ai.onDeviceModel} onChange={(onDeviceModel) => changeAi({ onDeviceModel })} />}
           {ai.provider === 'openai-compatible' && <LocalServerSetup key={program} ai={ai} apiKey={secrets.openaiCompatibleApiKey} changeAi={changeAi} changeApiKey={changeKey} />}
+          {import.meta.env.DESKTOP && (
+            <p class="muted small">
+              The model shares your graphics card with speech recognition. If the video stutters, choose a smaller model.
+              {settings.translator !== 'ai' && ' To have it translate the lines too, choose “The AI model below” under Translation.'}
+            </p>
+          )}
         </Choice>
         <Choice
           name="ai"
@@ -219,7 +228,11 @@ function AiSection({ settings, secrets, change, changeSecret, saved }: SetupPage
           disabled={service && !(ai.provider === 'anthropic' ? secrets.anthropicApiKey : secrets.openaiCompatibleApiKey)}
         />
       )}
-      {service && <p class="muted small">Your key stays in this browser and is sent only to the service it belongs to.</p>}
+      {service && (
+        <p class="muted small">
+          Your key stays {import.meta.env.DESKTOP ? 'on this computer, in its credential store,' : 'in this browser'} and is sent only to the service it belongs to.
+        </p>
+      )}
     </Section>
   );
 }

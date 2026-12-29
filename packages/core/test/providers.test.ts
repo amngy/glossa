@@ -355,3 +355,23 @@ describe('packVoiceInput', () => {
     expect(packVoiceInput('a'.repeat(301), 'en')?.map((piece) => piece.length)).toEqual([309, 10]);
   });
 });
+
+describe('Ollama’s errors', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const complete = (status: number, error: string, baseUrl = 'http://localhost:11434/v1') => {
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ error }), { status }));
+    return new OpenAICompatibleChatModel({ baseUrl, model: 'gemma4:4b' }).complete('', 'hi');
+  };
+
+  it('say what to do', async () => {
+    await expect(complete(404, "model 'gemma4:4b' not found")).rejects.toThrow('Ollama has no model called “gemma4:4b”. Choose one it has in Settings');
+    await expect(complete(500, 'llama-server process has terminated: exit status 0xc0000409: CUDA error')).rejects.toThrow(
+      /Quit Ollama and start it again.*Ollama said: llama-server process/s,
+    );
+  });
+
+  it('are left alone when they’re something else, or another server’s', async () => {
+    await expect(complete(500, 'something odd')).rejects.toThrow('gemma4:4b: something odd');
+    await expect(complete(500, 'CUDA error', 'http://localhost:1234/v1')).rejects.toThrow('gemma4:4b: CUDA error');
+  });
+});

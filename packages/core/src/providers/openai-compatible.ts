@@ -46,6 +46,22 @@ const OLLAMA_CONTEXT = 4096;
 /** Stops a model that rambles (some small ones loop) long before a subtitle answer would end. */
 const MAX_REPLY_TOKENS = 1024;
 
+/** Ollama's own words for a model it couldn't start or keep running: mostly a full graphics card or too little memory. */
+const MODEL_CRASHED = /(llama-server|llama runner|runner) process|CUDA|out of memory|requires more (system )?memory|unable to load model/i;
+
+/** What to do about Ollama's errors, which by themselves don't say. Null for the rest. */
+function ollamaAdvice(model: string, status: number, detail: string): string | null {
+  if (status === 404 && /not found/i.test(detail)) {
+    return `Ollama has no model called “${model}”. Choose one it has in Settings, or download it with: ollama pull ${model}`;
+  }
+  if (!MODEL_CRASHED.test(detail)) return null;
+  return (
+    `Ollama couldn’t run ${model}, often because the graphics card is full. Quit Ollama and start it again. ` +
+    'If that doesn’t help, close other programs that use the graphics card, ' +
+    `or choose a smaller model. Ollama said: ${detail}`
+  );
+}
+
 type ChatResponse = {
   choices?: { message?: { content?: string } }[];
   message?: { content?: string };
@@ -148,7 +164,8 @@ export class OpenAICompatibleChatModel implements ChatModel {
           403,
         );
       }
-      throw new ProviderError(`${model}: ${detail ?? `request failed (${response.status})`}`, response.status);
+      const advice = detail && ollamaApiRoot(this.config.baseUrl) ? ollamaAdvice(model, response.status, detail) : null;
+      throw new ProviderError(advice ?? `${model}: ${detail ?? `request failed (${response.status})`}`, response.status);
     }
     const text = (data?.choices?.[0]?.message?.content ?? data?.message?.content)?.trim();
     if (!text) throw new ProviderError(`${model} returned an empty response.`);
