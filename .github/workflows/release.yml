@@ -22,6 +22,11 @@ jobs:
           for file in apps/extension/package.json apps/desktop/package.json apps/desktop/src-tauri/tauri.conf.json; do
             test "$GITHUB_REF_NAME" = "v$(node -p "require('./$file').version")"
           done
+      # A release must not offer a download that isn't there yet (speech-models.yml puts it there).
+      - run: |
+          for file in encoder.int8.onnx decoder.int8.onnx joiner.int8.onnx tokens.txt; do
+            curl -sSfIL -o /dev/null "https://github.com/$GITHUB_REPOSITORY/releases/download/parakeet-ultra/$file"
+          done
       # The on-device models' code; its download server fails now and then. The build checks the files' hashes.
       - uses: actions/cache@v5
         with:

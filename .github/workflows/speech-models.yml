@@ -8,6 +8,8 @@ on:
       - scripts/build-ultra-model.py
       - scripts/build-ultra-model.txt
       - scripts/publish-speech-model.py
+      # Has the sizes and checksums the built files must match.
+      - apps/extension/lib/packs.ts
       - .github/workflows/speech-models.yml
   push:
     branches: [main]
@@ -15,24 +17,43 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: speech-models-${{ github.ref }}
 
 jobs:
-  model:
+  check:
+    if: github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
       - run: pip install -r scripts/build-ultra-model.txt
       - run: python3 scripts/build-ultra-model.py "$RUNNER_TEMP/model"
       - run: python3 scripts/publish-speech-model.py "$RUNNER_TEMP/model" --check
+
+  # Only on main may a run write to the releases. The publishing step checks the files before it uploads them.
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: pip install -r scripts/build-ultra-model.txt
+      - run: python3 scripts/build-ultra-model.py "$RUNNER_TEMP/model"
       - run: python3 scripts/publish-speech-model.py "$RUNNER_TEMP/model"
-        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}

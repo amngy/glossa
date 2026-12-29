@@ -7,7 +7,7 @@ expects.
 --check only compares. Publishing needs the gh command and GH_TOKEN; .github/workflows/speech-models.yml runs it.
 Files that are already there are skipped. Nothing is ever deleted: older versions still need their files.
 """
-import hashlib, os, pathlib, re, subprocess, sys
+import hashlib, os, pathlib, re, subprocess, sys, time
 
 TAG = "parakeet-ultra"
 PACKS = pathlib.Path(__file__).parent.parent / "apps/extension/lib/packs.ts"
@@ -20,7 +20,8 @@ This is [Parakeet Ultra](https://huggingface.co/moondream/parakeet-ultra) by Moo
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The files start from \
 [Olicorne's ONNX export](https://huggingface.co/Olicorne/parakeet-tdt-0.6b-v3-ultra-onnx). Changes made for Glossa: \
 the decoder and joiner are split into two files, and all three networks are quantized to 8 bit \
-([how](https://github.com/{repository}/blob/main/scripts/build-ultra-model.py)). Neither NVIDIA, Moondream nor \
+([how](https://github.com/{repository}/blob/main/scripts/build-ultra-model.py)). The export itself changes the model too: it never writes the unknown-word mark, its weights are rounded and \
+it leaves out the voice detection. Neither NVIDIA, Moondream nor \
 Olicorne endorses Glossa.
 """
 
@@ -51,13 +52,35 @@ def main():
         # "latest" stays with the app's own releases: the download button leads there.
         gh("release", "create", TAG, "--latest=false", "--target", os.environ["GITHUB_SHA"],
            "--title", "Speech model (Parakeet Ultra)", "--notes", NOTES.format(repository=repository))
-    there = dict(line.split("\t") for line in gh("api", f"repos/{repository}/releases/tags/{TAG}", "--jq", ".assets[] | [.name, .digest] | @tsv").splitlines())
-    for name, (_, sha256) in wanted.items():
-        if name not in there:
-            gh("release", "upload", TAG, str(folder / name))
-        elif there[name] != f"sha256:{sha256}":
-            raise SystemExit(f"{name} is in the release with other content. A new model needs a new release.")
+    def there():
+        """The hash of every file that's completely there. An upload that broke off leaves an unfinished one behind."""
+        rows = gh("api", f"repos/{repository}/releases/tags/{TAG}", "--jq", '.assets[] | select(.state == "uploaded") | [.name, .digest] | @tsv')
+        return dict(line.split("\t") for line in rows.splitlines())
+
+    def upload(name):
+        for wait in (10, 60, 300, None):
+            try:
+                # --clobber replaces what an upload that broke off left behind.
+                return gh("release", "upload", TAG, str(folder / name), "--clobber")
+            except subprocess.CalledProcessError as error:
+                if wait is None:
+                    raise
+                print(f"{error}; again in {wait} s", flush=True)
+                time.sleep(wait)
+
+    found = there()
+    other = [name for name, (_, sha256) in wanted.items() if name in found and found[name] != f"sha256:{sha256}"]
+    if other:
+        raise SystemExit(f"{', '.join(other)} in the release with other content. A new model needs a new release.")
+    for name in wanted:
+        if name not in found:
+            upload(name)
         print(name, flush=True)
+    found = there()
+    wrong = [name for name, (_, sha256) in wanted.items() if found.get(name) != f"sha256:{sha256}"]
+    if wrong:
+        raise SystemExit(f"Not in the release as they should be: {', '.join(wrong)}")
+    print(f"All {len(wanted)} files are there, with the right hashes.")
 
 
 if __name__ == "__main__":

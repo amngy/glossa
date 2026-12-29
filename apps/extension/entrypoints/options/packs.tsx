@@ -43,7 +43,7 @@ export function PackRow({ pack, title, description }: { pack: Pack; title?: stri
     // Asked from the click: browsers need the user gesture, and only one request fits into it.
     const asked = permissions.length || pack.origins ? browser.permissions.request({ permissions, origins: [...(pack.origins ?? [])] }) : undefined;
     // Without access to the site there's nothing to download. Without the other permission, the popup asks again later.
-    if (pack.origins) void asked!.then((granted) => (granted ? download() : setRefused(true)));
+    if (pack.origins) void asked!.then((granted) => (granted ? download() : setRefused(true)), () => setRefused(true));
     else {
       void asked?.catch(() => {});
       download();
