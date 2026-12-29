@@ -55,6 +55,7 @@ pnpm --filter @glossa/core eval:explain   # compares Claude models on explanatio
 pnpm typecheck
 pnpm build
 pnpm --filter @glossa/extension zip   # a .zip of the build
+pnpm --filter @glossa/extension zip:store   # Chrome Web Store and Edge: without the key that pins the ID
 # Release: set the version in every package.json and in apps/desktop/src-tauri (tauri.conf.json, Cargo.toml,
 # Cargo.lock), merge, then push the tag v<version>
 ```

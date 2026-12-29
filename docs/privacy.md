@@ -4,6 +4,11 @@
 
 Glossa has no server, no analytics and no tracking. We never see your data.
 
+Glossa's use of information complies with the
+[Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq),
+including the Limited Use requirements: what's listed below is used only to make Glossa's subtitles, translations and
+explanations work, and is never sold or used for ads or credit decisions.
+
 ## What is sent, and when
 
 | To | What | When |

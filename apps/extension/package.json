@@ -11,6 +11,7 @@
     "build": "pnpm model-libs && wxt build",
     "build:firefox": "pnpm model-libs && pnpm translator && wxt build -b firefox",
     "zip": "pnpm model-libs && wxt zip",
+    "zip:store": "pnpm model-libs && wxt zip --mode store",
     "zip:firefox": "pnpm model-libs && pnpm translator && wxt zip -b firefox",
     "android": "pnpm build:firefox && pnpm dlx web-ext@10 run -t firefox-android -s .output/firefox-mv3",
     "typecheck": "wxt prepare && tsc --noEmit",
