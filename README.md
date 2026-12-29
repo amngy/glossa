@@ -44,7 +44,7 @@ For anything that plays on your PC.
 
 For YouTube and many other video sites, in Chrome, Edge, Brave or Firefox.
 
-In the Windows app's settings, go to **Browser extension** and press **Set up**.
+In the Windows app's settings, go to **Browser and keyboard** and press **Set up**.
 [No Windows, or using Firefox?](docs/install.md#browser-extension)
 
 ## Make it yours
