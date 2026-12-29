@@ -21,12 +21,14 @@ export interface FoundRow extends ReadRow {
 }
 
 const MIN_SCORE = 0.6;
+/** A row this wide can be a subtitle wherever it starts; a narrower one has to cross the middle, or it's a corner logo. */
+const WIDE = 0.2;
 /** Smaller rows next to a taller one are furigana or captions, not the line. */
 const SMALL = 0.6;
 
-/** The subtitle among the rows read in a frame: sure, near the middle, and the biggest text there, top to bottom. */
+/** The subtitle among the rows read in a frame: sure, wide or in the middle (some videos start every line at the left), and the biggest text there, top to bottom. */
 export function subtitleIn(found: readonly FoundRow[]): PictureText | null {
-  const middle = found.filter((row) => row.score >= MIN_SCORE && row.text.length > 0 && row.box.x < 0.6 && row.box.x + row.box.width > 0.4);
+  const middle = found.filter((row) => row.score >= MIN_SCORE && row.text.length > 0 && (row.box.width >= WIDE || (row.box.x < 0.5 && row.box.x + row.box.width > 0.5)));
   const tallest = Math.max(0, ...middle.map((row) => row.box.height));
   const rows = middle.filter((row) => row.box.height >= tallest * SMALL).sort((a, b) => a.box.y - b.box.y);
   // Two rows at most, the lowest ones.

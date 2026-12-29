@@ -42,8 +42,9 @@ export function tokenize(text: string, lang: string): Token[] {
   const tokens: Token[] = [];
   for (const part of parts) {
     let previous: Token | undefined;
-    for (const { segment, isWordLike } of getSegmenter(lang).segment(part)) {
-      const isWord = isWordLike === true && LETTER.test(segment);
+    for (const { segment } of getSegmenter(lang).segment(part)) {
+      // Not `isWordLike`: Firefox leaves it off for the Japanese word before a punctuation mark (恥ずかしい。).
+      const isWord = LETTER.test(segment);
       if (japanese && isWord && previous?.isWord) {
         previous.text += segment;
         continue;
@@ -61,8 +62,8 @@ export function tokenize(text: string, lang: string): Token[] {
  * it is only the first part of a compound (異空間 is not 異).
  */
 export function firstWord(text: string, lang: string): string {
-  for (const { segment, index, isWordLike } of getSegmenter(lang).segment(text)) {
-    if (!isWordLike) continue;
+  for (const { segment, index } of getSegmenter(lang).segment(text)) {
+    if (!LETTER.test(segment)) continue;
     return /^[\p{Script=Han}\p{Script=Katakana}]/u.test(text.slice(index + segment.length)) ? text : segment;
   }
   return text;

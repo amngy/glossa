@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { baseLanguage, languageFromFileName, languageFromSubtitleCode, languageName, normalizeWord, rubyIn, rubyParts, rubySpans, tokenize } from '../src';
 
 const words = (text: string, lang: string) =>
@@ -127,5 +127,16 @@ describe('languageFromSubtitleCode', () => {
     expect(languageFromSubtitleCode('xyz')).toBeNull();
     expect(languageFromSubtitleCode('')).toBeNull();
     expect(languageFromSubtitleCode('not a code')).toBeNull();
+  });
+});
+
+describe('a segmenter that misses words, as Firefox’s does for Japanese', () => {
+  it('still makes them clickable', () => {
+    const real = Intl.Segmenter.prototype.segment;
+    const spy = vi.spyOn(Intl.Segmenter.prototype, 'segment').mockImplementation(function (this: Intl.Segmenter, input: string) {
+      return [...real.call(this, input)].map((part) => ({ ...part, isWordLike: false })) as unknown as Intl.Segments;
+    });
+    expect(tokenize('恥ずかしい。', 'ja').filter((token) => token.isWord).map((token) => token.text)).not.toHaveLength(0);
+    spy.mockRestore();
   });
 });

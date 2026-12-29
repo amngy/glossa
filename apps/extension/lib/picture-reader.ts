@@ -39,6 +39,8 @@ export class PictureReader {
   /** The part of the frame that's watched, from the top, in fractions of its height. */
   private strip = { top: 1 - BAND, height: BAND };
   private empty = 0;
+  /** The video's time when a reading found no line, until a second one agrees. */
+  private goneAt: number | null = null;
   private reading = false;
   private stopped = false;
   private lastTime = 0;
@@ -73,6 +75,7 @@ export class PictureReader {
       this.sink.line(this.lastTime, null);
       this.watch.reset();
       this.times = [];
+      this.goneAt = null;
     }
     this.lastTime = time;
 
@@ -111,7 +114,14 @@ export class PictureReader {
       const rows = await this.sink.read(image);
       if (this.stopped) return;
       const found = subtitleIn(rows.map((row) => ({ ...row, box: { ...row.box, y: strip.top + row.box.y * strip.height, height: row.box.height * strip.height } })));
-      this.sink.line(time, found);
+      // One reading without a line may be a miss, which would take a line away that's still there: look again.
+      if (!found && this.goneAt === null) {
+        this.goneAt = time;
+        this.watch.reset();
+        return;
+      }
+      this.sink.line(found ? time : this.goneAt!, found);
+      this.goneAt = null;
       if (found) this.narrow(found);
       else if (++this.empty >= EMPTY_BEFORE_WIDENING && this.strip.height < BAND) this.widen();
     } catch (error) {

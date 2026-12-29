@@ -50,6 +50,10 @@ describe('reading text in the picture', () => {
     expect(subtitleIn([row('LOGO', 0.02, 0.9, 0.1, 0.07)])).toBeNull();
   });
 
+  it('keeps a short line that starts at the left, as some videos set them', () => {
+    expect(subtitleIn([row('私もそう思っている。', 0.03, 0.84, 0.31, 0.07)])!.text).toBe('私もそう思っている。');
+  });
+
   it('knows the same line with a misread mark', () => {
     expect(sameLine('日本語を話すのは恥ずかしい。', '日本語を話すのは恥すかしい。')).toBe(true);
     expect(sameLine('そう思っている。', '私もそう思っている。')).toBe(false);
