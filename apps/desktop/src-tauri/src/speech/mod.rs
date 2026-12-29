@@ -14,7 +14,7 @@ pub mod parakeet;
 mod setup;
 
 pub use graphics::{run_helper, spawn_helper, HELPER};
-pub use setup::{fetch_file, graphics, unpack, Graphics};
+pub use setup::{fetch_file, graphics, pause, unpack, Graphics};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::path::Path;
