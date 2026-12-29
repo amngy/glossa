@@ -12,5 +12,5 @@ async function openWindow(label: string, title: string, width: number, height: n
   new WebviewWindow(label, { url: `${label}.html`, title, width, height, center: true, alwaysOnTop: true });
 }
 
-export const openSettingsWindow = () => openWindow('settings', 'Glossa settings', 620, 760);
+export const openSettingsWindow = () => openWindow('settings', 'Glossa settings', 860, 760);
 export const openHistoryWindow = () => openWindow('history', 'Glossa history', 620, 760);

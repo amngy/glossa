@@ -17,6 +17,7 @@ pub use graphics::{run_helper, spawn_helper, HELPER};
 pub use setup::{fetch_file, graphics, unpack, Graphics};
 use serde::Serialize;
 use serde_json::{json, Value};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -109,6 +110,8 @@ pub struct Status {
     /// Why AMD or Intel graphics aren't used, once they've been tried.
     graphics_problem: Option<String>,
     folder: String,
+    /// What's in that folder.
+    used_bytes: u64,
     /// A scripted demo plays instead of the PC's sound.
     demo: bool,
 }
@@ -125,6 +128,39 @@ fn verdicts(files: &setup::Files) -> Option<graphics::Verdicts> {
         }
         _ => None,
     }
+}
+
+fn size(folder: &Path) -> u64 {
+    let entries = std::fs::read_dir(folder).into_iter().flatten().flatten();
+    entries.map(|entry| entry.metadata().map_or(0, |data| if data.is_dir() { size(&entry.path()) } else { data.len() })).sum()
+}
+
+/// Stops listening and deletes what was downloaded for it.
+#[tauri::command]
+pub async fn speech_delete(app: AppHandle, state: State<'_, Speech>) -> Result<(), String> {
+    if state.downloading.lock().unwrap().is_some() {
+        return Err("Stop the download first.".into());
+    }
+    if let Some(stop) = state.session.lock().unwrap().as_ref() {
+        stop.store(true, Ordering::Relaxed);
+    }
+    let folder = files(&app)?.0;
+    let deleted = tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Speech>();
+        // Waits until the session has ended. The engine's files can't be deleted while it runs.
+        #[cfg(windows)]
+        let mut loaded = state.engine.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        #[cfg(windows)]
+        {
+            *loaded = None;
+        }
+        *state.running.lock().unwrap() = None;
+        if !folder.exists() {
+            return Ok(());
+        }
+        std::fs::remove_dir_all(folder).map_err(|e| format!("Couldn’t delete the downloads: {e}"))
+    });
+    deleted.await.map_err(|e| e.to_string())?
 }
 
 /// Has the next start try the AMD or Intel graphics again.
@@ -163,6 +199,7 @@ pub fn speech_status(app: AppHandle, state: State<'_, Speech>) -> Result<Status,
         running: state.running.lock().unwrap().clone(),
         graphics_problem: verdicts(&files).and_then(|verdicts| verdicts.get().problem),
         folder: files.0.display().to_string(),
+        used_bytes: size(&files.0),
         demo: demo().is_some(),
     })
 }

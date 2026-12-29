@@ -1,15 +1,14 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { ComponentChildren } from 'preact';
 import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import '@/assets/page.css';
 import '@/entrypoints/options/style.css';
 import { apiLanguage, languageName } from '@glossa/core';
 import { PageHeader } from '@/components/Logo';
-import { StylePicker } from '@/components/StylePicker';
-import { AiSection } from '@/entrypoints/options/translation-ai';
+import { Field, More, Section, Segments, Switch } from '@/entrypoints/options/field';
+import { LookPage } from '@/entrypoints/options/look';
+import { AiSection, TranslationSection } from '@/entrypoints/options/translation-ai';
 import { LanguagePicker } from '@/components/LanguagePicker';
-import { sendMessage } from '@/lib/messages';
 import { getSecrets, getSettings, updateSecrets, updateSettings, type Secrets, type Settings } from '@/lib/settings';
 import { startBackground } from './background';
 import { BrowserExtension } from './browser-extension';
@@ -20,6 +19,7 @@ import { cancelTranslatorDownload, downloadTranslator, onTranslatorProgress, pro
 import { Words } from './words';
 import {
   cancelSpeechDownload,
+  deleteSpeech,
   downloadSpeech,
   getPrefs,
   onAsr,
@@ -37,51 +37,8 @@ import {
 } from './native';
 
 /**
- * The desktop app's settings: a short version of the extension's settings page, with only what the app
- * can use. Settings are shared with the overlay window; API keys go to the system's credential store.
+ * The desktop app's settings: the extension's settings page, with only what the app can use. Settings are shared with the overlay window; API keys go to the system's credential store.
  */
-
-function Section({ title, intro, children }: { title: string; intro?: string; children: ComponentChildren }) {
-  return (
-    <section class="section">
-      <h2>{title}</h2>
-      {intro && <p class="muted section-intro">{intro}</p>}
-      {children}
-    </section>
-  );
-}
-
-function Field({ label, hint, children }: { label: string; hint?: string; children: ComponentChildren }) {
-  return (
-    <label class="field">
-      <span class="field-label">{label}</span>
-      {children}
-      {hint && <span class="field-hint muted">{hint}</span>}
-    </label>
-  );
-}
-
-function TestButton({ label, run }: { label: string; run: () => Promise<string> }) {
-  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
-  return (
-    <div class="row">
-      <button
-        class="button"
-        type="button"
-        onClick={() => {
-          setResult({ ok: true, text: 'Testing…' });
-          run().then(
-            (text) => setResult({ ok: true, text }),
-            (error: unknown) => setResult({ ok: false, text: error instanceof Error ? error.message : String(error) }),
-          );
-        }}
-      >
-        {label}
-      </button>
-      {result && <span class={`lines ${result.ok ? 'muted' : 'error'}`}>{result.text}</span>}
-    </div>
-  );
-}
 
 /** What speech recognition will run on. */
 function willUse({ graphics }: SpeechStatus): string {
@@ -108,9 +65,47 @@ function RunningOn({ running: { graphics, secondGraphics, problem } }: { running
 const SECOND_MODEL_LANGUAGES = 'bg cs da de el en es et fi fr hr hu it lt lv mt nl pl pt ro ru sk sl sv uk'.split(' ');
 
 const megabytes = (bytes: number) => `${Math.round(bytes / 1e6)} MB`;
+const gigabytes = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`;
 
-/** What Glossa listens to and how: the setup on first use, and starting and stopping. */
-function Listening({ language, saveLanguage }: { language: string; saveLanguage: (language: string) => Promise<unknown> }) {
+/** Removes what speech recognition downloaded, after asking once more. */
+function Downloads({ bytes, remove }: { bytes: number; remove: () => void }) {
+  const [sure, setSure] = useState(false);
+  return (
+    <div class="row">
+      <span class="muted small">Speech recognition: {gigabytes(bytes)} on this PC.</span>
+      {sure ? (
+        <>
+          <button
+            class="button small-button danger"
+            type="button"
+            onClick={() => {
+              setSure(false);
+              remove();
+            }}
+          >
+            Yes, delete
+          </button>
+          <button class="button small-button" type="button" onClick={() => setSure(false)}>
+            Keep them
+          </button>
+        </>
+      ) : (
+        <button class="button small-button" type="button" onClick={() => setSure(true)}>
+          Delete downloads
+        </button>
+      )}
+    </div>
+  );
+}
+
+interface ListeningProps {
+  settings: Settings;
+  save: (patch: Partial<Settings>) => Promise<unknown>;
+}
+
+/** The first page: the languages, starting and stopping, and behind “More options” how speech is recognised. */
+function Listening({ settings, save }: ListeningProps) {
+  const language = settings.spokenLanguage;
   const [status, setStatus] = useState<SpeechStatus | null>(null);
   const [prefs, setPrefs] = useState(getPrefs());
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
@@ -151,157 +146,146 @@ function Listening({ language, saveLanguage }: { language: string; saveLanguage:
     }));
   };
   const downloading = (
-    <>
+    <div class="row">
       <progress value={progress?.done ?? 0} max={progress?.total || 1} />
       <span class="muted">{progress ? `${megabytes(progress.done)} of ${megabytes(progress.total)}` : 'Downloading…'}</span>
       <button class="button" type="button" onClick={() => void cancelSpeechDownload()}>
         Stop
       </button>
-    </>
+    </div>
   );
-  const waiting = status.downloading && <span class="muted">One download at a time.</span>;
+  const complete = status.ready && status.missingBytes === 0;
   const base = language.split('-')[0]!;
+  /** The model that checks each sentence again, for this language. */
   const second = base === 'ja' ? 'japanese' : !language || SECOND_MODEL_LANGUAGES.includes(base) ? 'second' : null;
-  const onCard = status.graphics.kind !== 'none' && !prefs.processor && !status.graphicsProblem;
+  const secondHint = `Fewer mistakes. Needs about ${second === 'japanese' ? '2 GB' : '1 GB'} more memory.`;
+  const card = status.graphics.kind !== 'none';
+  const running = status.listening ? status.running : null;
+  const changed = prefs.processor || prefs.cleaner || !prefs.second || prefs.source !== 'apps' || !!status.graphicsProblem;
+  /** A part that isn't downloaded yet: its button, or its progress while it downloads. */
+  const get = (part: SpeechPart, label: string, hint: string) =>
+    status.downloading === part ? (
+      downloading
+    ) : (
+      <div class="row">
+        <button class="button" type="button" disabled={!!status.downloading} onClick={() => download(part)}>
+          {label} ({megabytes(missing[part])} download)
+        </button>
+        <span class="muted small">{status.downloading ? 'One download at a time.' : hint}</span>
+      </div>
+    );
 
   return (
-    <Section title="Subtitles from your PC’s sound" intro="Glossa listens to what plays on this PC and writes it down here, on your PC. The sound is never saved or sent anywhere.">
-      {!status.supported && <p class="error">Listening to the PC’s sound only works on Windows so far.</p>}
-      <Field label="Language you listen to">
-        <LanguagePicker label="Language you listen to" value={language} onPick={(picked) => run(saveLanguage(picked).then(restart))} />
-      </Field>
-      {status.supported && status.missingBytes > 0 && (
-        <>
-          <p class="muted">
-            {status.ready
-              ? `Glossa can also recognise speech on your graphics card, with a one-time download of ${megabytes(status.missingBytes)} (GitHub).`
-              : `Speech recognition is a one-time download of ${megabytes(status.missingBytes)}: NVIDIA’s Nemotron 3.5 model (Hugging Face) and the program that runs it (GitHub).`}{' '}
-            {willUse(status)}
-          </p>
-          <div class="row">
+    <>
+      <Section title="Languages">
+        <Field label="Language you listen to">
+          <LanguagePicker label="Language you listen to" value={language} onPick={(spokenLanguage) => run(save({ spokenLanguage }).then(restart))} />
+        </Field>
+        <Field label="Translate into">
+          <LanguagePicker label="Translate into" value={settings.nativeLanguage} onPick={(nativeLanguage) => void save({ nativeLanguage })} />
+        </Field>
+      </Section>
+
+      <Section title="Subtitles" intro="Glossa writes down what plays on this PC. The sound is never saved or sent anywhere.">
+        {!status.supported && <p class="error">Listening to the PC’s sound only works on Windows so far.</p>}
+        {status.supported && status.missingBytes > 0 && (
+          <>
+            <p class="muted">
+              {status.ready
+                ? `To use your graphics card, Glossa needs one more download of ${megabytes(status.missingBytes)} (GitHub).`
+                : `Speech recognition is a one-time download of ${megabytes(status.missingBytes)} (Hugging Face and GitHub).`}{' '}
+              {willUse(status)}
+            </p>
             {status.downloading === 'speech' ? (
               downloading
             ) : (
-              <>
+              <div class="row">
                 <button class={status.ready ? 'button' : 'button primary'} type="button" disabled={!!status.downloading} onClick={() => download('speech')}>
                   Download
                 </button>
-                {waiting}
-              </>
+                {status.downloading && <span class="muted small">One download at a time.</span>}
+              </div>
             )}
+          </>
+        )}
+        {status.ready && (
+          <div class="row">
+            <button class="button primary" type="button" disabled={!language} onClick={() => run(status.listening ? stopListening() : startListening())}>
+              {status.listening ? 'Stop listening' : 'Start listening'}
+            </button>
+            <span class={status.listening ? 'ok' : 'muted'}>{status.listening ? 'Listening. Play something.' : 'Also in the menu of Glossa’s icon by the clock.'}</span>
           </div>
-        </>
-      )}
-      {status.ready && (
-        <div class="row">
-          <button
-            class="button primary"
-            type="button"
-            disabled={!language}
-            onClick={() => run(status.listening ? stopListening() : startListening())}
-          >
-            {status.listening ? 'Stop listening' : 'Start listening'}
-          </button>
-          <span class="muted">{status.listening ? 'Listening. Play something.' : 'Also in the menu of Glossa’s icon by the clock.'}</span>
-        </div>
-      )}
-      {error && <p class="error">{error}</p>}
-      {status.ready && status.missingBytes === 0 && second && (
-        <>
-          <h3>More accurate lines</h3>
-          <p class="muted">
-            {second === 'japanese'
-              ? `A second model for Japanese, Haas, listens to each sentence again and corrects its words and punctuation while you watch. It needs about 2 GB more memory${onCard ? ' on the graphics card' : ''} while Glossa listens to Japanese.`
-              : `A second model, NVIDIA’s Parakeet, listens to each sentence again and corrects its words and punctuation while you watch. It knows 25 European languages and needs about 1 GB more memory${status.graphics.kind === 'nvidia' && !prefs.processor ? ' on the graphics card' : ''} while Glossa runs.`}
-          </p>
-          {missing[second] > 0 ? (
-            <div class="row">
-              {status.downloading === second ? (
-                downloading
+        )}
+        {error && <p class="error">{error}</p>}
+        {card && running?.problem && <RunningOn running={running} />}
+        <Switch label="Start listening when Glossa opens" checked={prefs.autoStart} onChange={(autoStart) => savePrefs({ autoStart }, false)} />
+        <Switch label="Show the meaning under the word I pick" checked={settings.wordMeaning} onChange={(wordMeaning) => void save({ wordMeaning })} />
+      </Section>
+
+      <More about="Accuracy, music, graphics card, sound" used={changed}>
+        {complete && (
+          <>
+            <h3>Better lines</h3>
+            {second &&
+              (missing[second] > 0 ? (
+                get(second, 'Check each sentence a second time', secondHint)
               ) : (
-                <>
-                  <button class="button" type="button" disabled={!!status.downloading} onClick={() => download(second)}>
-                    Download ({megabytes(missing[second])}, {second === 'japanese' ? 'Hugging Face and GitHub' : 'Hugging Face'})
-                  </button>
-                  {waiting}
-                </>
-              )}
-            </div>
-          ) : (
-            <label class="row">
-              <input type="checkbox" checked={prefs.second} onChange={(event) => savePrefs({ second: event.currentTarget.checked })} />
-              Correct lines with the second model
-            </label>
-          )}
-        </>
-      )}
-      {status.ready && status.missingBytes === 0 && (
-        <>
-          <h3>Speech over music</h3>
-          <p class="muted">
-            A small model, DPDFNet, turns down music before Glossa recognises the speech. More words come through when the music is loud, but song
-            lyrics can still show up while nobody talks. It needs about half of one processor core.
-          </p>
-          {status.cleanerMissingBytes > 0 ? (
-            <div class="row">
-              {status.downloading === 'cleaner' ? (
-                downloading
-              ) : (
-                <>
-                  <button class="button" type="button" disabled={!!status.downloading} onClick={() => download('cleaner')}>
-                    Download and turn on ({megabytes(status.cleanerMissingBytes)}, GitHub)
-                  </button>
-                  {waiting}
-                </>
-              )}
-            </div>
-          ) : (
-            <label class="row">
-              <input type="checkbox" checked={prefs.cleaner} onChange={(event) => savePrefs({ cleaner: event.currentTarget.checked })} />
-              Turn down music before recognising speech
-            </label>
-          )}
-        </>
-      )}
-      <Field
-        label="Listen to"
-        hint="If an app stays silent for Glossa (Microsoft Teams can), choose the output device. Glossa’s own Listen voice is then heard too."
-      >
-        <select value={prefs.source} onChange={(event) => savePrefs({ source: event.currentTarget.value as DesktopPrefs['source'] })}>
-          <option value="apps">Every app except Glossa</option>
-          <option value="device">Everything on the output device</option>
-        </select>
-      </Field>
-      {status.graphics.kind !== 'none' && (
-        <Field
-          label="Recognise speech on"
-          hint={
-            status.graphics.kind === 'nvidia'
-              ? 'The graphics card is faster. The processor leaves its memory free, for example for Ollama.'
-              : 'Glossa tries the graphics card once, and only uses it if it’s right and faster than the processor.'
-          }
-        >
-          <select value={prefs.processor ? 'processor' : 'gpu'} onChange={(event) => savePrefs({ processor: event.currentTarget.value === 'processor' })}>
-            <option value="gpu">The graphics card</option>
-            <option value="processor">The processor</option>
+                <Switch label="Check each sentence a second time" hint={secondHint} checked={prefs.second} onChange={(on) => savePrefs({ second: on })} />
+              ))}
+            {status.cleanerMissingBytes > 0 ? (
+              get('cleaner', 'Turn down music', 'Helps when music plays under speech.')
+            ) : (
+              <Switch label="Turn down music" hint="Helps when music plays under speech." checked={prefs.cleaner} onChange={(cleaner) => savePrefs({ cleaner })} />
+            )}
+          </>
+        )}
+
+        {card && (
+          <>
+            <h3>Speed</h3>
+            <Segments
+              label="Recognise speech on"
+              name="speech-device"
+              value={prefs.processor ? 'processor' : 'gpu'}
+              options={[
+                ['gpu', 'Graphics card'],
+                ['processor', 'Processor'],
+              ]}
+              onChange={(device) => savePrefs({ processor: device === 'processor' })}
+            />
+            <span class="muted small">
+              {status.graphics.kind === 'nvidia'
+                ? 'Keep the graphics card: on the processor, lines come late.'
+                : 'Glossa tries the graphics card once, and only uses it if it’s right and faster than the processor.'}
+            </span>
+            {running && !running.problem && <RunningOn running={running} />}
+            {status.graphicsProblem && !prefs.processor && (
+              <div class="row">
+                <span class="muted">Glossa uses the processor, because the graphics card didn’t do well: {status.graphicsProblem}.</span>
+                <button class="button" type="button" onClick={() => run(retryGraphics().then(restart))}>
+                  Try it again
+                </button>
+              </div>
+            )}
+          </>
+        )}
+
+        <h3>Sound</h3>
+        <Field label="Listen to" hint="If an app stays silent for Glossa, choose the output device.">
+          <select value={prefs.source} onChange={(event) => savePrefs({ source: event.currentTarget.value as DesktopPrefs['source'] })}>
+            <option value="apps">Every app except Glossa</option>
+            <option value="device">Everything on the output device</option>
           </select>
         </Field>
-      )}
-      {status.graphics.kind !== 'none' && status.listening && status.running && <RunningOn running={status.running} />}
-      {status.graphicsProblem && !prefs.processor && (
-        <div class="row">
-          <span class="muted">Glossa uses the processor, because the graphics card didn’t do well: {status.graphicsProblem}.</span>
-          <button class="button" type="button" onClick={() => run(retryGraphics().then(restart))}>
-            Try it again
-          </button>
-        </div>
-      )}
-      <label class="row">
-        <input type="checkbox" checked={prefs.autoStart} onChange={(event) => savePrefs({ autoStart: event.currentTarget.checked }, false)} />
-        Start listening when Glossa opens
-      </label>
-      {status.ready && <p class="muted">What was downloaded is in {status.folder}. Quit Glossa and delete that folder to remove it.</p>}
-    </Section>
+
+        {status.usedBytes > 0 && !status.downloading && (
+          <>
+            <h3>Downloads</h3>
+            <Downloads bytes={status.usedBytes} remove={() => run(deleteSpeech())} />
+          </>
+        )}
+      </More>
+    </>
   );
 }
 
@@ -402,116 +386,120 @@ function BuiltInTranslator({ from, to }: { from: string; to: string }) {
   );
 }
 
+const PAGES = [
+  { id: 'watching', label: 'Watching' },
+  { id: 'look', label: 'Look' },
+  { id: 'translation', label: 'Translation and AI' },
+  { id: 'words', label: 'Saved words' },
+  { id: 'browser', label: 'Browser and keyboard' },
+] as const;
+type PageId = (typeof PAGES)[number]['id'];
+
+const pageFromHash = (): PageId => PAGES.find((page) => page.id === location.hash.slice(1))?.id ?? 'watching';
+
 function App({ initial, initialSecrets, secretsError, gemma }: { initial: Settings; initialSecrets: Secrets; secretsError?: string; gemma: GemmaStatus | null }) {
   const [settings, setSettings] = useState(initial);
   const [secrets, setSecrets] = useState(initialSecrets);
   const [keyError, setKeyError] = useState(secretsError);
+  const [page, setPage] = useState<PageId>(pageFromHash);
+  useEffect(() => {
+    const onHashChange = () => setPage(pageFromHash());
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
 
-  const save = (patch: Partial<Settings>) => {
-    setSettings((current) => ({ ...current, ...patch }));
-    return updateSettings(patch);
-  };
   /** The last change being stored, for requests that read the settings. */
   const saving = useRef<Promise<unknown>>(Promise.resolve());
-  const saveSecret = (patch: Partial<Secrets>) => {
+  const save = (patch: Partial<Settings>) => {
+    setSettings((current) => ({ ...current, ...patch }));
+    return (saving.current = updateSettings(patch));
+  };
+  const change = (patch: Partial<Settings>) => void save(patch);
+  const changeSecret = (patch: Partial<Secrets>) => {
     setSecrets((current) => ({ ...current, ...patch }));
     updateSecrets(patch).then(
       () => setKeyError(undefined),
       (error: unknown) => setKeyError(String(error)),
     );
   };
+  const setup = { settings, secrets, change, changeSecret, saved: () => saving.current };
+  const builtIn = <BuiltInTranslator from={settings.spokenLanguage} to={settings.nativeLanguage} />;
+  const japanese = settings.spokenLanguage.split('-')[0] === 'ja';
 
   return (
-    <main class="options">
+    <div class="options">
       <PageHeader />
-      {keyError && <p class="error">{keyError}</p>}
+      <div class="layout">
+        <nav class="nav" aria-label="Settings">
+          {PAGES.map((item) => (
+            <a key={item.id} href={`#${item.id}`} aria-current={item.id === page ? 'page' : undefined}>
+              {item.label}
+            </a>
+          ))}
+        </nav>
 
-      <Listening language={settings.spokenLanguage} saveLanguage={(spokenLanguage) => save({ spokenLanguage })} />
+        {/* Every page stays, hidden, so that a download's progress is still there on coming back. */}
+        <main>
+          {keyError && <p class="error">{keyError}</p>}
+          <div hidden={page !== 'watching'}>
+            <div class="pages">
+              <Listening settings={settings} save={save} />
+            </div>
+          </div>
+          <div hidden={page !== 'look'}>
+            <div class="pages">
+              <LookPage settings={settings} change={change} />
+            </div>
+          </div>
+          <div hidden={page !== 'translation'}>
+            <div class="pages">
+              <TranslationSection
+                {...setup}
+                from={settings.spokenLanguage}
+                builtIn={
+                  <>
+                    {builtIn}
+                    {japanese && (
+                      <p class="muted small">
+                        Rough for Japanese. Gemma{gemma?.supported ? '' : ', from Ollama'}, under “On this computer” below, is much better.
+                      </p>
+                    )}
+                  </>
+                }
+              />
+              <AiSection
+                {...setup}
+                gemma={
+                  gemma?.supported && (
+                    <GemmaSetup status={gemma} translates={settings.translator === 'ai'} translate={() => change({ translator: 'ai' })}>
+                      {builtIn}
+                    </GemmaSetup>
+                  )
+                }
+              />
+            </div>
+          </div>
+          <div hidden={page !== 'words'}>
+            <div class="pages">
+              <Words />
+            </div>
+          </div>
+          <div hidden={page !== 'browser'}>
+            <div class="pages">
+              <BrowserExtension />
+              <KeyboardLookup />
+            </div>
+          </div>
+        </main>
+      </div>
 
-      <Section title="Your language">
-        <Field label="Translate into" hint="Translations and explanations are written in it.">
-          <LanguagePicker label="Translate into" value={settings.nativeLanguage} onPick={(nativeLanguage) => save({ nativeLanguage })} />
-        </Field>
-      </Section>
-
-      <Section title="Translation" intro="Used for word cards and for each line.">
-        <Field label="Translator" hint={settings.translator === 'browser' ? 'Works without internet. The text stays on this PC.' : undefined}>
-          <select value={settings.translator} onChange={(event) => save({ translator: event.currentTarget.value as Settings['translator'] })}>
-            <option value="browser">Built in (free, on this PC)</option>
-            <option value="libretranslate">LibreTranslate (run it yourself, free)</option>
-            <option value="ai">The AI model below</option>
-            <option value="deepl">DeepL (API key)</option>
-          </select>
-        </Field>
-        {settings.translator === 'browser' && <BuiltInTranslator from={settings.spokenLanguage} to={settings.nativeLanguage} />}
-        {settings.translator === 'browser' && gemma && settings.spokenLanguage.split('-')[0] === 'ja' && (
-          <p class="muted">The built-in translator is rough for Japanese. Gemma, under “AI explanations” below, is much better.</p>
-        )}
-        {settings.translator === 'libretranslate' && (
-          <>
-            <Field label="LibreTranslate URL" hint="docker run -p 5000:5000 libretranslate/libretranslate">
-              <input type="url" value={settings.libreTranslateUrl} onChange={(event) => save({ libreTranslateUrl: event.currentTarget.value.trim() })} />
-            </Field>
-            <Field label="API key (if your server needs one)">
-              <input type="password" value={secrets.libreTranslateApiKey} onChange={(event) => saveSecret({ libreTranslateApiKey: event.currentTarget.value.trim() })} />
-            </Field>
-          </>
-        )}
-        {settings.translator === 'deepl' && (
-          <Field label="DeepL API key">
-            <input type="password" value={secrets.deeplApiKey} onChange={(event) => saveSecret({ deeplApiKey: event.currentTarget.value.trim() })} />
-          </Field>
-        )}
-        {settings.translator !== 'browser' && <TestButton label="Test translator" run={() => sendMessage('testTranslator', null)} />}
-        <label class="switch">
-          <input type="checkbox" checked={settings.wordMeaning} onChange={(event) => save({ wordMeaning: event.currentTarget.checked })} />
-          Show the meaning under the word I pick
-        </label>
-      </Section>
-
-      <AiSection
-        settings={settings}
-        secrets={secrets}
-        change={(patch) => void (saving.current = save(patch))}
-        changeSecret={saveSecret}
-        saved={() => saving.current}
-        gemma={
-          gemma?.supported && (
-            <GemmaSetup status={gemma} translates={settings.translator === 'ai'} translate={() => void (saving.current = save({ translator: 'ai' }))}>
-              <BuiltInTranslator from={settings.spokenLanguage} to={settings.nativeLanguage} />
-            </GemmaSetup>
-          )
-        }
-      />
-
-      <Section title="Look">
-        <StylePicker settings={settings} onChange={save} />
-        <Field label={`Text size: ${Math.round(settings.fontScale * 100)}%`} hint="Above 100%, the word card and the toolbar grow too.">
-          <input type="range" min="0.6" max="1.8" step="0.1" value={settings.fontScale} onInput={(event) => save({ fontScale: Number(event.currentTarget.value) })} />
-        </Field>
-        <Field label={`Background: ${Math.round(settings.panelOpacity * 100)}%`} hint="How solid the panel behind the subtitles is.">
-          <input type="range" min="0" max="1" step="0.02" value={settings.panelOpacity} onInput={(event) => save({ panelOpacity: Number(event.currentTarget.value) })} />
-        </Field>
-        <label class="switch">
-          <input type="checkbox" checked={settings.highContrast} onChange={(event) => save({ highContrast: event.currentTarget.checked })} />
-          High contrast, instead of the style (also on when Windows asks for it)
-        </label>
-      </Section>
-
-      <KeyboardLookup />
-
-      <Words />
-
-      <BrowserExtension />
-
-      <Section title="Glossa">
-        <div class="row">
-          <button class="button danger" type="button" onClick={() => void invoke('quit')}>
-            Quit Glossa
-          </button>
-        </div>
-      </Section>
-    </main>
+      <footer class="page-footer muted small">
+        <p>Changes are saved as you make them.</p>
+        <button class="button danger" type="button" onClick={() => void invoke('quit')}>
+          Quit Glossa
+        </button>
+      </footer>
+    </div>
   );
 }
 

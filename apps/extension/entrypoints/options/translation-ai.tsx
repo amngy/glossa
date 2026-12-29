@@ -67,7 +67,8 @@ const OTHER_TRANSLATORS: [TranslatorChoice, string][] = [
   ['libretranslate', 'LibreTranslate, on your own server'],
 ];
 
-function TranslationSection({ settings, secrets, change, changeSecret, saved, from }: SetupPageProps & { from: string }) {
+/** `builtIn` is what the desktop app shows under its own translator: the download for the languages chosen. */
+export function TranslationSection({ settings, secrets, change, changeSecret, saved, from, builtIn }: SetupPageProps & { from: string; builtIn?: ComponentChildren }) {
   const own = settings.translator === 'browser';
   const available = import.meta.env.FIREFOX || isBrowserTranslatorSupported();
   const test = async () => {
@@ -91,6 +92,7 @@ function TranslationSection({ settings, secrets, change, changeSecret, saved, fr
           }
         >
           {import.meta.env.FIREFOX && <LocalTranslatorSetup from={from || settings.spokenLanguage} to={settings.nativeLanguage} />}
+          {builtIn}
         </Choice>
         <Choice
           name="translator"
@@ -140,7 +142,7 @@ function TranslationSection({ settings, secrets, change, changeSecret, saved, fr
         </Choice>
       </div>
       {/* Glossa's own translator says above whether it's ready; the test's English may not be downloaded. */}
-      {!(import.meta.env.FIREFOX && own) && (
+      {!((import.meta.env.FIREFOX || builtIn) && own) && (
         <TryButton key={settings.translator} label={own ? 'Try it' : 'Connect and try it'} settings={settings.translator === 'ai' ? settings : { ...settings, ai: { ...settings.ai, provider: 'none' } }} saved={saved} run={test} />
       )}
     </Section>
@@ -196,7 +198,7 @@ export function AiSection({ settings, secrets, change, changeSecret, saved, gemm
           {import.meta.env.DESKTOP && program !== 'on-device' && (
             <p class="muted small">
               The model shares your graphics card with speech recognition. If the video stutters, choose a smaller model.
-              {settings.translator !== 'ai' && ' To have it translate the lines too, choose “The AI model below” under Translation.'}
+              {settings.translator !== 'ai' && ' To have it translate the lines too, choose “Another translator” and “The AI model below” under Translation.'}
             </p>
           )}
         </Choice>

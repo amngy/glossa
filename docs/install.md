@@ -27,7 +27,7 @@ recognises the speech on your computer and needs no other program.
 
 Glossa isn't in the browser extension stores.
 
-**With the Windows app:** open **Settings → Browser extension** and press **Set up** (Chrome, Edge, Brave), or
+**With the Windows app:** open **Settings → Browser and keyboard** and press **Set up** (Chrome, Edge, Brave), or
 **Add to Firefox** if the button is there. The app also keeps the extension up to date.
 
 **Without it, in Chrome, Edge or Brave:**

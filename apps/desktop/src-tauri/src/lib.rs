@@ -26,7 +26,7 @@ fn open_window(app: &AppHandle, label: &str, title: &str) {
     }
     let _ = WebviewWindowBuilder::new(app, label, WebviewUrl::App(format!("{label}.html").into()))
         .title(title)
-        .inner_size(620.0, 760.0)
+        .inner_size(860.0, 760.0)
         .center()
         // The overlay is always on top, and would cover it otherwise.
         .always_on_top(true)
@@ -64,6 +64,7 @@ pub fn run() {
             speech::speech_download,
             speech::speech_cancel_download,
             speech::speech_retry_graphics,
+            speech::speech_delete,
             speech::listen_start,
             speech::listen_stop,
             extension::extension_status,
