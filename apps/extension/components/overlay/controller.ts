@@ -910,6 +910,7 @@ export abstract class SubtitleController {
       reachedIndex: -1,
       card: undefined,
       picking: undefined,
+      askOpen: false,
       ...patch,
     });
   }
@@ -1547,8 +1548,8 @@ export abstract class SubtitleController {
   // ------------------------------------------------------------------ cards
 
   private pauseForCard(): void {
-    const { card, picking } = this.store.get();
-    if (card || picking) return; // already paused
+    const { card, picking, askOpen } = this.store.get();
+    if (card || picking || askOpen) return; // already paused
     const video = this.video;
     if (video && this.playingOrWaiting(video)) {
       video.pause();
@@ -1574,6 +1575,7 @@ export abstract class SubtitleController {
     const lang = track.lang;
     const needsTranslation = baseLanguage(lang) !== baseLanguage(settings.nativeLanguage);
     this.store.set({
+      askOpen: false,
       card: {
         id,
         kind: 'word',
@@ -1649,6 +1651,7 @@ export abstract class SubtitleController {
     const id = ++this.cardSequence;
     const translation = this.translationOf(cueIndex);
     this.store.set({
+      askOpen: false,
       card: {
         id,
         kind: 'sentence',
@@ -1857,6 +1860,31 @@ export abstract class SubtitleController {
     void sendMessage('openOptions', { page });
   }
 
+  /** Opens or closes the panel for questions about the video, paused while it's open. */
+  toggleAsk(): void {
+    if (this.store.get().askOpen) {
+      this.store.set({ askOpen: false });
+      this.resumePlayback(true);
+      return;
+    }
+    this.closeCard();
+    this.stopPicking();
+    this.pauseForCard();
+    this.store.set({ askOpen: true });
+  }
+
+  /** Goes to a line the panel showed. */
+  playFromAsk(index: number): void {
+    this.store.set({ askOpen: false });
+    this.resumeAfterCard = false;
+    this.jumpToLine(index);
+  }
+
+  /** Where the viewer is, in the lines' time. */
+  now(): number {
+    return this.video ? this.time(this.video) : 0;
+  }
+
   /** Shows all lines so far. Only where there's a place for them (the desktop app). */
   openHistory?(): void;
 
@@ -1924,6 +1952,13 @@ export abstract class SubtitleController {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const target = event.composedPath()[0];
     if (target instanceof Element && target.closest('.glossa-list') && this.onListKey?.(event, target)) {
+      this.heldKeys.add(event.code);
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    if (event.key === 'Escape' && target instanceof Element && target.closest('.glossa-ask')) {
+      this.toggleAsk();
       this.heldKeys.add(event.code);
       event.preventDefault();
       event.stopPropagation();

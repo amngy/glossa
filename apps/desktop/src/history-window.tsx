@@ -3,6 +3,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { RefObject } from 'preact';
 import '@/assets/page.css';
 import '@/components/overlay/style.css';
+import { AskPanel } from '@/components/overlay/AskPanel';
 import { useLook } from '@/components/overlay/look';
 import { SparkleIcon, TranslateIcon } from '@/components/overlay/icons';
 import { Line, pickingFocusOut, translates, Translation, useAnchor, usePickingFocus } from '@/components/overlay/Overlay';
@@ -157,6 +158,22 @@ function History({ store, controller }: { store: Store<OverlayState>; controller
         </div>
         <ClearButton disabled={lines.length === 0} />
       </header>
+      {lines.length > 0 && (
+        <div class={`glossa-root history-ask${look.classes}`}>
+          <div class="glossa-ask">
+            <AskPanel
+              cues={lines}
+              lang={lines.at(-1)!.lang}
+              // Every line here was heard already.
+              now={() => lines.at(-1)!.start}
+              settings={state.settings}
+              timeOf={(index) => clockTime.format(lines[index]!.heardAt)}
+              translationOf={(index) => controller.translationOf(index)}
+              onOpenSettings={() => controller.openSettings()}
+            />
+          </div>
+        </div>
+      )}
       {lines.length === 0 ? (
         <p class="history-empty muted">No lines yet. Each one shows up here when it’s finished.</p>
       ) : (

@@ -8,8 +8,9 @@ import { MAX_SUBTITLE_POSITION, SCREEN_EDGE_POSITION } from '@/lib/settings';
 import { useStore, type Store } from '@/lib/store';
 import { vocabKey } from '@/lib/vocab-store';
 import { LIVE_INDEX, PREVIOUS_LINE_SECONDS, PICTURE_KEY, TRANSCRIPT_KEY, type SubtitleController } from './controller';
-import { DownloadIcon, FileIcon, HistoryIcon, ListIcon, MouseIcon, NextIcon, PauseLineIcon, PreviousIcon, ReplayIcon, SettingsIcon, SparkleIcon, TranslateIcon } from './icons';
-import { LineList } from './LineList';
+import { AskPanel } from './AskPanel';
+import { AskIcon, CloseIcon, DownloadIcon, FileIcon, HistoryIcon, ListIcon, MouseIcon, NextIcon, PauseLineIcon, PreviousIcon, ReplayIcon, SettingsIcon, SparkleIcon, TranslateIcon } from './icons';
+import { clock, LineList } from './LineList';
 import { useLook } from './look';
 import type { CardAnchor, CardState, GlossPiece, LineTranslation, OverlayState , VideoBox } from './state';
 import { WordCard } from './WordCard';
@@ -543,6 +544,18 @@ function Toolbar({
           <LanguageOptions current={track.lang} />
         </select>
       )}
+      {track && track.cues.length > 0 && (
+        <button
+          class={`glossa-tool${state.askOpen ? ' glossa-tool-on' : ''}`}
+          title="Ask the video"
+          aria-label="Ask the video"
+          aria-pressed={state.askOpen}
+          onMouseDown={keepFocus}
+          onClick={() => controller.toggleAsk()}
+        >
+          <AskIcon />
+        </button>
+      )}
       {controller.hasLineList && track && (
         <button
           class={`glossa-tool${state.listOpen ? ' glossa-tool-on' : ''}`}
@@ -704,13 +717,42 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
       <Announcer state={state} controller={controller} />
       <div
         ref={subsRef}
-        class={`glossa-subs${state.hovering || state.controlsVisible || state.picking ? ' glossa-show-toolbar' : ''}${state.card ? ' glossa-has-card' : ''}${showsMeaning(state) ? (state.card!.cueIndex === cueIndex ? ' glossa-has-meaning' : ' glossa-has-meaning-above') : ''}${growing ? ' glossa-growing' : ''}`}
+        class={`glossa-subs${state.hovering || state.controlsVisible || state.picking || state.askOpen ? ' glossa-show-toolbar' : ''}${state.card || state.askOpen ? ' glossa-has-card' : ''}${showsMeaning(state) ? (state.card!.cueIndex === cueIndex ? ' glossa-has-meaning' : ' glossa-has-meaning-above') : ''}${growing ? ' glossa-growing' : ''}`}
         style={inPicture ? { bottom: `${root!.height - inPicture.top + 6}px` } : { bottom: state.toScreenEdge ? `max(0px, calc(${above} + ${raise}%))` : `calc(${above} + ${raise}%)`, ...edge }}
         // Not for touch: a tap would count as hovering until the next tap somewhere else, and keep the video
         // paused after a word card closes (pause while hovering). Phones show the toolbar while paused instead.
         onPointerEnter={(event) => event.pointerType !== 'touch' && controller.hoverStart()}
         onPointerLeave={(event) => event.pointerType !== 'touch' && controller.hoverEnd()}
       >
+        {state.askOpen && track && (
+          <div
+            // Each video and track has its own lines, so another one starts over.
+            key={state.trackKey}
+            class="glossa-ask"
+            role="dialog"
+            aria-label="Ask the video"
+            style={{ maxHeight: `${Math.max(96, state.playerHeight - subsHeight - baseline - 24)}px`, maxWidth: `${(rootRef.current?.clientWidth ?? 560) - 16}px` }}
+            onWheel={(event) => event.stopPropagation()}
+            onDblClick={(event) => event.stopPropagation()}
+          >
+            <div class="glossa-ask-header">
+              Ask the video
+              <button class="glossa-icon-button" title="Close (Esc)" aria-label="Close" onClick={() => controller.toggleAsk()}>
+                <CloseIcon />
+              </button>
+            </div>
+            <AskPanel
+              cues={track.cues}
+              lang={track.lang}
+              now={() => controller.now()}
+              settings={settings}
+              timeOf={(index) => clock(track.cues[index]!.start)}
+              translationOf={(index) => controller.translationOf(index)}
+              onPlay={(index) => controller.playFromAsk(index)}
+              onOpenSettings={() => controller.openSettings()}
+            />
+          </div>
+        )}
         <Toolbar
           state={state}
           controller={controller}

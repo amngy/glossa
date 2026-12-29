@@ -33,6 +33,23 @@ body,
   flex: none;
 }
 
+.history-ask {
+  position: relative;
+  inset: auto;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  max-height: 55%;
+  margin: 12px 24px 0;
+  pointer-events: auto;
+}
+
+.history-ask .glossa-ask {
+  min-height: 0;
+  border: 1px solid var(--glossa-rule);
+  box-shadow: none;
+}
+
 .history-empty {
   margin: 24px;
 }

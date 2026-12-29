@@ -115,6 +115,8 @@ export interface OverlayState {
   wordByWord?: boolean;
   /** Index into `track.cues` of the line on screen, or -1. */
   displayIndex: number;
+  /** The panel for questions about the video is open. */
+  askOpen: boolean;
   /** The list of all lines is open. */
   listOpen: boolean;
   /** The last line that has started, on screen or not, or -1. */
@@ -161,6 +163,7 @@ export function initialState(settings: Settings): OverlayState {
     tracks: [],
     trackKey: null,
     displayIndex: -1,
+    askOpen: false,
     listOpen: false,
     lineIndex: -1,
     reachedIndex: -1,

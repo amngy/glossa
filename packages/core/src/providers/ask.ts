@@ -1,4 +1,3 @@
-import { tokenize } from '../text/segment';
 import type { Cue } from '../subtitles/types';
 import { stripThinking } from './llm';
 import type { ChatModel } from './types';
@@ -21,8 +20,9 @@ function tokens(line: string): number {
   return Math.ceil(latin / 3) + (line.length - latin) + 3;
 }
 
+/** Not `tokenize`: it brings a Japanese phrase model into the background worker, and names don't need it. */
 const words = (text: string, lang: string) =>
-  tokenize(text, lang).flatMap(({ text: word, isWord }) => (isWord ? [word.toLowerCase().replace(/['’]s$/, '')] : []));
+  [...new Intl.Segmenter(lang, { granularity: 'word' }).segment(text)].flatMap(({ segment, isWordLike }) => (isWordLike ? [segment.toLowerCase().replace(/['’]s$/, '')] : []));
 
 /** Whether two words are the same but for one letter, as a recognised name often is (Callum, Calum). */
 function alike(a: string, b: string): boolean {

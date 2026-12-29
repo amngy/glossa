@@ -174,6 +174,11 @@ export class DesktopController extends SubtitleController {
     super.openSettings();
   }
 
+  /** The overlay never takes the keyboard from the app that plays, so questions are asked in the history window. */
+  override toggleAsk(): void {
+    this.openHistory();
+  }
+
   override openHistory(): void {
     this.closeCard(false);
     void openHistoryWindow();

@@ -1,5 +1,5 @@
 import { browser } from '#imports';
-import type { DictionaryEntry, ExplainRequest, FoundRow, GlossRequest, LinesRequest, ReadingToken, SpeechSegment, TranslationRequest, WordChange } from '@glossa/core';
+import type { DictionaryEntry, ExplainRequest, FoundRow, GlossRequest, LinesRequest, MomentsRequest, ReadingToken, SpeechSegment, TranslationRequest, WordChange } from '@glossa/core';
 import type { AsrStatus } from './asr';
 import type { OnDeviceStatus } from './on-device';
 import type { TranslatorStatus } from './translation-models';
@@ -17,6 +17,8 @@ export interface MessageMap {
   /** The same lookup, answered by the configured AI model. */
   lookupAi: { request: { word: string; lang: string }; response: DictionaryEntry[] };
   explain: { request: ExplainRequest; response: string };
+  /** Ask the video: the places in `cues` of the lines that may answer a question, by the configured AI model. */
+  findMoments: { request: MomentsRequest; response: number[] };
   /** Glosses pieces of a sentence in the speaker's order, with the configured AI model. */
   gloss: { request: GlossRequest; response: string[] };
   /** Runs a tiny request against the configured AI provider. */
