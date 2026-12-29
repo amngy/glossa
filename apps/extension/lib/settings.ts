@@ -26,6 +26,8 @@ export type SubtitleStyle = 'marble' | 'glass' | 'cinema' | 'papyrus' | 'vase';
 
 /** Highest the subtitles can be moved, in percent of the video's height, so they stay on screen. */
 export const MAX_SUBTITLE_POSITION = 80;
+/** Subtitles dragged to the edge of the screen, which only the desktop app allows. Below any real distance to it. */
+export const SCREEN_EDGE_POSITION = -60;
 
 export interface Settings {
   enabled: boolean;
@@ -35,6 +37,8 @@ export interface Settings {
   spokenLanguage: string;
   /** Transcribe ahead of the playhead (#44): on YouTube from the audio the player has buffered, elsewhere from a plain video file. Experimental. */
   lookAhead: boolean;
+  /** Start transcribing YouTube videos by themselves, unless they have written subtitles in the spoken language. */
+  autoTranscribe: boolean;
   /** With look-ahead, pause briefly (at most 1.5 s) when the next line isn't recognised yet. */
   waitForLines: boolean;
   /** Seconds to sit behind the live edge when transcribing a live stream with look-ahead, so there is audio to read ahead. 0: off. */
@@ -106,6 +110,7 @@ export const DEFAULT_SETTINGS: Settings = {
   nativeLanguage: defaultNativeLanguage(),
   spokenLanguage: '',
   lookAhead: false,
+  autoTranscribe: false,
   waitForLines: true,
   liveDelay: 0,
   chromeSpeech: false,

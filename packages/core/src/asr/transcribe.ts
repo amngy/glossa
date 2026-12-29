@@ -1,5 +1,7 @@
 import type { Cue } from '../subtitles/types';
+import { splitCue, splitLine } from './long-lines';
 import { withoutLoops } from './loops';
+import { joinText } from './sentences';
 
 /** Pieces of live speech recognition that don't need a browser: splitting audio, timing and merging lines. */
 
@@ -34,6 +36,12 @@ const BEFORE = 0.25;
 const AFTER = 0.25;
 /** A long utterance is cut where speech was least likely, in this last part of it. */
 const CUT_WITHIN = 0.4;
+
+function joined(frames: readonly { samples: Float32Array }[]): Float32Array {
+  const samples = new Float32Array(frames.length * FRAME);
+  frames.forEach((frame, i) => samples.set(frame.samples, i * FRAME));
+  return samples;
+}
 
 /**
  * Cuts a stream of mono audio into utterances at pauses in the speech. Music and noise are left out as far as the
@@ -81,6 +89,12 @@ export class Endpointer {
    */
   get settled(): number {
     return this.speaking ? this.position - this.frames.length * FRAME : this.position;
+  }
+
+  /** The sound of the utterance in progress so far, or null while there's too little speech. */
+  get unfinished(): Float32Array | null {
+    if (!this.speaking || this.frames.filter((frame) => frame.speech >= STARTS).length < this.minSpeechFrames) return null;
+    return joined(this.frames);
   }
 
   /** The utterance in progress, if it has enough speech. Call when the stream ends. */
@@ -132,9 +146,7 @@ export class Endpointer {
   private finish(count: number, done: Utterance[]): void {
     const frames = this.frames.slice(0, count);
     if (frames.filter((frame) => frame.speech >= STARTS).length < this.minSpeechFrames) return;
-    const samples = new Float32Array(count * FRAME);
-    frames.forEach((frame, i) => samples.set(frame.samples, i * FRAME));
-    done.push({ samples, start: this.position - this.frames.length * FRAME });
+    done.push({ samples: joined(frames), start: this.position - this.frames.length * FRAME });
   }
 }
 
@@ -143,17 +155,17 @@ export class Endpointer {
  * captured live carries wall-clock time only, and the viewer may pause, seek or change speed.
  */
 export class MediaClock {
-  private readonly points: { wall: number; media: number; rate: number }[] = [];
+  private readonly points: { wall: number; media: number | undefined; rate: number }[] = [];
 
   constructor(private readonly capacity = 4000) {}
 
-  /** `wall` in milliseconds, `media` in seconds. Call with increasing `wall`. */
-  record(wall: number, media: number, rate = 1): void {
+  /** `wall` in milliseconds, `media` in seconds, or undefined while something else plays (an ad). Call with increasing `wall`. */
+  record(wall: number, media: number | undefined, rate = 1): void {
     this.points.push({ wall, media, rate });
     if (this.points.length > this.capacity) this.points.shift();
   }
 
-  /** The video time that was playing at `wall`, or undefined before the first sample. */
+  /** The video time that was playing at `wall`, or undefined before the first sample and during an ad. */
   mediaAt(wall: number): number | undefined {
     const first = this.points[0];
     if (!first) return undefined;
@@ -162,6 +174,7 @@ export class MediaClock {
       if (candidate.wall > wall) break;
       point = candidate;
     }
+    if (point.media === undefined) return undefined;
     return Math.max(0, point.media + ((wall - point.wall) / 1000) * point.rate);
   }
 }
@@ -216,14 +229,22 @@ export interface SpokenLine {
   text: string;
 }
 
-/** Places lines on the video's timeline. Lines that can't be placed or have no text are dropped. */
+/**
+ * Places lines on the video's timeline. Lines that can't be placed or have no text are dropped. What played in the
+ * middle of a line decides: one next to an ad can reach into it by the silence kept around speech.
+ */
 export function placeSpokenLines(lines: readonly SpokenLine[], clock: MediaClock): Cue[] {
   const cues: Cue[] = [];
   for (const line of lines) {
-    const start = clock.mediaAt(line.startWall);
-    const end = clock.mediaAt(line.endWall);
+    const middle = clock.mediaAt((line.startWall + line.endWall) / 2);
     const text = line.text.trim();
-    if (start === undefined || end === undefined || !text || end <= start) continue;
+    if (middle === undefined || !text) continue;
+    const half = (line.endWall - line.startWall) / 2000;
+    // A time from the other side of an ad or a jump would stretch the line over everything between.
+    const near = (time: number | undefined, guess: number) => (time !== undefined && Math.abs(time - guess) <= half + 1 ? time : Math.max(0, guess));
+    const start = near(clock.mediaAt(line.startWall), middle - half);
+    const end = near(clock.mediaAt(line.endWall), middle + half);
+    if (end <= start) continue;
     cues.push({ start, end, text });
   }
   return cues;
@@ -244,15 +265,16 @@ function sameLines(cues: readonly Cue[], at: number): boolean {
 
 /**
  * Places a speech engine's segments, timed from the start of the audio it was given, at `offset` seconds.
- * Empty and noise-only segments are dropped. A missing end (Whisper's last chunk) becomes start + 2 s;
+ * Empty and noise-only segments are dropped, and overlong ones cut (long-lines.ts). A missing end (Whisper's last chunk) becomes start + 2 s;
  * the next line caps it anyway.
  */
-export function segmentsToCues(segments: readonly { start: number; end: number | null; text: string }[], offset: number): Cue[] {
+export function segmentsToCues(segments: readonly { start: number; end: number | null; text: string }[], offset: number, lang = ''): Cue[] {
   return segments
     .map((s) => ({ start: offset + s.start, end: offset + (s.end ?? s.start + 2), text: withoutLoops(s.text.trim()) }))
     .filter((cue) => cue.text && !NOT_SPEECH.test(cue.text))
     // The same line four times over is Whisper stuck in a loop: only the first of them was said.
-    .filter((cue, i, cues) => !sameLines(cues, i));
+    .filter((cue, i, cues) => !sameLines(cues, i))
+    .flatMap((cue) => splitCue(cue, lang));
 }
 
 /** Seconds of `cue` that `others` cover together. */
@@ -291,4 +313,13 @@ export function mixToMono(channels: readonly Float32Array[], fromRate: number, t
     out[i] = sum / ((to - from) * channels.length);
   }
   return out;
+}
+
+/**
+ * What's shown of speech that isn't finished, from the model's guess at it: its newest line. Speech without a pause
+ * can be longer than a line, and all of it comes as lines once it's finished.
+ */
+export function liveGuess(segments: Parameters<typeof segmentsToCues>[0], lang: string): string {
+  const text = segmentsToCues(segments, 0).reduce((line, cue) => joinText(line, cue.text), '');
+  return splitLine(text, lang).at(-1) ?? '';
 }
