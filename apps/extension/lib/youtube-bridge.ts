@@ -18,7 +18,7 @@ export interface CaptionTrackInfo {
 
 export type PageMessage =
   | { source: typeof FROM_PAGE; type: 'timedtext'; url: string; body: string }
-  | { source: typeof FROM_PAGE; type: 'tracks'; videoId: string | null; tracks: CaptionTrackInfo[]; /** YouTube's AI dub plays, not the original sound. */ dubbed: boolean; /** The original sound's language, where the video has dubs and the player says it. */ original?: string }
+  | { source: typeof FROM_PAGE; type: 'tracks'; videoId: string | null; tracks: CaptionTrackInfo[]; /** The original sound's language, where the video has dubs and the player says it. */ original?: string }
   /**
    * A copy of bytes the player appended to an audio SourceBuffer (#44). `buffer` numbers the
    * SourceBuffers in creation order, so each stream's init segment stays with its media segments.
@@ -46,7 +46,7 @@ export type ExtensionMessage =
   | { source: typeof TO_PAGE; type: 'replay' }
   /** Go to a place in the video, through the player's own API. */
   | { source: typeof TO_PAGE; type: 'seek'; seconds: number }
-  /** Switch the player from an AI dub to the original sound. */
+  /** Switch the player from an AI dub to the original sound, if it plays one. During an ad it doesn't say so yet. */
   | { source: typeof TO_PAGE; type: 'original-audio' }
   /** Start or stop copying audio appends (look-ahead transcription). Off until asked. While on, the player is switched from an AI dub to the original audio. */
   | { source: typeof TO_PAGE; type: 'audio-tap'; on: boolean };

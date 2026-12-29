@@ -199,7 +199,7 @@ export default defineContentScript({
         vssId: t.vssId,
       }));
       const videoId = response?.videoDetails?.videoId ?? p?.getVideoData?.()?.video_id ?? null;
-      post({ type: 'tracks', videoId, tracks, dubbed: isDubbed(p), original: originalLanguage(p) });
+      post({ type: 'tracks', videoId, tracks, original: originalLanguage(p) });
     }
 
     function loadTrack(track: CaptionTrackInfo) {

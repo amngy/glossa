@@ -95,7 +95,7 @@ export class YouTubeController extends SubtitleController {
   private captionTracks: CaptionTrackInfo[] = [];
   /** The player has said which captions this video has; until then `captionTracks` is empty. */
   private tracksKnown = false;
-  private dubbed = false;
+  private adBefore = false;
   /** The original sound's language, for a video with dubs. */
   private originalLanguage: string | undefined;
   /** `autoTranscribe`: the video it was already decided for, so that stopping lasts until the next one. */
@@ -209,7 +209,7 @@ export class YouTubeController extends SubtitleController {
     if (event.source !== window || event.origin !== location.origin) return;
     const data = event.data as PageMessage | undefined;
     if (data?.source !== FROM_PAGE) return;
-    if (data.type === 'tracks') this.onTracks(data.videoId, data.tracks, data.dubbed, data.original);
+    if (data.type === 'tracks') this.onTracks(data.videoId, data.tracks, data.original);
     else if (data.type === 'timedtext') void this.onCaptions(data.url, data.body);
     else if (data.type === 'audio-append') this.onAudioAppend(data);
   }
@@ -276,7 +276,7 @@ export class YouTubeController extends SubtitleController {
     void browser.runtime.sendMessage({ ...audio, playhead: this.video?.currentTime } satisfies AheadAudio).catch(() => {});
   }
 
-  private onTracks(videoId: string | null, tracks: CaptionTrackInfo[], dubbed: boolean, original: string | undefined): void {
+  private onTracks(videoId: string | null, tracks: CaptionTrackInfo[], original: string | undefined): void {
     if (!this.videoId) return;
     if (videoId !== this.videoId) {
       // The player hasn't switched to the new video yet.
@@ -285,7 +285,6 @@ export class YouTubeController extends SubtitleController {
     }
     this.captionTracks = tracks;
     this.tracksKnown = true;
-    this.dubbed = dubbed;
     this.originalLanguage = original;
     this.store.set({ tracks: this.trackOptions() });
     if (tracks.length === 0) {
@@ -310,6 +309,8 @@ export class YouTubeController extends SubtitleController {
       this.autoDecidedFor = null;
       return;
     }
+    if (this.adBefore && !ad && this.startedByItself) this.postToPage({ type: 'original-audio' });
+    this.adBefore = ad;
     if (!this.videoId || this.autoDecidedFor === this.videoId || !video || video.paused || document.hidden) return;
     if (!this.tracksKnown) {
       // During a long ad, the player may have been asked too early each time.
@@ -323,8 +324,8 @@ export class YouTubeController extends SubtitleController {
     if (this.transcribing || this.fileTrack) return;
     const language = languageToTranscribe(this.captionTracks, settings.nativeLanguage, this.originalLanguage);
     if (language === null) return;
-    // YouTube's captions, and so the language, are the original's.
-    if (this.dubbed) this.postToPage({ type: 'original-audio' });
+    // The language is the original's.
+    if (!ad) this.postToPage({ type: 'original-audio' });
     const videoId = this.videoId;
     this.startedByItself = true;
     void sendMessage('asrAuto', { language, title: document.title, url: location.href }).then(
