@@ -18,7 +18,7 @@ export interface CaptionTrackInfo {
 
 export type PageMessage =
   | { source: typeof FROM_PAGE; type: 'timedtext'; url: string; body: string }
-  | { source: typeof FROM_PAGE; type: 'tracks'; videoId: string | null; tracks: CaptionTrackInfo[]; /** YouTube's AI dub plays, not the original sound. */ dubbed: boolean }
+  | { source: typeof FROM_PAGE; type: 'tracks'; videoId: string | null; tracks: CaptionTrackInfo[]; /** YouTube's AI dub plays, not the original sound. */ dubbed: boolean; /** The original sound's language, where the video has dubs and the player says it. */ original?: string }
   /**
    * A copy of bytes the player appended to an audio SourceBuffer (#44). `buffer` numbers the
    * SourceBuffers in creation order, so each stream's init segment stays with its media segments.

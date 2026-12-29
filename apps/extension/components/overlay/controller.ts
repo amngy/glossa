@@ -674,7 +674,7 @@ export abstract class SubtitleController {
     }, 15_000) as unknown as ReturnType<typeof setInterval>;
   }
 
-  private onAsrEvent(event: AsrEvent): void {
+  protected onAsrEvent(event: AsrEvent): void {
     switch (event.kind) {
       case 'capture':
         void this.hearVideo();

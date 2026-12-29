@@ -150,15 +150,28 @@ export default defineContentScript({
     };
 
     /** The part of a player audio track that describes it; its property name is minified, so it's found by shape. */
-    function audioTrackInfo(track: object | undefined): { name?: string; isAutoDubbed?: boolean } | undefined {
+    function audioTrackInfo(track: object | undefined): { id?: string; name?: string; isAutoDubbed?: boolean } | undefined {
       for (const key in track) {
         const value = (track as Record<string, unknown>)[key];
-        if (value && typeof value === 'object' && 'isAutoDubbed' in value) return value as { name?: string; isAutoDubbed?: boolean };
+        if (value && typeof value === 'object' && 'isAutoDubbed' in value) return value as { id?: string; name?: string; isAutoDubbed?: boolean };
       }
       return undefined;
     }
 
     const isDubbed = (p: YouTubePlayer | null): boolean => !!audioTrackInfo(p?.getAudioTrack?.())?.isAutoDubbed;
+
+    /** Among a video's dubs, the original: its ID ends in ".4" (the name says so only in the page's language), or it's the one not dubbed by AI. */
+    function originalTrack(p: YouTubePlayer | null): object | undefined {
+      const tracks = p?.getAvailableAudioTracks?.() ?? [];
+      return (
+        tracks.find((track) => audioTrackInfo(track)?.id?.endsWith('.4')) ??
+        tracks.find((track) => /original/i.test(audioTrackInfo(track)?.name ?? '')) ??
+        tracks.find((track) => audioTrackInfo(track)?.isAutoDubbed === false)
+      );
+    }
+
+    /** Such as `en-US`, from an ID like `en-US.4`. */
+    const originalLanguage = (p: YouTubePlayer | null): string | undefined => audioTrackInfo(originalTrack(p))?.id?.split('.')[0] || undefined;
 
     // YouTube may default to an AI-dubbed track; transcribing that would give the wrong language. Once per video.
     let pickedFor: string | undefined;
@@ -166,10 +179,7 @@ export default defineContentScript({
       const video = p.getVideoData?.()?.video_id;
       if (video === pickedFor) return;
       pickedFor = video;
-      const tracks = p.getAvailableAudioTracks?.() ?? [];
-      const original =
-        tracks.find((track) => /original/i.test(audioTrackInfo(track)?.name ?? '')) ??
-        tracks.find((track) => audioTrackInfo(track)?.isAutoDubbed === false);
+      const original = originalTrack(p);
       // After the current append: switching makes a new MediaSource.
       if (original) setTimeout(() => p.setAudioTrack?.(original));
     }
@@ -189,7 +199,7 @@ export default defineContentScript({
         vssId: t.vssId,
       }));
       const videoId = response?.videoDetails?.videoId ?? p?.getVideoData?.()?.video_id ?? null;
-      post({ type: 'tracks', videoId, tracks, dubbed: isDubbed(p) });
+      post({ type: 'tracks', videoId, tracks, dubbed: isDubbed(p), original: originalLanguage(p) });
     }
 
     function loadTrack(track: CaptionTrackInfo) {
