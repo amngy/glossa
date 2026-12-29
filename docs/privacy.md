@@ -14,6 +14,7 @@ explanations work, and is never sold or used for ads or credit decisions.
 | To | What | When |
 | --- | --- | --- |
 | **Wiktionary** (the one in your language, or `en.wiktionary.org`) | The word, and its base form | You click a word |
+| **YouTube** | A request for the video's subtitles, and for YouTube's own translation of them into your language, with your YouTube cookies | While you watch YouTube |
 | **The translator you chose** | Words and lines, the lines around them, and about the next minute's lines. With the word-order gloss, pieces of each line | While you watch. The built-in translator sends nothing |
 | **The AI model you chose**, if any | The word or line and the lines around it | You ask for an explanation or press "Look up with AI". The on-device options and the desktop app's Gemma send nothing |
 | The same AI service or server | A request for its list of models, with your key if needed | You press **Find my models**, and later when you open that part of the settings |
@@ -38,7 +39,8 @@ Only when you press the button. These servers see the download and nothing else.
   on your computer, not over the network. Chrome's cloud recognition is never used.
 - **Subtitles in the picture** (optional) are read on your computer. The video's frames aren't saved or sent.
 - **Reading words aloud** happens on your computer. Voices that send text to an online service are never used.
-- **YouTube and Stremio:** Glossa reads what the player already downloaded. No new requests.
+- **YouTube:** Glossa reads what the player downloaded, and asks YouTube for the translated subtitles (see above).
+- **Stremio:** Glossa reads what the player already downloaded. No new requests.
 - **Netflix, Prime Video, Disney+, Crunchyroll:** Glossa downloads that title's subtitle files (and on Disney+ its
   playlist) from the site you're watching. On Prime Video it may ask Amazon once more, with the player's own
   request.
@@ -51,8 +53,9 @@ Only when you press the button. These servers see the download and nothing else.
 - **API keys** are stored in the browser (desktop app: Windows Credential Manager) and never synced. Only Glossa's
   background script and settings page read them.
 - **Transcripts** of your last 30 YouTube videos, until you delete them in **Settings → Videos without subtitles → More options**.
-- **Saved words.** [Shared with the desktop app](features.md#saved-words-and-anki), they're a file on your
+- **Saved words** keep the sentence they came from, with the page's address, title and the time in the video. [Shared with the desktop app](features.md#saved-words-and-anki), they're a file on your
   computer, with no network connection.
+- **Settings, downloaded models**, the sites where you ticked **Always on**, and the language you chose for a site.
 - Glossa asks for permission to reach a server only when you press a button that needs it,
   such as **Connect and try it**.
 

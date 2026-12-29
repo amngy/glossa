@@ -19,6 +19,7 @@ import { VideoSites } from './sites';
 import { SpeechPage } from './speech';
 import { TranslationAiPage } from './translation-ai';
 import { readTranslatorAhead } from './translator';
+import { PrivacyNotice } from './privacy-notice';
 import { SavedWords } from './words';
 
 // The ids double as URL hashes: the popup and the overlay link to #watching, #speech, #translation and #words.
@@ -190,6 +191,7 @@ function Options() {
         </nav>
 
         <main class="pages">
+          {!import.meta.env.DESKTOP && <PrivacyNotice />}
           {error && (
             <p class="error" role="alert">
               Your last change wasn’t saved: {error} Reload this page and try again.

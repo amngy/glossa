@@ -9,8 +9,8 @@ export default defineConfig({
   manifestVersion: 3,
   manifest: ({ browser, mode }) => ({
     name: 'Glossa',
-    description:
-      'Interactive dual-language subtitles for language learners. Click any word for its translation, definition and an explanation.',
+    // Also the short summary in the browser stores (132 characters at most).
+    description: 'Two subtitles at once for learning a language. Click any word to see what it means.',
     // declarativeNetRequestWithHostAccess: lets Glossa's own requests reach
     // self-hosted servers like Ollama (see lib/server-rules.ts). It only works
     // on hosts Glossa has permission for, so it adds no install warning.
