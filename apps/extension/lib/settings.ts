@@ -37,6 +37,8 @@ export interface Settings {
   spokenLanguage: string;
   /** Transcribe ahead of the playhead (#44): on YouTube from the audio the player has buffered, elsewhere from a plain video file. Experimental. */
   lookAhead: boolean;
+  /** Start transcribing YouTube videos by themselves, unless they have written subtitles in the spoken language. */
+  autoTranscribe: boolean;
   /** With look-ahead, pause briefly (at most 1.5 s) when the next line isn't recognised yet. */
   waitForLines: boolean;
   /** Seconds to sit behind the live edge when transcribing a live stream with look-ahead, so there is audio to read ahead. 0: off. */
@@ -108,6 +110,7 @@ export const DEFAULT_SETTINGS: Settings = {
   nativeLanguage: defaultNativeLanguage(),
   spokenLanguage: '',
   lookAhead: false,
+  autoTranscribe: false,
   waitForLines: true,
   liveDelay: 0,
   chromeSpeech: false,
