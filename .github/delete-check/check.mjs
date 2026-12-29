@@ -66,7 +66,7 @@ async function settingsPage() {
 }
 const tab = async (page, name) => { await page.locator('nav a', { hasText: name }).first().click(); await sleep(700); for (const d of await page.locator('details').all()) await d.evaluate((e) => (e.open = true)); await sleep(300); };
 const text = async (page) => (await page.locator('body').innerText()).replace(/\s+/g, ' ');
-const errors = async (page) => (await page.locator('.error').allInnerTexts()).join(' | ');
+const errors = async (page) => (await page.locator('.error:visible').allInnerTexts()).join(' | ');
 const picker = (page, label) => page.getByRole('combobox', { name: label });
 async function pick(page, label, language) {
   await picker(page, label).click();
@@ -79,9 +79,9 @@ async function downloaded(page, what, ready) {
   const started = Date.now();
   await sleep(3000);
   for (;;) {
-    if (!(await page.locator('progress').count()) && (await ready())) break;
+    if (!(await page.locator('progress:visible').count()) && (await ready())) break;
     const error = await errors(page);
-    if (!(await page.locator('progress').count()) && /download|hash|couldn|failed/i.test(error)) throw new Error(`${what}: ${error}`);
+    if (!(await page.locator('progress:visible').count()) && /download|hash|couldn|failed/i.test(error)) throw new Error(`${what}: ${error}`);
     if (Date.now() - started > 600_000) throw new Error(`${what}: not done after 10 minutes. ${await text(page)}`);
     await sleep(3000);
   }
@@ -118,7 +118,7 @@ try {
   writeFileSync(path.join(data, 'gemma', 'stand-in-for-gemma.bin'), randomBytes(1_000_000));
 
   await tab(page, 'Translation and AI');
-  const translator = page.locator('main button', { hasText: /^Download/ }).first();
+  const translator = page.locator('main button:visible', { hasText: /^Download \(/ }).first();
   if (await translator.count()) { await translator.click(); await downloaded(page, 'built-in translator en→de', async () => !(await translator.count())); }
   else log('no translator download button:', (await text(page)).slice(0, 300));
   notice('1 setup');
