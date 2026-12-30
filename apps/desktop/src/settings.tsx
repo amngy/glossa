@@ -67,7 +67,7 @@ const SECOND_MODEL_LANGUAGES = 'bg cs da de el en es et fi fr hr hu it lt lv mt 
 const megabytes = (bytes: number) => `${Math.round(bytes / 1e6)} MB`;
 const gigabytes = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`;
 
-const speakersHint = 'Best with clear turns, as in interviews and shows. Needs more graphics memory.';
+const speakersHint = 'Best with clear turns, as in interviews and shows. Needs about 1 GB more graphics memory.';
 
 /** Removes what speech recognition downloaded, after asking once more. */
 function Downloads({ bytes, remove }: { bytes: number; remove: () => void }) {
