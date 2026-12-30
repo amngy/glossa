@@ -30,18 +30,28 @@ export function usePackInstalled(pack: Pack): boolean | undefined {
 
 export function PackRow({ pack, title, description }: { pack: Pack; title?: string; description?: string }) {
   const installed = usePackInstalled(pack);
+  const older = usePackInstalled(pack.replaces ?? pack) && !installed;
+  const [refused, setRefused] = useState(false);
   const key = `pack:${pack.id}`;
   const { download, error } = useDownload(key);
   const percent = Math.round((download?.done ?? 0) * 100);
 
   const install = () => {
-    // Asked alongside the download; if declined, the popup asks again when it's needed.
-    if (pack.permission && !import.meta.env.FIREFOX) void browser.permissions.request({ permissions: [pack.permission] }).catch(() => {});
-    startDownload(key, (onProgress) => installPack(pack, (fraction) => onProgress(fraction, 1)));
+    const permissions = pack.permission && !import.meta.env.FIREFOX ? [pack.permission] : [];
+    const download = () => startDownload(key, (onProgress) => installPack(pack, (fraction) => onProgress(fraction, 1)));
+    setRefused(false);
+    // Asked from the click: browsers need the user gesture, and only one request fits into it.
+    const asked = permissions.length || pack.origins ? browser.permissions.request({ permissions, origins: [...(pack.origins ?? [])] }) : undefined;
+    // Without access to the site there's nothing to download. Without the other permission, the popup asks again later.
+    if (pack.origins) void asked!.then((granted) => (granted ? download() : setRefused(true)), () => setRefused(true));
+    else {
+      void asked?.catch(() => {});
+      download();
+    }
   };
-  const remove = () => {
-    if (!confirm(`Remove ${pack.name} from this computer? You can install it again later.`)) return;
-    void removePack(pack).then(() => window.dispatchEvent(new Event(CHANGED)));
+  const remove = (what: Pack) => {
+    if (!confirm(`Remove ${what.name} from this computer? You can install it again later.`)) return;
+    void removePack(what).then(() => window.dispatchEvent(new Event(CHANGED)));
   };
 
   return (
@@ -50,6 +60,7 @@ export function PackRow({ pack, title, description }: { pack: Pack; title?: stri
         <strong>{title ?? pack.name}</strong> <span class="muted">· {pack.sizeMB} MB</span>
         <span class="muted small block">
           {description ?? pack.description} Downloads once from {pack.host}, then works offline.
+          {older && ' You have the older version, which keeps working until you update. The new one makes fewer mistakes.'}
           {pack.license && (
             <>
               {' '}
@@ -71,7 +82,7 @@ export function PackRow({ pack, title, description }: { pack: Pack; title?: stri
       {!download && installed === true && (
         <div class="row">
           <span class="ok">Installed.</span>
-          <button class="button danger small-button" onClick={remove}>
+          <button class="button danger small-button" onClick={() => remove(pack)}>
             Remove
           </button>
         </div>
@@ -79,10 +90,16 @@ export function PackRow({ pack, title, description }: { pack: Pack; title?: stri
       {!download && installed === false && (
         <div class="row">
           <button class="button" onClick={install}>
-            Install ({pack.sizeMB} MB)
+            {older ? 'Update' : 'Install'} ({pack.sizeMB} MB)
           </button>
+          {older && (
+            <button class="button danger small-button" onClick={() => remove(pack.replaces!)}>
+              Remove
+            </button>
+          )}
         </div>
       )}
+      {refused && <p class="error">Nothing was downloaded: Glossa needs your permission to fetch it from {pack.host}.</p>}
       {error && <p class="error">{error}</p>}
     </div>
   );

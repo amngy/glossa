@@ -2,7 +2,7 @@ import { browser } from '#imports';
 import { languageName } from '@glossa/core';
 import { useEffect } from 'preact/hooks';
 import { LanguagePicker } from '@/components/LanguagePicker';
-import { PARAKEET_EUROPEAN, PARAKEET_JAPANESE, PICTURE_READER, SPEECH_PACKS, understands, WHISPER_BASE } from '@/lib/packs';
+import { PARAKEET_EUROPEAN, PARAKEET_JAPANESE, PARAKEET_V3, PICTURE_READER, SPEECH_PACKS, understands, WHISPER_BASE } from '@/lib/packs';
 import type { Settings } from '@/lib/settings';
 import { clearTranscripts, MAX_TRANSCRIPTS, watchTranscriptCount } from '@/lib/transcript-store';
 import { Field, More, Section, Switch } from './field';
@@ -36,7 +36,8 @@ function PacksFor({ language }: { language: string }) {
   const best = [PARAKEET_EUROPEAN, PARAKEET_JAPANESE].find((pack) => understands(pack, language));
   const bestInstalled = usePackInstalled(best ?? WHISPER_BASE);
   const smallInstalled = usePackInstalled(WHISPER_BASE);
-  const ready = bestInstalled || smallInstalled;
+  const olderInstalled = usePackInstalled(best?.replaces ?? WHISPER_BASE) && !!best?.replaces;
+  const ready = bestInstalled || olderInstalled || smallInstalled;
   return (
     <>
       {ready && <p class="ok">Ready for {name}. Open a video and press “Transcribe this video’s audio” in Glossa’s toolbar button.</p>}
@@ -47,7 +48,7 @@ function PacksFor({ language }: { language: string }) {
           description={`Makes the fewest mistakes. Uses up to 1.8 GB of memory while it runs.${best === PARAKEET_EUROPEAN ? ' Also knows 24 other European languages.' : ''}`}
         />
       )}
-      {(!best || !bestInstalled || smallInstalled) && (
+      {(!best || !(bestInstalled || olderInstalled) || smallInstalled) && (
         <PackRow
           pack={WHISPER_BASE}
           title={best ? 'Smaller download' : `For ${name}`}
@@ -61,11 +62,12 @@ function PacksFor({ language }: { language: string }) {
 export function SpeechPage({ settings, change }: { settings: Settings; change: (patch: Partial<Settings>) => void }) {
   const language = settings.spokenLanguage;
   const best = [PARAKEET_EUROPEAN, PARAKEET_JAPANESE].find((pack) => language && understands(pack, language));
-  const others = SPEECH_PACKS.filter((pack) => !language || (pack !== best && pack !== WHISPER_BASE));
+  // The older European pack isn't offered: its row is the one of the pack that replaces it.
+  const others = SPEECH_PACKS.filter((pack) => pack !== PARAKEET_V3 && (!language || (pack !== best && pack !== WHISPER_BASE)));
   // The list never changes, so the hooks run in the same order each time.
   const installed = SPEECH_PACKS.filter((pack) => usePackInstalled(pack));
   const used =
-    others.some((pack) => installed.includes(pack)) ||
+    others.some((pack) => installed.includes(pack) || (!!pack.replaces && installed.includes(pack.replaces))) ||
     settings.lookAhead || settings.companion || settings.chromeSpeech || !settings.translatePrevious || (settings.translator === 'ai' && settings.sourceGloss !== 'pending');
   return (
     <>
