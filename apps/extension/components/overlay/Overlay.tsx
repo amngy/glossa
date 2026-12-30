@@ -8,9 +8,10 @@ import { MAX_SUBTITLE_POSITION, SCREEN_EDGE_POSITION } from '@/lib/settings';
 import { useStore, type Store } from '@/lib/store';
 import { vocabKey } from '@/lib/vocab-store';
 import { LIVE_INDEX, PREVIOUS_LINE_SECONDS, PICTURE_KEY, TRANSCRIPT_KEY, type SubtitleController } from './controller';
-import { DownloadIcon, FileIcon, HistoryIcon, ListIcon, MouseIcon, NextIcon, PauseLineIcon, PreviousIcon, ReplayIcon, SettingsIcon, SparkleIcon, TranslateIcon } from './icons';
-import { LineList } from './LineList';
-import { useLook } from './look';
+import { AskPanel } from './AskPanel';
+import { AskIcon, CloseIcon, DownloadIcon, FileIcon, HistoryIcon, ListIcon, MouseIcon, NextIcon, PauseLineIcon, PreviousIcon, ReplayIcon, SettingsIcon, SparkleIcon, TranslateIcon } from './icons';
+import { clock, LineList } from './LineList';
+import { controlScale, useLook } from './look';
 import type { CardAnchor, CardState, GlossPiece, LineTranslation, OverlayState , VideoBox } from './state';
 import { WordCard } from './WordCard';
 import { findWord, positionOf } from './word-focus';
@@ -543,6 +544,18 @@ function Toolbar({
           <LanguageOptions current={track.lang} />
         </select>
       )}
+      {track && track.cues.length > 0 && (
+        <button
+          class={`glossa-tool${state.askOpen ? ' glossa-tool-on' : ''}`}
+          title="Ask the video"
+          aria-label="Ask the video"
+          aria-pressed={state.askOpen}
+          onMouseDown={keepFocus}
+          onClick={() => controller.toggleAsk()}
+        >
+          <AskIcon />
+        </button>
+      )}
       {controller.hasLineList && track && (
         <button
           class={`glossa-tool${state.listOpen ? ' glossa-tool-on' : ''}`}
@@ -628,6 +641,9 @@ function picturePlace(rows: readonly PictureRow[], rect: VideoBox, root: DOMRect
 
 const roomAtTop = ({ box, playerHeight }: OverlayState): number => (box || document.fullscreenElement ? Math.round(Math.min(72, Math.max(56, playerHeight * 0.1))) : 8);
 
+/** The room the panel for questions gets at least, where the player has it. */
+const ASK_HEIGHT = 240;
+
 export function Overlay({ store, controller }: { store: Store<OverlayState>; controller: SubtitleController }) {
   const whole = useStore(store);
   const listRow = whole.card?.anchor.listRow;
@@ -688,6 +704,7 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
   const edge = state.toScreenEdge
     ? { '--glossa-from-edge': `${Math.max(0, fromEdge)}px`, '--glossa-past-edge': `${Math.max(0, -fromEdge)}px` }
     : {};
+  const fromBottom = baseline + (raise / 100) * state.playerHeight;
   const listOpen = state.listOpen && controller.hasLineList && !!track;
   const above = state.controlsHeight > 0 ? `${state.controlsHeight}px` : '3.5%';
   const box = state.box;
@@ -704,7 +721,7 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
       <Announcer state={state} controller={controller} />
       <div
         ref={subsRef}
-        class={`glossa-subs${state.hovering || state.controlsVisible || state.picking ? ' glossa-show-toolbar' : ''}${state.card ? ' glossa-has-card' : ''}${showsMeaning(state) ? (state.card!.cueIndex === cueIndex ? ' glossa-has-meaning' : ' glossa-has-meaning-above') : ''}${growing ? ' glossa-growing' : ''}`}
+        class={`glossa-subs${state.hovering || state.controlsVisible || state.picking || state.askOpen ? ' glossa-show-toolbar' : ''}${state.card ? ' glossa-has-card' : ''}${showsMeaning(state) ? (state.card!.cueIndex === cueIndex ? ' glossa-has-meaning' : ' glossa-has-meaning-above') : ''}${growing ? ' glossa-growing' : ''}`}
         style={inPicture ? { bottom: `${root!.height - inPicture.top + 6}px` } : { bottom: state.toScreenEdge ? `max(0px, calc(${above} + ${raise}%))` : `calc(${above} + ${raise}%)`, ...edge }}
         // Not for touch: a tap would count as hovering until the next tap somewhere else, and keep the video
         // paused after a word card closes (pause while hovering). Phones show the toolbar while paused instead.
@@ -740,6 +757,38 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
         )}
         {state.card && <WordCard card={state.card} state={state} controller={controller} />}
       </div>
+      {state.askOpen && track && (
+        // Above the subtitles where there's room for it, and over them on a small player or when they were moved up.
+        <div class="glossa-ask-place" style={{ bottom: `${Math.max(8, Math.min(fromBottom + subsHeight + 6, state.playerHeight - ASK_HEIGHT * controlScale(settings) - 8))}px` }}>
+          <div
+            // Each video and track has its own lines, so another one starts over.
+            key={state.trackKey}
+            class="glossa-ask"
+            role="dialog"
+            aria-label="Ask the video"
+            onWheel={(event) => event.stopPropagation()}
+            onDblClick={(event) => event.stopPropagation()}
+          >
+            <div class="glossa-ask-header">
+              Ask the video
+              <button class="glossa-icon-button" title="Close (Esc)" aria-label="Close" onClick={() => controller.closeAsk()}>
+                <CloseIcon />
+              </button>
+            </div>
+            <AskPanel
+              autoFocus
+              cues={track.cues}
+              lang={track.lang}
+              now={() => controller.now()}
+              settings={settings}
+              timeOf={(cue) => clock(cue.start)}
+              translationOf={(index) => controller.translationOf(index)}
+              onPlay={(index) => controller.playFromAsk(index)}
+              onOpenSettings={() => controller.openSettings()}
+            />
+          </div>
+        </div>
+      )}
       {inPicture && cue && (
         <div class="glossa-picture" onPointerEnter={(event) => event.pointerType !== 'touch' && controller.hoverStart()} onPointerLeave={(event) => event.pointerType !== 'touch' && controller.hoverEnd()}>
           <Line cue={cue} index={cueIndex} state={state} controller={controller} anchorFor={anchorFor} placeOf={inPicture.of} tabStop />

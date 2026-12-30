@@ -1058,3 +1058,152 @@ rt {
     transition: none;
   }
 }
+
+/* Ask the video (AskPanel.tsx): above the subtitles in the overlay, and the top of the desktop app's history. */
+.glossa-ask {
+  zoom: var(--glossa-scale, 1);
+  box-sizing: border-box;
+  overflow-y: auto;
+  padding: 12px 18px;
+  background: var(--glossa-marble);
+  color: var(--glossa-ink);
+  border-radius: var(--glossa-corner);
+  box-shadow: 0 4px 20px rgba(0, 6, 24, 0.35);
+  font-size: 15px;
+  line-height: 1.45;
+  text-align: left;
+  cursor: auto;
+}
+
+.glossa-ask-place {
+  position: absolute;
+  z-index: 2;
+  top: 8px;
+  right: 8px;
+  left: 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  pointer-events: none;
+}
+
+.glossa-ask-place > .glossa-ask {
+  min-height: 0;
+  width: min(520px, 100%);
+  pointer-events: auto;
+}
+
+.glossa-ask-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  padding-bottom: 6px;
+  border-bottom: 2px solid var(--glossa-ink);
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.glossa-ask-form {
+  display: flex;
+  gap: 8px;
+}
+
+.glossa-ask-input {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 10px;
+  border: 1px solid #75829f;
+  border-radius: 2px;
+  background: #fff;
+  color: var(--glossa-ink);
+  font: inherit;
+}
+
+.glossa-ask-button {
+  flex: none;
+  padding: 4px 12px;
+  border: 1px solid var(--glossa-accent);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--glossa-accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.glossa-ask-go {
+  background: var(--glossa-accent);
+  color: #fff;
+}
+
+.glossa-ask-go:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.glossa-ask-note,
+.glossa-ask-foot {
+  margin: 8px 0 4px;
+  color: var(--glossa-quiet);
+  font-size: 13px;
+}
+
+.glossa-ask-foot {
+  padding-top: 6px;
+  border-top: 1px solid var(--glossa-rule);
+  font-size: 12px;
+}
+
+.glossa-ask-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.glossa-ask-lines li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 3px 0;
+}
+
+.glossa-ask-lines li.glossa-ask-gap {
+  margin-top: 5px;
+  padding-top: 8px;
+  border-top: 1px solid var(--glossa-rule);
+}
+
+.glossa-ask-near .glossa-ask-line {
+  color: var(--glossa-quiet);
+}
+
+.glossa-ask-time {
+  min-width: 3.2em;
+  color: var(--glossa-accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.glossa-ask-line {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.glossa-ask-line > span + span {
+  color: var(--glossa-quiet);
+  font-size: 13px;
+}
+
+.glossa-ask-play {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.glossa-ask-play svg {
+  width: 14px;
+  height: 14px;
+}

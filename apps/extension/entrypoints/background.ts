@@ -1,5 +1,5 @@
 import { browser, defineBackground } from '#imports';
-import { baseLanguage, chineseReadings, COMPANION_HOST, decodePcm, listOpenAIModels, LlmDictionary, LlmExplainer, LlmGlosser, LlmTranslator, LruCache, packVoiceInput, ProviderError, WiktionaryDictionary } from '@glossa/core';
+import { baseLanguage, chineseReadings, COMPANION_HOST, decodePcm, listOpenAIModels, LlmDictionary, LlmExplainer, LlmGlosser, LlmTranslator, LruCache, packVoiceInput, ProviderError, WiktionaryDictionary, findMoments } from '@glossa/core';
 import { COMPANION_STREAM, CompanionSpeechModel, type CompanionStreamMessage } from '@/lib/companion';
 import { applyUpdate, updateWaiting } from '@/lib/app-update';
 import { isAsrEnvelope, type AsrEnvelope } from '@/lib/asr';
@@ -121,6 +121,11 @@ export default defineBackground(() => {
       return cached(key, () => new LlmDictionary(model).lookup(word, lang, settings.nativeLanguage));
     },
 
+    async findMoments(request) {
+      const model = await createChatModel();
+      if (!model) throw new Error('Choose an AI model in Glossa’s settings to ask questions.');
+      return findMoments(model, request).catch((error: unknown) => Promise.reject(describeNetworkError(error)));
+    },
     async explain(request) {
       const model = await createChatModel();
       if (!model) throw new Error('Choose an AI provider in Glossa’s settings to get explanations.');
