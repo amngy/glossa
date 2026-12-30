@@ -55,9 +55,23 @@ pnpm --filter @glossa/core eval:explain   # compares Claude models on explanatio
 pnpm typecheck
 pnpm build
 pnpm --filter @glossa/extension zip   # a .zip of the build
+pnpm --filter @glossa/extension zip:store   # Chrome Web Store and Edge: without the key that pins the ID
 # Release: set the version in every package.json and in apps/desktop/src-tauri (tauri.conf.json, Cargo.toml,
 # Cargo.lock), merge, then push the tag v<version>
 ```
+
+### Building the store packages from source
+
+Mozilla reviewers rebuild the Firefox package. They need the whole repository (`git archive --format=zip HEAD`), not
+the zip of `apps/extension` alone. Built on Linux with Node 24, pnpm 11.7.0 and Rust 1.89 or newer through rustup:
+
+```bash
+pnpm install --frozen-lockfile
+pnpm --filter @glossa/extension build:firefox   # output: apps/extension/.output/firefox-mv3
+```
+
+The build adds Rust's WebAssembly target and downloads a few files from raw.githubusercontent.com, checked by SHA-256.
+Third-party libraries are unmodified npm releases, pinned in `pnpm-lock.yaml`.
 
 The **Android check** workflow (Actions tab, run by hand) loads the Firefox build into Firefox for Android
 on an emulator, plays a YouTube video and taps words and toolbar buttons; screenshots and a report are in

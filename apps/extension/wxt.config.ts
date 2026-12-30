@@ -1,15 +1,18 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'wxt';
 import { lazyPinyin } from './scripts/lazy-pinyin.mjs';
+import { noRemoteCode } from './scripts/no-remote-code.mjs';
 
 const OVERLAY_FONTS = ['fonts/commissioner.woff2', 'fonts/literata.woff2'];
 
 export default defineConfig({
   manifestVersion: 3,
-  manifest: ({ browser }) => ({
-    name: 'Glossa',
-    description:
-      'Interactive dual-language subtitles for language learners. Click any word for its translation, definition and an explanation.',
+  manifest: ({ browser, mode }) => ({
+    // Chrome and Edge take the store title from here (`zip:store`); short_name is what stays where room is tight.
+    // Firefox's store title is typed in on addons.mozilla.org.
+    ...(mode === 'store' ? { name: 'Glossa: click any subtitle word', short_name: 'Glossa' } : { name: 'Glossa' }),
+    // Also the short summary in the browser stores (132 characters at most).
+    description: 'Follow videos in another language: two subtitles at once, and click any word to see what it means.',
     // declarativeNetRequestWithHostAccess: lets Glossa's own requests reach
     // self-hosted servers like Ollama (see lib/server-rules.ts). It only works
     // on hosts Glossa has permission for, so it adds no install warning.
@@ -31,7 +34,8 @@ export default defineConfig({
     // Firefox keeps optional permissions, so there the viewer is asked when they share words with the desktop app.
     optional_permissions: browser === 'firefox' ? ['nativeMessaging'] : ['tabCapture'],
     // Pins the extension ID, which the companion's native messaging manifest names. Public key, not a secret.
-    ...(browser === 'firefox' ? {} : { key: 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwHSIT9F2buxoRSXiy3Hzs1FKeBsdoXTT1/pK94rWaGQC1XCpSO0HpVVWB5SaFSR/wERPp725dv/ZWNYHPXGjCQZs4zENHdnPCSInRaQGsJ/5n2K5o2+j6YA+bJoybgnWmONsUmWTUbp8yn9QC6+CqI6DEDXaF0EL9IMMYgM6H9b6Ral564pOjwZZvfYgQPlHveIDQWpll9FMc1HJkSGTfYkvN4vmVQHeI0RhWq+lugUTfzKRv+rnDK4I1TAWhI+u5jUY2U9gbnBZkQIT+tbbgrHhV69c6aXQBFW/xGhdsVLpw5TqCvPh3wHNZGpFPpu+biNvbnAUpMdm7K5Gysy2SwIDAQAB' }),
+    // The Chrome Web Store refuses a new upload that has a key and gives the item its own ID (`zip:store`).
+    ...(browser === 'firefox' || mode === 'store' ? {} : { key: 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwHSIT9F2buxoRSXiy3Hzs1FKeBsdoXTT1/pK94rWaGQC1XCpSO0HpVVWB5SaFSR/wERPp725dv/ZWNYHPXGjCQZs4zENHdnPCSInRaQGsJ/5n2K5o2+j6YA+bJoybgnWmONsUmWTUbp8yn9QC6+CqI6DEDXaF0EL9IMMYgM6H9b6Ral564pOjwZZvfYgQPlHveIDQWpll9FMc1HJkSGTfYkvN4vmVQHeI0RhWq+lugUTfzKRv+rnDK4I1TAWhI+u5jUY2U9gbnBZkQIT+tbbgrHhV69c6aXQBFW/xGhdsVLpw5TqCvPh3wHNZGpFPpu+biNvbnAUpMdm7K5Gysy2SwIDAQAB' }),
     // A keyboard shortcut counts as the viewer's request, which tab capture needs (see entrypoints/background.ts).
     ...(browser === 'firefox'
       ? {}
@@ -71,7 +75,7 @@ export default defineConfig({
     startUrls: ['https://www.youtube.com/'],
   },
   vite: () => ({
-    plugins: [lazyPinyin()],
+    plugins: [lazyPinyin(), noRemoteCode()],
     build: {
       rollupOptions: {
         treeshake: {
