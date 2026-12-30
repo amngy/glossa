@@ -8,6 +8,7 @@
 
 use super::engine::{Heard, Recognizer, Stream};
 use super::parakeet::{Passes, Word};
+use super::speakers::Speakers;
 use std::sync::Arc;
 
 const RATE: usize = super::audio::RATE;
@@ -29,6 +30,10 @@ const COMMA_WIDE: usize = 24;
 const HARD_WIDE: usize = 90;
 /// This many words have to follow before the end of a sentence is believed.
 const FOLLOWING: usize = 3;
+/// A change of speaker counts for the word that begins at most this many seconds from it.
+const NEAR: f32 = 1.0;
+/// Without the second model, a word's time is this much late, about half a step of the engine.
+const STEP_HEARD: f32 = 0.16;
 /// Seconds of silence that end a line after the end of a sentence, and anywhere.
 const PAUSE: f32 = 0.6;
 const LONG_PAUSE: f32 = 1.5;
@@ -275,11 +280,13 @@ fn aligned(words: &[Unit], units: &[Unit]) -> usize {
 pub struct Cutting<'a> {
     pub engine: &'a dyn Recognizer,
     pub second: Option<Arc<dyn Passes>>,
+    /// If the viewer wants a new line for each speaker.
+    pub speakers: Option<Arc<dyn Speakers>>,
 }
 
 impl Recognizer for Cutting<'_> {
     fn open(&self, language: &str) -> Result<Box<dyn Stream>, String> {
-        Ok(Box::new(Lines::new(self.engine.open(language)?, self.second.clone())))
+        Ok(Box::new(Lines::new(self.engine.open(language)?, self.second.clone(), self.speakers.clone())))
     }
 }
 
@@ -310,11 +317,22 @@ struct Lines {
     /// The engine ended a line, so there's probably something to finish.
     due: bool,
     shown: String,
+    speakers: Option<Arc<dyn Speakers>>,
+    /// Changes of speaker that aren't in the lines yet, in seconds.
+    changes: Vec<f32>,
+    /// Someone else speaks in the line that comes next, so it starts with a dash, as subtitles do.
+    turned: bool,
 }
 
 impl Lines {
-    fn new(engine: Box<dyn Stream>, second: Option<Arc<dyn Passes>>) -> Self {
+    fn new(engine: Box<dyn Stream>, second: Option<Arc<dyn Passes>>, speakers: Option<Arc<dyn Speakers>>) -> Self {
+        if let Some(speakers) = &speakers {
+            speakers.restart();
+        }
         Self {
+            speakers,
+            changes: Vec::new(),
+            turned: false,
             engine,
             second,
             sound: Vec::new(),
@@ -392,12 +410,47 @@ impl Lines {
 
     fn line(&mut self, units: &[Unit], out: &mut Vec<Heard>) {
         let (Some(first), Some(last)) = (units.first(), units.last()) else { return };
-        out.push(Heard::Final { start: first.start, end: last.end.max(first.start), text: text(units) });
+        out.push(Heard::Final { start: first.start, end: last.end.max(first.start), text: self.written(units) });
         self.shown.clear();
+        self.turned = false;
+    }
+
+    fn written(&self, units: &[Unit]) -> String {
+        let text = text(units);
+        if self.turned && !text.is_empty() {
+            format!("- {text}")
+        } else {
+            text
+        }
+    }
+
+    /// Where someone else starts to speak among `units`: the last unit of the line to end there. A change before
+    /// the first of them only marks the next line. `known`: every word that began before this second is among them.
+    /// `late`: their times may be this much after the words.
+    fn turn(&mut self, units: &[Unit], known: f32, late: f32) -> Option<usize> {
+        while let Some(&change) = self.changes.first() {
+            if change < self.done - NEAR {
+                self.changes.remove(0);
+                continue;
+            }
+            // The new speaker's words may not be there yet, and then the old one's last word looks nearest.
+            if change > units.last()?.start + 0.3 || change + 0.4 > known {
+                return None;
+            }
+            self.changes.remove(0);
+            let off = |at: &usize| (units[*at].start - late - change).abs();
+            let first = (0..units.len()).min_by(|a, b| off(a).total_cmp(&off(b)))?;
+            if first == 0 {
+                self.turned = true;
+            } else if off(&first) <= NEAR {
+                return Some(first - 1);
+            }
+        }
+        None
     }
 
     fn show(&mut self, units: &[Unit], out: &mut Vec<Heard>) {
-        let text = text(units);
+        let text = self.written(units);
         if text != self.shown {
             self.shown.clone_from(&text);
             out.push(Heard::Partial(text));
@@ -407,10 +460,16 @@ impl Lines {
     /// Without the second model: the engine's own lines, cut at the ends of sentences and when they get long.
     fn settle_alone(&mut self, ended: bool, out: &mut Vec<Heard>) {
         let mut units = self.first();
-        while let Some(at) = cut(&units, if ended { f32::INFINITY } else { 0.0 }, 0) {
+        let known = if ended { f32::INFINITY } else { self.now() - LATE.1 };
+        loop {
+            // The engine's times are those it was first heard at, a step or so after the word.
+            let turn = self.turn(&units, known, STEP_HEARD);
+            let Some(at) = turn.or_else(|| cut(&units, if ended { f32::INFINITY } else { 0.0 }, 0)) else { break };
             let line: Vec<Unit> = units.drain(..=at).collect();
             self.forget_first(line.len());
+            self.done = line[at].end;
             self.line(&line, out);
+            self.turned |= turn.is_some();
         }
         self.show(&units, out);
     }
@@ -433,11 +492,15 @@ impl Lines {
         rest.drain(..aligned(&known, &rest));
 
         let more = rest.iter().map(Unit::letters).sum();
-        while let Some(at) = words.last().and_then(|last| cut(&words, until - last.end, more)) {
+        let known = if over || still { f32::INFINITY } else { until - edge };
+        loop {
+            let turn = self.turn(&words, known, 0.0);
+            let Some(at) = turn.or_else(|| words.last().and_then(|last| cut(&words, until - last.end, more))) else { break };
             let line: Vec<Unit> = words.drain(..=at).collect();
             self.words.drain(..=at);
             self.done = line[at].end;
             self.line(&line, out);
+            self.turned |= turn.is_some();
             self.last = line.last().cloned();
             self.recent.extend(line);
         }
@@ -563,6 +626,10 @@ impl Lines {
 impl Stream for Lines {
     fn push(&mut self, samples: &[f32]) -> Result<Vec<Heard>, String> {
         self.sound.extend(samples);
+        if let Some(speakers) = &self.speakers {
+            speakers.hear(samples);
+            self.changes.extend(speakers.changes());
+        }
         let heard = self.engine.push(samples)?;
         let mut out = Vec::new();
         let news = !heard.is_empty();
@@ -679,7 +746,7 @@ pub mod tests {
     }
 
     fn run(script: Vec<(f32, Heard)>, second: Option<Arc<dyn Passes>>, seconds: f32) -> (Lines, Vec<Heard>) {
-        let mut lines = Lines::new(Box::new(Script(script, 0)), second);
+        let mut lines = Lines::new(Box::new(Script(script, 0)), second, None);
         let mut out = Vec::new();
         let step = RATE / 10;
         for piece in 0..(seconds * 10.0) as usize {
@@ -755,7 +822,7 @@ pub mod tests {
 
     #[test]
     fn the_last_word_doesnt_come_back_when_its_heard_differently() {
-        let mut lines = Lines::new(Box::new(Script(Vec::new(), 0)), None);
+        let mut lines = Lines::new(Box::new(Script(Vec::new(), 0)), None, None);
         let unit = |text: &str, start, end| Unit { text: text.into(), spaced: true, start, end };
         let word = |text: &str, start, end| Word { text: text.into(), joined: false, start, end };
         (lines.last, lines.done) = (Some(unit("podium.", 5.0, 5.4)), 5.4);
@@ -766,6 +833,56 @@ pub mod tests {
         }
         // The next word begins right after it.
         assert_eq!(super::text(&lines.after_done(&[word("other", 5.0, 5.35), word("Next", 5.35, 5.6)])), "Next");
+    }
+
+    /// Knows of a change at `.0` once it heard up to `.1`, both in seconds.
+    struct Voices(Vec<(f32, f32)>, Mutex<usize>);
+
+    impl Speakers for Voices {
+        fn restart(&self) {}
+        fn hear(&self, sound: &[f32]) {
+            *self.1.lock().unwrap() += sound.len();
+        }
+        fn changes(&self) -> Vec<f32> {
+            let now = *self.1.lock().unwrap() as f32 / RATE as f32 + 0.001;
+            let before = now - 0.1;
+            self.0.iter().filter(|(_, known)| *known <= now && *known > before).map(|(at, _)| *at).collect()
+        }
+    }
+
+    fn run_with_voices(changes: Vec<(f32, f32)>) -> Vec<Heard> {
+        let words = &[("are", 0.2, 0.4), ("you", 0.4, 0.6), ("coming", 0.6, 1.1), ("no", 1.3, 1.5), ("I", 1.6, 1.7), ("stay", 1.7, 2.1), ("here", 2.2, 2.6)];
+        let script = vec![partial(1.9, "are you coming no"), partial(3.0, "are you coming no I stay here"), line(3.6, 0.2, 2.6, "are you coming no I stay here")];
+        let mut lines = Lines::new(Box::new(Script(script, 0)), second(words), Some(Arc::new(Voices(changes, Mutex::new(0)))));
+        let mut out = Vec::new();
+        let step = RATE / 10;
+        for piece in 0..90 {
+            let samples: Vec<f32> = (0..step).map(|at| (piece * step + at) as f32 / RATE as f32).collect();
+            out.extend(lines.push(&samples).unwrap());
+        }
+        out.extend(lines.finish().unwrap());
+        out
+    }
+
+    #[test]
+    fn someone_else_speaking_starts_a_new_line() {
+        assert_eq!(finals(&run_with_voices(Vec::new())), ["are you coming no I stay here."]);
+        let out = run_with_voices(vec![(1.25, 2.4)]);
+        assert_eq!(finals(&out), ["are you coming", "- no I stay here."]);
+        // Nothing near a word's start: whatever it was, the line isn't cut in the middle.
+        assert_eq!(finals(&run_with_voices(vec![(9.0, 9.0)])), ["are you coming no I stay here."]);
+    }
+
+    #[test]
+    fn a_line_isnt_cut_before_the_new_speakers_words_are_there() {
+        let unit = |text: &str, start: f32| Unit { text: text.into(), spaced: true, start, end: start + 0.2 };
+        let mut lines = Lines::new(Box::new(Script(Vec::new(), 0)), None, None);
+        lines.changes = vec![2.0];
+        // Only the old speaker's last word, which began just before the change.
+        let mut words = vec![unit("are", 1.0), unit("coming", 1.8)];
+        assert_eq!(lines.turn(&words, 2.1, 0.0), None);
+        words.push(unit("no", 2.05));
+        assert_eq!(lines.turn(&words, 3.0, 0.0), Some(1));
     }
 
     #[test]

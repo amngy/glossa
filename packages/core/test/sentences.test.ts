@@ -19,6 +19,14 @@ describe('joinSentences', () => {
     expect(joinSentences(cues)[0]).toMatchObject({ start: 0, end: 3 });
   });
 
+  it('keeps someone else’s line apart', () => {
+    const cues = [
+      { start: 0, end: 1, text: 'are you coming' },
+      { start: 1.1, end: 2, text: '- no I stay here' },
+    ];
+    expect(joinSentences(cues)).toHaveLength(2);
+  });
+
   it('joins unpunctuated Japanese without spaces, but not forever', () => {
     const cues = Array.from({ length: 8 }, (_, i) => ({ start: i * 2, end: i * 2 + 1.6, text: 'このケーキ' }));
     const joined = joinSentences(cues);

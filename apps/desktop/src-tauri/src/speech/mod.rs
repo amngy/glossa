@@ -12,6 +12,7 @@ pub mod haas;
 mod lines;
 pub mod parakeet;
 mod setup;
+pub mod speakers;
 
 pub use graphics::{run_helper, spawn_helper, HELPER};
 pub use setup::{fetch_file, graphics, pause, unpack, Graphics};
@@ -74,6 +75,8 @@ struct Loaded {
     second: Option<Arc<parakeet::Helper>>,
     /// The one for Japanese, for as long as that's listened to.
     japanese: Option<Arc<haas::Haas>>,
+    /// The one that tells speakers apart, for as long as it's wanted.
+    speakers: Option<Arc<speakers::Helper>>,
     /// Why the graphics card isn't used although it was wanted.
     problem: Option<String>,
 }
@@ -104,6 +107,8 @@ pub struct Status {
     japanese_missing_bytes: u64,
     /// Still to download for cleaning the sound.
     cleaner_missing_bytes: u64,
+    /// Still to download for telling speakers apart.
+    speakers_missing_bytes: u64,
     graphics: setup::Graphics,
     /// Where speech is recognised, once it has been loaded.
     running: Option<Running>,
@@ -195,6 +200,7 @@ pub fn speech_status(app: AppHandle, state: State<'_, Speech>) -> Result<Status,
         second_missing_bytes: files.second_missing(),
         japanese_missing_bytes: files.japanese_missing(),
         cleaner_missing_bytes: files.cleaner_missing(),
+        speakers_missing_bytes: files.speakers_missing(),
         graphics: graphics.clone(),
         running: state.running.lock().unwrap().clone(),
         graphics_problem: verdicts(&files).and_then(|verdicts| verdicts.get().problem),
@@ -230,6 +236,7 @@ pub async fn speech_download(app: AppHandle, state: State<'_, Speech>, part: set
             setup::Part::Second => files.fetch_second(&state.cancel_download, report).await,
             setup::Part::Japanese => files.fetch_japanese(&state.cancel_download, report).await,
             setup::Part::Cleaner => files.fetch_cleaner(&state.cancel_download, report).await,
+            setup::Part::Speakers => files.fetch_speakers(&state.cancel_download, report).await,
         },
         Err(error) => Err(error),
     };
@@ -244,9 +251,10 @@ pub fn speech_cancel_download(state: State<'_, Speech>) {
 
 /// Starts listening, ending the session before it. `source` is `apps` or `device` (capture.rs); with
 /// `processor`, the graphics card is left alone; with `second`, the second model corrects the lines if it's here;
-/// with `cleaner`, music is taken out of the sound first, if the model for that is here.
+/// with `cleaner`, music is taken out of the sound first, if the model for that is here; with `speakers`, someone
+/// else speaking starts a new line, if the model for that is here and the graphics card is NVIDIA's.
 #[tauri::command]
-pub fn listen_start(app: AppHandle, state: State<'_, Speech>, language: String, source: String, processor: bool, second: bool, cleaner: bool) -> Result<(), String> {
+pub fn listen_start(app: AppHandle, state: State<'_, Speech>, language: String, source: String, processor: bool, second: bool, cleaner: bool, speakers: bool) -> Result<(), String> {
     if !cfg!(windows) && demo().is_none() {
         return Err("Listening to the PC’s sound only works on Windows so far.".into());
     }
@@ -256,7 +264,7 @@ pub fn listen_start(app: AppHandle, state: State<'_, Speech>, language: String, 
     }
     set_listening(&app, true);
     std::thread::spawn(move || {
-        let result = listen(&app, &language, &source, processor, second, cleaner, &stop);
+        let result = listen(&app, &language, &source, processor, second, cleaner, speakers, &stop);
         let state = app.state::<Speech>();
         // A newer session may have replaced this one; then the overlay is already following that.
         let current = {
@@ -318,7 +326,7 @@ fn play_demo(app: &AppHandle, language: &str, path: &str, stop: &AtomicBool) -> 
 }
 
 #[cfg(not(windows))]
-fn listen(app: &AppHandle, language: &str, _source: &str, _processor: bool, _second: bool, _cleaner: bool, stop: &AtomicBool) -> Result<(), String> {
+fn listen(app: &AppHandle, language: &str, _source: &str, _processor: bool, _second: bool, _cleaner: bool, _speakers: bool, stop: &AtomicBool) -> Result<(), String> {
     match demo() {
         Some(path) => play_demo(app, language, &path, stop),
         None => Err("Listening to the PC’s sound only works on Windows so far.".into()),
@@ -362,7 +370,7 @@ fn load_on_graphics(files: &setup::Files, engine: setup::Engine) -> Result<Loade
         setup::Engine::Cuda => start_engine(files, graphics::Device::Nvidia)?,
         _ => verdicts(files).ok_or("there are no such graphics")?.start(|device| start_engine(files, device))?,
     };
-    Ok(Loaded { on: helper.device.clone(), engine: helper, wanted: engine, on_graphics: true, second: None, japanese: None, problem: None })
+    Ok(Loaded { on: helper.device.clone(), engine: helper, wanted: engine, on_graphics: true, second: None, japanese: None, speakers: None, problem: None })
 }
 
 #[cfg(windows)]
@@ -370,7 +378,7 @@ fn load_engine(files: &setup::Files, engine: setup::Engine) -> Result<Loaded, St
     use setup::Engine;
     let on_processor = || {
         let helper = start_engine(files, graphics::Device::Processor)?;
-        Ok(Loaded { on: helper.device.clone(), engine: helper, wanted: Engine::Cpu, on_graphics: false, second: None, japanese: None, problem: None })
+        Ok(Loaded { on: helper.device.clone(), engine: helper, wanted: Engine::Cpu, on_graphics: false, second: None, japanese: None, speakers: None, problem: None })
     };
     if engine == Engine::Cpu {
         return on_processor();
@@ -408,6 +416,19 @@ fn load_second(files: &setup::Files, loaded: &mut Loaded) -> Result<Arc<parakeet
     Ok(second)
 }
 
+/// Tells speakers apart, on NVIDIA graphics only (speakers.rs).
+#[cfg(windows)]
+fn load_speakers(files: &setup::Files, loaded: &mut Loaded) -> Result<Arc<speakers::Helper>, String> {
+    // Its process may have ended.
+    loaded.speakers = loaded.speakers.take().filter(|speakers| speakers.works());
+    if let Some(speakers) = &loaded.speakers {
+        return Ok(speakers.clone());
+    }
+    let speakers = Arc::new(speakers::Helper::start(&files.library(setup::Engine::Cuda), &files.speaker_model())?);
+    loaded.speakers = Some(speakers.clone());
+    Ok(speakers)
+}
+
 /// The second model for Japanese, on the graphics card if the first one is there too.
 #[cfg(windows)]
 fn load_japanese(files: &setup::Files, loaded: &mut Loaded) -> Result<Arc<haas::Haas>, String> {
@@ -421,7 +442,7 @@ fn load_japanese(files: &setup::Files, loaded: &mut Loaded) -> Result<Arc<haas::
 }
 
 #[cfg(windows)]
-fn listen(app: &AppHandle, language: &str, source: &str, processor: bool, second: bool, cleaner: bool, stop: &AtomicBool) -> Result<(), String> {
+fn listen(app: &AppHandle, language: &str, source: &str, processor: bool, second: bool, cleaner: bool, speakers: bool, stop: &AtomicBool) -> Result<(), String> {
     use audio::{Chunk, Feeder, Said};
     use std::sync::mpsc::{channel, RecvTimeoutError};
     use std::time::Duration;
@@ -489,6 +510,15 @@ fn listen(app: &AppHandle, language: &str, source: &str, processor: bool, second
         // It takes 2 GB of graphics memory.
         loaded.japanese = None;
     }
+    let mut voices: Option<Arc<dyn speakers::Speakers>> = None;
+    if speakers && loaded.on_graphics && loaded.wanted == setup::Engine::Cuda && files.speakers_missing() == 0 {
+        match load_speakers(&files, loaded) {
+            Ok(model) => voices = Some(Arc::new(speakers::Worker::new(model))),
+            Err(error) => eprintln!("Speakers aren't told apart: {error}"),
+        }
+    } else {
+        loaded.speakers = None;
+    }
     let mut cleaning = None;
     if cleaner && files.cleaner_missing() == 0 {
         match clean::load(&files.cleaner()) {
@@ -529,8 +559,8 @@ fn listen(app: &AppHandle, language: &str, source: &str, processor: bool, second
             capture::run(source, stop, &sender, |_| emit(app, json!({ "kind": "listening", "language": language })))
                 .map_err(|e| format!("Glossa couldn’t listen to this PC’s sound: {e}"))
         });
-        let recognise = |engine: &dyn engine::Recognizer| -> Result<(), String> {
-            let cutting = lines::Cutting { engine, second: passes.clone() };
+        let recognise = |engine: &dyn engine::Recognizer, voices: Option<Arc<dyn speakers::Speakers>>| -> Result<(), String> {
+            let cutting = lines::Cutting { engine, second: passes.clone(), speakers: voices };
             let mut feeder = Feeder::new(&cutting, language.to_owned(), &crate::media::state);
             loop {
                 match chunks.recv_timeout(Duration::from_millis(200)) {
@@ -549,7 +579,7 @@ fn listen(app: &AppHandle, language: &str, source: &str, processor: bool, second
             send(feeder.finish()?);
             Ok(())
         };
-        let mut recognised = recognise(&loaded.engine);
+        let mut recognised = recognise(&loaded.engine, voices.take());
         if let (Err(error), true, false) = (&recognised, loaded.on_graphics, stop.load(Ordering::Relaxed)) {
             eprintln!("The graphics card failed: {error}");
             if let Some(verdicts) = verdicts(&files) {
@@ -560,11 +590,12 @@ fn listen(app: &AppHandle, language: &str, source: &str, processor: bool, second
             emit(app, json!({ "kind": "loading", "message": "Your graphics card stopped recognising speech. Going on with the processor…" }));
             recognised = load_engine(&files, setup::Engine::Cpu).and_then(|on_processor| {
                 // An NVIDIA card is tried again at the next start, others when Glossa restarts or the choice changes.
-                *loaded = Loaded { wanted: choose(&files, processor), second: loaded.second.take(), japanese: loaded.japanese.take(), problem: Some(error.clone()), ..on_processor };
+                *loaded = Loaded { wanted: choose(&files, processor), second: loaded.second.take(), japanese: loaded.japanese.take(), speakers: None, problem: Some(error.clone()), ..on_processor };
                 *state.running.lock().unwrap() = Some(loaded.running());
                 while chunks.try_recv().is_ok() {}
                 emit(app, json!({ "kind": "listening", "language": language }));
-                recognise(&loaded.engine)
+                // Not without the graphics card.
+                recognise(&loaded.engine, None)
             });
         }
         stop.store(true, Ordering::Relaxed);
@@ -728,7 +759,7 @@ mod tests {
                 let listen = move |sound: &[f32]| model(sound);
                 Arc::new(lines::tests::Now(listen, Mutex::new(None), hearing)) as Arc<dyn parakeet::Passes>
             });
-            let cutting = lines::Cutting { engine: &loaded.engine, second: passes };
+            let cutting = lines::Cutting { engine: &loaded.engine, second: passes, speakers: None };
             let started = std::time::Instant::now();
             let mut stream = cutting.open(&var("GLOSSA_TEST_LANGUAGE")).unwrap();
             let (mut said, mut shown) = (Vec::new(), Vec::new());

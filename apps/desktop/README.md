@@ -66,6 +66,12 @@ Optional extras under **Watching → More options**, all on your computer:
   of recordings, wrong characters went from 28 % to 4 % for read speech and from 25 % to 16 % for free talk.
 - **Turn down music** (15 MB): turns music down before recognising speech. It helps when the music is as loud as
   the voices.
+- **New line for each speaker** (107 MB, about 1 GB of graphics memory): when someone else starts to speak, their words start a new line with a dash,
+  as in subtitles. NVIDIA graphics only. Keep **Check each sentence a second time** on: without it the break is
+  often a word off. It works best where people take turns: on YouTube debates and news it found
+  87 % of the changes, about a second after they happened, with less than one wrong one a minute; in four-person
+  meetings, under half. It's NVIDIA's [Nemotron 3 Diarization](https://huggingface.co/nvidia/Nemotron-3-Diarization)
+  (OpenMDW-1.1).
 
 **Delete downloads**, in the same place, removes speech recognition from your PC.
 
