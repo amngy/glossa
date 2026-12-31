@@ -1,3 +1,4 @@
+import { betweenJapaneseWords, japaneseMark } from './japanese';
 import { endsSentence, lineLength } from './sentences';
 import { melPicture } from './mel';
 
@@ -20,6 +21,11 @@ const EDGE = 0.1;
 const PAUSE = 0.3;
 const SOME_LENGTH = 24;
 const MOST_LENGTH = 84;
+/** Japanese isn't cut inside a word, up to this length. */
+const HARD_LENGTH = 100;
+/** A lone character this soon (seconds) in a gap is the end of the word before it, heard twice. */
+const ECHO = 0.3;
+const MARK = /^[。、!?！？]$/;
 
 export interface SpeechPiece {
   token: number;
@@ -100,7 +106,11 @@ export async function hearGaps(
     const from = Math.max(0, heardTo - EDGE);
     const part = samples.subarray(Math.round(from * 16000), Math.round(Math.min(total, to + EDGE) * 16000));
     const found = await hear(part);
-    if (found.some(isWord)) pieces.push(...found.map((piece) => ({ ...piece, start: piece.start + from, end: piece.end + from })));
+    // Its full stop is only where this part ended.
+    if (tokens[found.at(-1)?.token ?? -1] === '。') found.pop();
+    const words = found.filter(isWord);
+    if (words.length === 1 && heardTo > 0 && words[0]!.start < ECHO && (tokens[words[0]!.token] ?? '').replace('▁', '').length === 1) return;
+    if (words.length > 0) pieces.push(...found.map((piece) => ({ ...piece, start: piece.start + from, end: piece.end + from })));
   };
   for (const piece of await hear(samples)) {
     if (isWord(piece)) {
@@ -127,16 +137,24 @@ export function readTokens(file: string): string[] {
 export function piecesToSegments(pieces: readonly SpeechPiece[], tokens: readonly string[]): { start: number; end: number; text: string }[] {
   const segments: { start: number; end: number; text: string }[] = [];
   let line: { start: number; end: number; text: string } | undefined;
-  for (const { token, start, end } of pieces) {
+  for (const [at, { token, start, end }] of pieces.entries()) {
     const piece = tokens[token] ?? '';
     // Marks such as <unk> aren't text.
     if (/^<.*>$/.test(piece)) continue;
     const text = piece.replaceAll('▁', ' ');
-    const spaced = !/[\u3040-\u30ff\u4e00-\u9fff]/.test(line?.text ?? text);
-    const newWord = !spaced || text.startsWith(' ');
+    const japanese = /[\u3040-\u30ff\u4e00-\u9fff]/.test(line?.text ?? text);
+    const newWord = japanese || text.startsWith(' ');
     if (line && newWord && !/^\s*\p{P}/u.test(text)) {
+      const pause = start - line.end;
+      if (japanese) line.text += japaneseMark(line.text, text.trimStart() + (tokens[pieces[at + 1]?.token ?? -1] ?? ''), pause);
       const length = lineLength(line.text);
-      if (endsSentence(line.text) || (length >= SOME_LENGTH && start - line.end >= PAUSE) || length >= MOST_LENGTH) line = undefined;
+      const room = !japanese || betweenJapaneseWords(line.text.at(-1)!, text.trimStart());
+      if (endsSentence(line.text) || (length >= SOME_LENGTH && pause >= PAUSE && room) || (length >= MOST_LENGTH && room) || length >= HARD_LENGTH) line = undefined;
+    }
+    // A gap heard again has a full stop of its own, next to the one that was there. "!?" stays.
+    if (line && MARK.test(text) && MARK.test(line.text.at(-1)!) && (text === line.text.at(-1) || /[。、]/.test(text + line.text.at(-1)))) {
+      if (/[。、]/.test(line.text.at(-1)!)) line.text = line.text.slice(0, -1) + text;
+      continue;
     }
     if (!line) segments.push((line = { start, end, text: '' }));
     line.text += text;

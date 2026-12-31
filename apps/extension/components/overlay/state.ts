@@ -68,6 +68,8 @@ export interface CardState {
   explanation: Async<string>;
   /** Why Listen did nothing, e.g. no voice for the language. */
   speechError?: { message: string; page?: string };
+  /** Listen was pressed and nothing is heard yet. */
+  speaking?: 'normal' | 'slow';
 }
 
 /** A subtitle track the viewer can pick in the toolbar. */

@@ -99,10 +99,18 @@ export default defineContentScript({
       return originalSend.apply(this, args);
     };
 
-    // Wrapped at document_start, before the player makes its SourceBuffers; copies only while the tap is on.
+    // Wrapped at document_start, before the player makes its SourceBuffers; copies only while the tap is on or
+    // the content script hasn't said yet.
     let tapAudio = false;
     let sourceBuffers = 0;
     const audioBuffers = new WeakMap<SourceBuffer, { buffer: number; mime: string }>();
+    /**
+     * Audio appended before the content script first says whether it's wanted: the player appends a video's start
+     * before that script runs, and never appends it again. Null once it has said.
+     */
+    let held: Extract<PageMessageBody, { type: 'audio-append' }>[] | null = [];
+    let heldBytes = 0;
+    const MAX_HELD_BYTES = 4_000_000;
     /** The latest init segment (a few hundred bytes) of each audio buffer, sent again when the tap turns on. */
     const inits = new Map<number, Extract<PageMessageBody, { type: 'audio-append' }>>();
     const originalAddSourceBuffer = MediaSource.prototype.addSourceBuffer;
@@ -121,7 +129,7 @@ export default defineContentScript({
           // An init segment: WebM's EBML header, or an MP4 that starts with its ftyp or moov box.
           const box = String.fromCharCode(...view.subarray(4, 8));
           const init = (view[0] === 0x1a && view[1] === 0x45 && view[2] === 0xdf && view[3] === 0xa3) || box === 'ftyp' || box === 'moov';
-          if (tapAudio || init) {
+          if (tapAudio || init || (held && heldBytes < MAX_HELD_BYTES)) {
             const p = player();
             const message: Extract<PageMessageBody, { type: 'audio-append' }> = {
               type: 'audio-append',
@@ -142,6 +150,11 @@ export default defineContentScript({
               post(message);
               // Not during an ad: the player may not switch then, and it's tried once per video.
               if (message.dubbed && !message.ad && p) pickOriginalAudio(p);
+            } else if (held && heldBytes < MAX_HELD_BYTES) {
+              held.push(message);
+              heldBytes += view.byteLength;
+              // What comes after the last one doesn't follow on: the reader has to find its place again.
+              if (heldBytes >= MAX_HELD_BYTES) message.replayed = true;
             }
           }
         } catch {
@@ -240,7 +253,12 @@ export default defineContentScript({
         }
         case 'audio-tap':
           // Streams already running are read from their init segment; the receiver resyncs at the next cluster.
-          if (event.data.on && !tapAudio) for (const message of inits.values()) post({ ...message, replayed: true });
+          if (event.data.on && !tapAudio) {
+            for (const message of held ?? []) post(message);
+            // Also of streams that began after the held audio was full.
+            for (const message of inits.values()) if (!held?.includes(message)) post({ ...message, replayed: true });
+          }
+          held = null;
           tapAudio = event.data.on;
           break;
       }

@@ -13,9 +13,12 @@ Used for word cards and for lines.
 | Option | Cost | What to know |
 | --- | --- | --- |
 | **Built in** (default) | Free | On your computer. Chrome and Edge 138+ use the browser's translator. Firefox, LibreWolf and the [desktop app](../apps/desktop/README.md#the-built-in-translator) use Mozilla's models (about 55 languages, 11 to 50 MB each, once). |
-| [DeepL](https://www.deepl.com/pro-api) | Free up to 500k characters a month | Better. Needs an API key. |
+| [DeepL](https://www.deepl.com/pro-api) | First 1 million characters free, once; then paid. An older API Free key has 500k a month | Better. Needs an API key. |
 | [LibreTranslate](https://libretranslate.com) | Free if you host it | `docker run -p 5000:5000 libretranslate/libretranslate` |
 | AI model | Depends | The model you set up below. Best with slang and context. |
+
+Mozilla's Japanese model is rough: it lost the meaning of 25 of 46 spoken sentences, `gemma4:e4b` of 3. The settings in
+Firefox say so when the videos are in Japanese, and offer the AI model that's set up for explanations instead.
 
 YouTube's own translation is used where there is one, unless you pick DeepL or an AI model.
 
@@ -30,11 +33,13 @@ An AI model explains a word or line in context. It also sees the lines around it
 | Option | Cost | What to know |
 | --- | --- | --- |
 | **Built into the browser** | Free, on your computer | Chrome's Gemini Nano. Needs Chrome 138+, 22 GB free disk, and a strong graphics card or 16 GB of RAM. Writes English, Spanish, Japanese, German and French. |
-| **Glossa's on-device model** | Free, on your computer | Chrome and Edge. A one-time download of 1.1 GB (recommended), 2.4 GB or 5.1 GB. |
+| **Glossa's on-device model** | Free, on your computer | Chrome and Edge. A one-time download of 1.1 GB (recommended), 2.4 GB or 5.1 GB. For translating spoken Japanese, take 2.4 GB: it lost the meaning of 9 of 46 sentences, the 1.1 GB size of 41. |
 | **Claude** | Pay per use, about $0.002 per explanation | The best explanations. Needs a key from [console.anthropic.com](https://console.anthropic.com). |
 | **ChatGPT, Gemini, DeepSeek, Mistral, Groq, OpenRouter** | Mostly pay per use | Paste an API key from the service. A ChatGPT subscription doesn't include one. |
 | **Gemma, run by Glossa** | Free, on your computer | Desktop app only. A one-time download of 4.2 GB, best with a graphics card ([more](../apps/desktop/README.md#gemma-on-your-pc)). |
 | **Ollama or LM Studio** | Free, on your computer | Press **Find my models**. We recommend `gemma4:e4b`, or `qwen3.5:4b` on a weaker machine. |
+
+A [question about the video](features.md) sends all lines so far: with Claude, up to about 5 cents at the end of a film.
 
 Small models make mistakes, so treat their explanations as hints. [How we tested models](model-tests.md).
 

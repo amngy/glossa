@@ -1,5 +1,6 @@
 import type { Cue } from '../subtitles/types';
 import { baseLanguage } from '../text/language';
+import { reopened } from './japanese';
 
 /** Sentence-final punctuation, maybe followed by closing quotes or brackets. */
 const SENTENCE_END = /[.!?。！？…‼⁇][\s"'”’」』)）\]]*$/u;
@@ -11,6 +12,11 @@ const WIDE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu;
 
 export function endsSentence(text: string): boolean {
   return SENTENCE_END.test(text.trim());
+}
+
+/** `text` as it goes on in the next line, or undefined where its sentence ends. */
+export function unfinished(text: string): string | undefined {
+  return endsSentence(text) ? reopened(text) : text;
 }
 
 /** Joins two pieces of one sentence, with a space unless the script at the seam uses none. */
@@ -76,17 +82,28 @@ export function joinSentences(cues: readonly Cue[], { gap = 1.5, maxSeconds = 10
   const joined: Cue[] = [];
   for (const cue of cues) {
     const last = joined.at(-1);
+    const open = last && unfinished(last.text);
     if (
       last &&
-      !endsSentence(last.text) &&
+      open &&
       !startsSpeaker(cue.text) &&
       cue.start - last.end < gap &&
       cue.end - last.start <= maxSeconds &&
-      lineLength(last.text) <= (typeof maxFirst === 'function' ? maxFirst(last.text) : maxFirst) &&
-      lineLength(last.text) + lineLength(cue.text) <= maxLength
+      lineLength(open) <= (typeof maxFirst === 'function' ? maxFirst(open) : maxFirst) &&
+      lineLength(open) + lineLength(cue.text) <= maxLength
     ) {
-      joined[joined.length - 1] = { start: last.start, end: Math.max(last.end, cue.end), text: joinText(last.text, cue.text) };
+      joined[joined.length - 1] = { start: last.start, end: Math.max(last.end, cue.end), text: joinText(open, cue.text) };
     } else joined.push({ ...cue });
   }
   return joined;
+}
+
+/**
+ * Recognised lines as shown. `growing`: they show up word by word, so they finish the way they were shown. Japanese and
+ * Chinese keep to their shorter lines either way.
+ */
+export function joinSpokenLines(cues: readonly Cue[], lang: string, growing: boolean): Cue[] {
+  const { start, line } = lineLimits(lang);
+  if (growing) return joinSentences(cues, { maxFirst: start, maxLength: line, maxSeconds: 30 });
+  return joinSentences(cues, line < LONGEST_LINE ? { maxFirst: start, maxLength: line } : {});
 }

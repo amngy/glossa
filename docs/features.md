@@ -6,19 +6,24 @@
 
 - **Subtitles you can click.** On YouTube and [other video sites](sites.md), using the video's own subtitles or a
   subtitle file you load.
-- **Word cards.** Click a word for its translation and dictionary entry (from Wiktionary), and to hear it. Voices
-  that send text to an online service are never used.
+- **Word cards.** Click a word for its translation and dictionary entry (from Wiktionary), and to hear it, at
+  normal speed or with **Slow** (a whole line too, from **Explain this line**). Voices that send text to an online
+  service are never used.
 - **AI explanations (optional).** What a word or a whole line means right here: grammar, idioms, who "he" is. The
   model can [run on your own computer](translation-and-ai.md).
 - **Translated lines** under each subtitle. Show them, blur them until you hover, or hide them (<kbd>Q</kbd>).
-- **Made for studying.** The video pauses while your mouse is on the subtitles, and can pause after every line.
+- **Made for studying.** The video pauses while your mouse is on the subtitles, and can pause after every line. A line stays on screen for a moment after it's been said, to leave time to read it.
   You can jump back, replay or skip a line.
 - **All lines in a list** (<kbd>H</kbd>). Search it, click a line to go there, click a word to look it up. Lines
   still to come are blurred until you hover, so nothing is given away.
 - **Ask the video** (the speech-bubble button). "What did I miss?" shows what was said in the last two minutes. With
   an [AI model](translation-and-ai.md) you can also ask your own question, such as "Who is she again?", and get the
-  lines that may answer it, each with a button to play it again. Glossa writes no answer of its own, and reads no
-  line past where you are. In the desktop app it's at the top of the history.
+  lines that may answer it, each with a button to play it again. With Claude or a server of your choice, a short
+  written answer comes first. With a server of your own that works for roughly the first ten minutes of a video.
+  It can be wrong; small models are wrong more often (in our tests Sonnet was best).
+  With a model that Glossa runs itself or the browser's own, you get the lines only. No line past where you are is
+  read. If there are too many lines for the server, you get the lines only. In the desktop app it's at the top of
+  the history, and answers are written from the lines since the last long pause.
 - **Saved words.** Star a word and it stays highlighted in later videos. Mark the ones you know. Settings can also
   underline every word that's new to you.
 - **Readings (optional).** Pinyin for Chinese; furigana or romaji for Japanese, with the
