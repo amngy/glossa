@@ -191,7 +191,7 @@ function NotFound({ preset, status }: { preset: OpenAIPreset | undefined; status
     return (
       <p class="error">
         Ollama is running but refuses browser extensions. Set the environment variable <code>OLLAMA_ORIGINS</code> to{' '}
-        <code>{import.meta.env.FIREFOX ? 'moz-extension://*' : 'chrome-extension://*'}</code>, quit Ollama and start it again.
+        <code>{location.origin}</code>, quit Ollama and start it again.
       </p>
     );
   }
@@ -215,10 +215,9 @@ function NotFound({ preset, status }: { preset: OpenAIPreset | undefined; status
   return <p class="error">{status ? `The server answered with an error (${status}).` : 'No server answers at this address.'}</p>;
 }
 
-/** Ollama, LM Studio or another server: finds what's running and lists its models. */
-/** `addressTyped` is told the address once it's complete, not at every letter. */
-export function LocalServerSetup(props: SetupProps & { addressTyped: (baseUrl: string) => void }) {
-  const { ai, apiKey, usableKey, changeAi, changeApiKey, addressTyped } = props;
+/** Ollama, LM Studio or another server: finds what's running and lists its models. `keyNote` goes under the key. */
+export function LocalServerSetup(props: SetupProps & { keyNote: ComponentChildren }) {
+  const { ai, apiKey, usableKey, changeAi, changeApiKey, keyNote } = props;
   // Set once: the page shows this anew for another program, not while an address is typed.
   const [preset] = useState(() => presetFor(ai.baseUrl));
   const { models, find } = useModels(ai.baseUrl, usableKey, true);
@@ -241,17 +240,13 @@ export function LocalServerSetup(props: SetupProps & { addressTyped: (baseUrl: s
               value={ai.baseUrl}
               placeholder="http://192.168.1.20:11434/v1"
               onInput={(event) => changeAi({ baseUrl: event.currentTarget.value.trim() })}
-              onBlur={(event) => {
-                if (!event.currentTarget.value) return;
-                const baseUrl = normalizeOpenAIBaseUrl(event.currentTarget.value);
-                changeAi({ baseUrl });
-                addressTyped(baseUrl);
-              }}
+              onBlur={(event) => event.currentTarget.value && changeAi({ baseUrl: normalizeOpenAIBaseUrl(event.currentTarget.value) })}
             />
           </Field>
           <Field label="API key (if the server needs one)">
             <input type="password" autocomplete="off" value={apiKey} onInput={(event) => changeApiKey(event.currentTarget.value.trim())} />
           </Field>
+          {keyNote}
         </>
       )}
       <div class="row">

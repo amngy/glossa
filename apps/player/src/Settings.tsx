@@ -2,14 +2,14 @@ import { DEFAULT_ANTHROPIC_MODEL, normalizeOpenAIBaseUrl, toAnkiTsv, toCsv, type
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { OPENAI_PRESETS } from '@/lib/ai-presets';
+import { KeyNote } from '@/components/KeyNote';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import { StylePicker } from '@/components/StylePicker';
 import { sendMessage } from '@/lib/messages';
 import {
   getSecrets,
-  typedAddress,
-  typedKey,
   getSettings,
+  typedKey,
   updateSecrets,
   updateSettings,
   watchSettings,
@@ -144,15 +144,7 @@ function AiSettings({ settings, secrets, setSecrets }: { settings: SettingsValue
             </select>
           </Field>
           <Field label="Server address" hint="The server has to allow requests from this player’s address. For Ollama, set OLLAMA_ORIGINS (see the README).">
-            <input
-              type="url"
-              value={ai.baseUrl}
-              onChange={(event) => {
-                const baseUrl = event.currentTarget.value.trim();
-                setSecrets(typedAddress('openaiCompatible', secrets, baseUrl));
-                setAi({ baseUrl });
-              }}
-            />
+            <input type="url" value={ai.baseUrl} onChange={(event) => setAi({ baseUrl: event.currentTarget.value.trim() })} />
           </Field>
           <Field label="Model">
             <input type="text" value={ai.model} placeholder="gemma4:e4b" onChange={(event) => setAi({ model: event.currentTarget.value.trim() })} />
@@ -165,6 +157,7 @@ function AiSettings({ settings, secrets, setSecrets }: { settings: SettingsValue
               onChange={(event) => setSecrets(typedKey('openaiCompatible', event.currentTarget.value.trim(), ai.baseUrl))}
             />
           </Field>
+          <KeyNote which="openaiCompatible" secrets={secrets} url={ai.baseUrl} change={setSecrets} />
         </>
       )}
       {ai.provider === 'anthropic' && (
@@ -282,15 +275,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
         {settings.translator === 'libretranslate' && (
           <>
             <Field label="Server address">
-              <input
-                type="url"
-                value={settings.libreTranslateUrl}
-                onChange={(event) => {
-                  const libreTranslateUrl = event.currentTarget.value.trim();
-                  setSecrets(typedAddress('libreTranslate', secrets, libreTranslateUrl));
-                  set({ libreTranslateUrl });
-                }}
-              />
+              <input type="url" value={settings.libreTranslateUrl} onChange={(event) => set({ libreTranslateUrl: event.currentTarget.value.trim() })} />
             </Field>
             <Field label="API key (if the server needs one)">
               <input
@@ -300,6 +285,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
                 onChange={(event) => setSecrets(typedKey('libreTranslate', event.currentTarget.value.trim(), settings.libreTranslateUrl))}
               />
             </Field>
+            <KeyNote which="libreTranslate" secrets={secrets} url={settings.libreTranslateUrl} change={setSecrets} />
           </>
         )}
         {settings.translator !== 'browser' && <TestButton type="testTranslator" />}

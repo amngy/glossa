@@ -110,26 +110,19 @@ export interface Secrets {
 }
 
 /** The keys for servers whose address the viewer types. */
-type ServerKey = 'openaiCompatible' | 'libreTranslate';
+export type ServerKey = 'openaiCompatible' | 'libreTranslate';
 
 const serverOf = (url: string): string => (/^https?:/i.test(url) && URL.canParse(url) ? new URL(url).origin : '');
 
 /** The key to send to `url`: none if it was typed for another server. */
 export function keyFor(which: ServerKey, secrets: Secrets, url: string): string {
-  return secrets[`${which}Server`] === serverOf(url) ? secrets[`${which}ApiKey`] : '';
+  const server = serverOf(url);
+  return server && secrets[`${which}Server`] === server ? secrets[`${which}ApiKey`] : '';
 }
 
 /** What to store for a key that's typed while `url` is the server's address. */
 export function typedKey(which: ServerKey, key: string, url: string): Partial<Secrets> {
   return { [`${which}ApiKey`]: key, [`${which}Server`]: serverOf(url) };
-}
-
-/** What to store once another address is typed: a key that came before any address is for it, one for another server goes. */
-export function typedAddress(which: ServerKey, secrets: Secrets, url: string): Partial<Secrets> {
-  const key = secrets[`${which}ApiKey`];
-  const server = serverOf(url);
-  if (!key || !server || secrets[`${which}Server`] === server) return {};
-  return typedKey(which, secrets[`${which}Server`] ? '' : key, url);
 }
 
 function defaultNativeLanguage(): string {
@@ -227,8 +220,9 @@ export function updateSecrets(patch: Partial<Secrets>): Promise<void> {
   return lastChange;
 }
 
-/** Encrypts keys that an earlier version stored as they were. Background only. */
+/** Encrypts keys that an earlier version stored as they were, and notes which servers they're for. When Glossa starts. */
 export async function sealStoredSecrets(): Promise<void> {
   const stored = await secretsItem.getValue();
-  if (!isSealed(stored) && Object.values(stored).some(Boolean)) await updateSecrets({});
+  if (isSealed(stored) || !Object.values(stored).some(Boolean)) return;
+  if (!import.meta.env.DESKTOP || stored.openaiCompatibleServer === undefined) await updateSecrets({});
 }

@@ -16,7 +16,7 @@ import {
   findMoments,
 } from '@glossa/core';
 import { handleMessages } from '@/lib/messages';
-import { getSecrets, getSettings, keyFor, updateSecrets } from '@/lib/settings';
+import { getSecrets, getSettings, keyFor, sealStoredSecrets, updateSecrets } from '@/lib/settings';
 import { changeWords } from '@/lib/vocab-store';
 
 /** Fired when the overlay's settings button is pressed; the app opens its settings. */
@@ -86,6 +86,7 @@ function describeDictionaryError(error: unknown): Error {
 
 /** Answers the overlay's requests in this page, where the extension asks its background worker. */
 export function startHandlers(): void {
+  void sealStoredSecrets();
   const dictionary = new WiktionaryDictionary();
   const cache = new LruCache<string, Promise<unknown>>(1000);
 

@@ -68,10 +68,16 @@ export async function seal(value: unknown): Promise<Sealed | null> {
   }
 }
 
-/** Null if the encryption key is gone, e.g. because the browser cleared the extension's database. */
+/**
+ * Null if the encryption key is gone, e.g. because the browser cleared the extension's database. Throws if the database
+ * can't be opened just now, so that nobody takes the box for empty and stores another over it.
+ */
 export async function unseal<T>({ iv, sealed }: Sealed): Promise<T | null> {
+  const key = await getKey().catch(() => {
+    throw new Error('Glossa can’t read your API keys right now. Restart the browser and try again.');
+  });
   try {
-    const bytes = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromBase64(iv) }, await getKey(), fromBase64(sealed));
+    const bytes = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromBase64(iv) }, key, fromBase64(sealed));
     return JSON.parse(new TextDecoder().decode(bytes)) as T;
   } catch {
     return null;

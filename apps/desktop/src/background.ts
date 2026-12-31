@@ -20,7 +20,7 @@ import {
   findMoments,
 } from '@glossa/core';
 import { handleMessages } from '@/lib/messages';
-import { getSecrets as readSecrets, getSettings, keyFor, updateSecrets, type Secrets } from '@/lib/settings';
+import { getSecrets as readSecrets, getSettings, keyFor, sealStoredSecrets, updateSecrets, type Secrets } from '@/lib/settings';
 import { changeWords } from '@/lib/vocab-store';
 import { gemma, gemmaOrBuiltIn, quickGemma } from './gemma';
 import { sharingError, syncSharedWords } from './shared-words';
@@ -89,6 +89,8 @@ function describeError(error: unknown): Error {
 }
 
 export function startBackground(): void {
+  // Without a credential store there's nothing to do.
+  void sealStoredSecrets().catch(() => {});
   const dictionary = new WiktionaryDictionary();
   const cache = new LruCache<string, Promise<unknown>>(1000);
   const cached = <T>(key: string, load: () => Promise<T>): Promise<T> => {

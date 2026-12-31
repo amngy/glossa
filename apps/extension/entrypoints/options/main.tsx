@@ -11,7 +11,7 @@ import { sendMessage } from '@/lib/messages';
 import { JAPANESE_READINGS, VOICE_PACK } from '@/lib/packs';
 import { getSettings, updateSettings, watchSettings, type Secrets, type Settings } from '@/lib/settings';
 import { watchTranscriptCount } from '@/lib/transcript-store';
-import { getVideoSites } from '@/lib/video-sites';
+import { getVideoSites } from '@/lib/site-list';
 import { getKnown, getVocab } from '@/lib/vocab-store';
 import { Field, More, Section, Segments, Switch } from './field';
 import { readAhead } from './kept';
@@ -138,7 +138,12 @@ function Options() {
   const waiting = useRef(0);
 
   useEffect(() => {
-    void Promise.all([getSettings(), sendMessage('getSecrets', null), ...readPagesAhead()]).then(async ([loadedSettings, loadedSecrets]) => {
+    // Without the keys, the rest still works. Changing one says what's wrong again, instead of storing over them.
+    const readSecrets = sendMessage('getSecrets', null).catch((reason: unknown): Secrets => {
+      setError(reason instanceof Error ? reason.message : String(reason));
+      return { anthropicApiKey: '', openaiCompatibleApiKey: '', deeplApiKey: '', libreTranslateApiKey: '' };
+    });
+    void Promise.all([getSettings(), readSecrets, ...readPagesAhead()]).then(async ([loadedSettings, loadedSecrets]) => {
       if (import.meta.env.FIREFOX) await readTranslatorAhead(languageFromHash() || loadedSettings.spokenLanguage, loadedSettings.nativeLanguage);
       setSettings(loadedSettings);
       setSecrets(loadedSecrets);

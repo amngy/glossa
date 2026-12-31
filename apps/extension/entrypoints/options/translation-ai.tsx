@@ -2,9 +2,10 @@ import { browser } from '#imports';
 import { BrowserTranslator, isBrowserLanguageModelSupported, isBrowserTranslatorSupported } from '@glossa/core';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
+import { KeyNote } from '@/components/KeyNote';
 import { sendMessage } from '@/lib/messages';
 import { requestOrigins, requiredOrigins } from '@/lib/permissions';
-import { keyFor, typedAddress, typedKey, type Secrets, type Settings, type TranslatorChoice } from '@/lib/settings';
+import { keyFor, typedKey, type Secrets, type Settings, type TranslatorChoice } from '@/lib/settings';
 import { BuiltInModelSetup, OnDeviceModelSetup } from './ai-models';
 import { AiServiceSetup, FIRST_SERVICE, isHostedService, LOCAL, LocalServerSetup, presetFor } from './ai-server';
 import { Choice, Field, Section } from './field';
@@ -134,14 +135,10 @@ export function TranslationSection({ settings, secrets, change, changeSecret, sa
           {settings.translator === 'libretranslate' && (
             <>
               <Field label="Server address" hint="On this computer it’s usually http://localhost:5000.">
-                <input
-                  type="url"
-                  value={settings.libreTranslateUrl}
-                  onInput={(event) => change({ libreTranslateUrl: event.currentTarget.value.trim() })}
-                  onBlur={(event) => changeSecret(typedAddress('libreTranslate', secrets, event.currentTarget.value.trim()))}
-                />
+                <input type="url" value={settings.libreTranslateUrl} onInput={(event) => change({ libreTranslateUrl: event.currentTarget.value.trim() })} />
               </Field>
               <KeyField label="API key (if the server needs one)" value={secrets.libreTranslateApiKey} onChange={(key) => changeSecret(typedKey('libreTranslate', key, settings.libreTranslateUrl))} />
+              <KeyNote which="libreTranslate" secrets={secrets} url={settings.libreTranslateUrl} change={changeSecret} />
             </>
           )}
         </Choice>
@@ -208,7 +205,7 @@ export function AiSection({ settings, secrets, change, changeSecret, saved, gemm
               usableKey={usableKey}
               changeAi={changeAi}
               changeApiKey={changeKey}
-              addressTyped={(baseUrl) => changeSecret(typedAddress('openaiCompatible', secrets, baseUrl))}
+              keyNote={<KeyNote which="openaiCompatible" secrets={secrets} url={ai.baseUrl} change={changeSecret} />}
             />
           )}
           {import.meta.env.DESKTOP && program !== 'on-device' && (

@@ -19,6 +19,9 @@ Used for word cards and for lines.
 
 YouTube's own translation is used where there is one, unless you pick DeepL or an AI model.
 
+Lines are translated as you watch, so Glossa takes a break when a page has far more text than a video needs (about 12,000
+characters a minute). That way no website can use up your DeepL characters or run up an AI bill.
+
 ## AI explanations (optional)
 
 An AI model explains a word or line in context. It also sees the lines around it. Choose **On this computer** or
@@ -35,7 +38,7 @@ An AI model explains a word or line in context. It also sees the lines around it
 
 Small models make mistakes, so treat their explanations as hints. [How we tested models](model-tests.md).
 
-If Ollama answers with error 403, set `OLLAMA_ORIGINS=chrome-extension://*,moz-extension://*` and restart it.
+If Ollama answers with error 403, set `OLLAMA_ORIGINS` to the address that Glossa's settings show there, and restart it.
 
 ## One server for a household or classroom
 
