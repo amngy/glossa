@@ -1843,11 +1843,24 @@ export abstract class SubtitleController {
         // No system voice: the offline voice pack, if the viewer installed it.
         const { spoken, pack } = await sendMessage('speak', { text, lang, slow });
         if (!spoken) speechError = noVoice(lang, pack, navigator.userAgent);
+        else if (import.meta.env.FIREFOX) this.keepVoiceLoaded();
       }
     } catch (error) {
       speechError = { message: errorMessage(error) };
     }
     if (request === this.speakRequest) this.updateCard(id, { speaking: undefined, speechError });
+  }
+
+  private voiceTimer: number | undefined;
+
+  /** Keeps Firefox's background page, which holds the loaded voice, for five minutes after the last Listen. */
+  private keepVoiceLoaded(): void {
+    clearInterval(this.voiceTimer);
+    const until = Date.now() + 5 * 60_000;
+    this.voiceTimer = this.ctx.setInterval(() => {
+      if (Date.now() > until) clearInterval(this.voiceTimer);
+      else void sendMessage('keepVoice', {}).catch(() => {});
+    }, 20_000);
   }
 
   /** Saves the transcribed lines as a WebVTT file, named after the video. Only offered for the transcript. */

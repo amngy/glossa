@@ -233,6 +233,8 @@ export default defineBackground(() => {
     readings: async ({ text, lang }) =>
       baseLanguage(lang) === 'zh' ? chineseReadings(text) : cached(`r|${text}`, () => askOffscreen({ type: 'readings', text })),
 
+    keepVoice: async () => null,
+
     async speak({ text: whole, lang, slow }) {
       // A line is far shorter; more would go on talking after its tab is closed.
       const text = whole.slice(0, 1000);

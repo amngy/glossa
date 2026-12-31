@@ -685,6 +685,7 @@ rt {
 
 .glossa-card-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   margin-bottom: 10px;
@@ -693,6 +694,8 @@ rt {
 }
 
 .glossa-card-word {
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-size: 26px;
   font-weight: 600;
   line-height: 1.2;
@@ -701,6 +704,12 @@ rt {
 .glossa-card-title {
   font-size: 17px;
   font-weight: 600;
+}
+
+.glossa-card-actions {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
 }
 
 .glossa-slow {
