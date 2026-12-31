@@ -1,10 +1,11 @@
 import { browser, defineBackground } from '#imports';
 import { baseLanguage, chineseReadings, COMPANION_HOST, decodePcm, listOpenAIModels, LlmDictionary, LlmExplainer, LlmGlosser, LlmTranslator, LruCache, packVoiceInput, ProviderError, WiktionaryDictionary, findMoments } from '@glossa/core';
 import { COMPANION_STREAM, CompanionSpeechModel, type CompanionStreamMessage } from '@/lib/companion';
+import { spend } from '@/lib/budget';
 import { applyUpdate, updateWaiting } from '@/lib/app-update';
 import { isAsrEnvelope, type AsrEnvelope } from '@/lib/asr';
 import { getConsent, watchConsent } from '@/lib/consent';
-import { fromWebPage, handleMessages, type MessageMap } from '@/lib/messages';
+import { fromWebPage, handleMessages, withoutFolders, type MessageMap } from '@/lib/messages';
 import { hearTab } from '@/lib/on-device-host';
 import { askOffscreen, onSpeech } from '@/lib/on-device-client';
 import { installedSpeechPack, isPackInstalled, PICTURE_READER, VOICE_PACK } from '@/lib/packs';
@@ -31,9 +32,11 @@ export default defineBackground(() => {
   // Best effort: the browser may stop this worker when idle, which clears the cache.
   const cache = new LruCache<string, Promise<unknown>>(1000);
 
-  function cached<T>(key: string, load: () => Promise<T>): Promise<T> {
+  /** `characters`: how much text the answer costs, where a page's own subtitles are sent without a click. */
+  function cached<T>(key: string, load: () => Promise<T>, characters?: number): Promise<T> {
     const hit = cache.get(key) as Promise<T> | undefined;
     if (hit) return hit;
+    if (characters !== undefined) spend(characters);
     const pending = load().catch((error: unknown) => {
       cache.delete(key); // don't cache failures
       throw describeNetworkError(error);
@@ -99,14 +102,14 @@ export default defineBackground(() => {
       const context = usesContext ? `|${JSON.stringify([request.sentence ?? '', request.context ?? null])}` : '';
       const aiModel = settings.ai.provider === 'on-device' ? settings.ai.onDeviceModel : settings.ai.model;
       const key = `t|${settings.translator}|${settings.ai.provider}:${aiModel}|${request.from}>${request.to}|${request.text}${context}`;
-      return cached(key, async () => (await createTranslator()).translate(request));
+      return cached(key, async () => (await createTranslator()).translate(request), request.text.length);
     },
 
     async translateLines(request) {
       const [model, settings] = await Promise.all([createChatModel(), getSettings()]);
       if (!model) throw new Error('Choose an AI provider in Glossa’s settings to translate with AI.');
       const aiModel = settings.ai.provider === 'on-device' ? settings.ai.onDeviceModel : settings.ai.model;
-      return cached(`tl|${settings.ai.provider}:${aiModel}|${JSON.stringify(request)}`, () => new LlmTranslator(model).translateLines(request));
+      return cached(`tl|${settings.ai.provider}:${aiModel}|${JSON.stringify(request)}`, () => new LlmTranslator(model).translateLines(request), request.lines.join('').length);
     },
 
     lookup({ word, lang, to }) {
@@ -123,7 +126,7 @@ export default defineBackground(() => {
       const [model, settings] = await Promise.all([createChatModel(), getSettings()]);
       if (!model) throw new Error('Choose an AI provider in Glossa’s settings.');
       const key = `da|${model.name}|${settings.nativeLanguage}|${lang}|${word}`;
-      return cached(key, () => new LlmDictionary(model).lookup(word, lang, settings.nativeLanguage));
+      return cached(key, () => new LlmDictionary(model).lookup(word, lang, settings.nativeLanguage), word.length);
     },
 
     async findMoments(request) {
@@ -135,7 +138,7 @@ export default defineBackground(() => {
       const model = await createChatModel();
       if (!model) throw new Error('Choose an AI provider in Glossa’s settings to get explanations.');
       const key = `e|${model.name}|${JSON.stringify(request)}`;
-      return cached(key, () => new LlmExplainer(model).explain(request));
+      return cached(key, () => new LlmExplainer(model).explain(request), JSON.stringify(request).length);
     },
 
     async gloss(request) {
@@ -143,7 +146,7 @@ export default defineBackground(() => {
       if (!model) throw new Error('Choose an AI provider in Glossa’s settings.');
       const aiModel = settings.ai.provider === 'on-device' ? settings.ai.onDeviceModel : settings.ai.model;
       const key = `g|${settings.ai.provider}:${aiModel}|${request.from}>${request.to}|${JSON.stringify([request.before ?? '', request.chunks])}`;
-      return cached(key, () => new LlmGlosser(model).gloss(request));
+      return cached(key, () => new LlmGlosser(model).gloss(request), request.chunks.join('').length);
     },
 
     async testAi() {
@@ -196,7 +199,7 @@ export default defineBackground(() => {
       import.meta.env.FIREFOX ? translatorStatus(from, to) : { availability: 'unavailable', missingBytes: 0 },
     async translatorTranslate(request) {
       if (!import.meta.env.FIREFOX) throw new Error('Glossa’s own translator needs Firefox.');
-      return cached(`l|${request.from}>${request.to}|${JSON.stringify([request.text, request.sentence])}`, () => translateLocally(request));
+      return cached(`l|${request.from}>${request.to}|${JSON.stringify([request.text, request.sentence])}`, () => translateLocally(request), request.text.length);
     },
 
     async font({ name }) {
@@ -228,7 +231,9 @@ export default defineBackground(() => {
     readings: async ({ text, lang }) =>
       baseLanguage(lang) === 'zh' ? chineseReadings(text) : cached(`r|${text}`, () => askOffscreen({ type: 'readings', text })),
 
-    async speak({ text, lang }) {
+    async speak({ text: whole, lang }) {
+      // A line is far shorter; more would go on talking after its tab is closed.
+      const text = whole.slice(0, 1000);
       // Firefox: this is a page, with the system's voices.
       if (import.meta.env.FIREFOX && (await speak(text, lang))) return { spoken: true, pack: false };
       const pieces = packVoiceInput(text, lang);
@@ -320,7 +325,9 @@ export default defineBackground(() => {
   const passToTab = (message: AsrEnvelope) => {
     if (message.event.kind === 'loading') asrTab = message.tabId;
     else if (message.event.kind === 'stopped' || message.event.kind === 'error') asrTab = null;
-    void browser.tabs.sendMessage(message.tabId, message).catch(() => {});
+    const { event } = message;
+    const safe = event.kind === 'error' ? { ...message, event: { ...event, message: withoutFolders(event.message) } } : message;
+    void browser.tabs.sendMessage(message.tabId, safe).catch(() => {});
   };
   if (import.meta.env.FIREFOX) onSpeech(passToTab);
   browser.runtime.onMessage.addListener((message: unknown, sender) => {

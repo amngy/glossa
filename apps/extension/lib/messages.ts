@@ -114,6 +114,9 @@ function isEnvelope(message: unknown): message is Envelope {
   return typeof message === 'object' && message !== null && (message as Envelope).glossa === true;
 }
 
+/** Error texts of programs on the computer can name its folders, and so the viewer. Pages can read what Glossa shows. */
+export const withoutFolders = (text: string): string => text.replace(/(?:\b[a-z]:\\|\\\\|\/(?:home|users)\/)[^"'<>|\n]*/gi, '…');
+
 export async function sendMessage<T extends MessageType>(
   type: T,
   payload: MessageMap[T]['request'],
@@ -145,8 +148,10 @@ export function handleMessages(handlers: MessageHandlers, mayServePages: () => P
       return handler(message.payload, (sender as { tab?: { id?: number } }).tab?.id);
     }).then(
       (data) => sendResponse({ ok: true, data } satisfies Reply),
-      (error: unknown) =>
-        sendResponse({ ok: false, error: error instanceof Error ? error.message : String(error) } satisfies Reply),
+      (reason: unknown) => {
+        const error = reason instanceof Error ? reason.message : String(reason);
+        sendResponse({ ok: false, error: forPage ? withoutFolders(error) : error } satisfies Reply);
+      },
     );
     return true; // keeps the channel open for the async response
   });

@@ -81,6 +81,7 @@ async function fetchFile(file: TranslationModelFile, signal: AbortSignal, onByte
   for (let part = await reader.read(); !part.done; part = await reader.read()) {
     chunks.push(part.value);
     bytes += part.value.length;
+    if (bytes > file.bytes) break; // the check below refuses it
     onBytes(bytes);
   }
   const packed = new Blob(chunks);
