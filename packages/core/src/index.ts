@@ -46,6 +46,7 @@ export { withoutWeights } from './asr/onnx-weights';
 export { collapse, hearGaps, piecesToSegments, readTokens, transduce, type SpeechPiece, type TransducerNetworks } from './asr/parakeet';
 export { melPicture } from './asr/mel';
 export { VOICE_FRAME, VoiceDetector } from './asr/voice';
+export { KeptAudio } from './asr/kept-audio';
 export { ReadinessGate, type ReadinessAction, type ReadinessOptions } from './asr/readiness';
 export { isWebmInit, WebmDemuxer, type WebmFrame, type WebmTrack } from './asr/webm';
 export { isMp4Init, Mp4Demuxer, type Mp4Frame, type Mp4Track } from './asr/mp4';
