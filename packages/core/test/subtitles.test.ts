@@ -3,6 +3,7 @@ import {
   cleanCueText,
   findActiveCueIndex,
   findBestOverlap,
+  overlappingText,
   findCueIndexAtOrBefore,
   nextCueChange,
   parseTextSubtitles,
@@ -205,5 +206,18 @@ describe('cue lookup', () => {
     expect(findBestOverlap(translation, 3, 4)?.text).toBe('B');
     expect(findBestOverlap(translation, 4, 6)?.text).toBe('C');
     expect(findBestOverlap(translation, 10, 11)).toBeUndefined();
+  });
+});
+
+describe('overlappingText', () => {
+  const written = [
+    { start: 0, end: 2, text: 'One.' },
+    { start: 2, end: 4, text: 'Two.' },
+    { start: 4, end: 12, text: 'A long one.' },
+  ];
+  it('joins the lines that lie mostly in the span, and falls back to the best overlap', () => {
+    expect(overlappingText(written, 0.5, 4.2)).toBe('One. Two.');
+    expect(overlappingText(written, 5, 7)).toBe('A long one.');
+    expect(overlappingText(written, 20, 22)).toBeUndefined();
   });
 });

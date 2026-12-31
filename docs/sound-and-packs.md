@@ -36,6 +36,8 @@ while Glossa was installed or updated is reloaded once before it starts.
 - A line is about two rows at most. When someone talks on without a pause, it's cut at a full stop or comma, or else
   before a word such as "and" or "but".
 - It makes mistakes. Use the pack made for your language if there is one.
+- On YouTube and other sites, subtitles someone wrote in your language stay under the transcribed lines as their
+  translation, instead of a machine translation. Where they don't cover a line, your translator fills in.
 - It runs on your computer. Nothing is sent anywhere and the sound isn't saved. A slow computer may fall behind
   and skip parts.
 - On YouTube, the lines of your last 30 videos are kept in the browser, so they're there when you come back.

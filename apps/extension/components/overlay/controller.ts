@@ -17,6 +17,7 @@ import {
   baseLanguage,
   findActiveCueIndex,
   findBestOverlap,
+  overlappingText,
   findCueIndexAtOrBefore,
   formatWebVtt,
   isBrowserTranslatorSupported,
@@ -74,8 +75,13 @@ const CLOCK_INTERVAL_MS = 250;
 const REPLAY_MARGIN = 1;
 
 const TRANSLATION_DISPLAY_ORDER: TranslationDisplay[] = ['show', 'blur', 'hide'];
-/** While paused, keep showing a line this many seconds after it ends. */
+/**
+ * A line stays on screen this many seconds after it ends, or until the next one, to leave time to read it and point
+ * at a word. The same while paused: pointing at the subtitles pauses the video, which mustn't change what's shown.
+ */
 const LINGER_SECONDS = 2;
+/** A line being spoken gets the video's subtitles of the last this many seconds. */
+const LIVE_SUBTITLE_SECONDS = 2;
 /** Recognised lines arrive after they're spoken, so the last one stays up this long, until the next is heard. */
 const TRANSCRIPT_LINGER_SECONDS = 4;
 const LISTENING_NOTICE = 'Listening. Lines show up a few seconds after they’re spoken.';
@@ -699,6 +705,13 @@ export abstract class SubtitleController {
 
   private async translateLive(text: string, clicked = false): Promise<unknown> {
     const { track, settings } = this.store.get();
+    const written = this.subtitlesUnderTranscript();
+    if (written && this.video) {
+      // What the video's subtitles say now, instead of translating the unfinished line.
+      const now = this.time(this.video);
+      const value = overlappingText(written.cues, now - LIVE_SUBTITLE_SECONDS, now);
+      if (value) return this.setLineTranslation(LIVE_INDEX, { state: 'done', value, covers: text });
+    }
     if (!track || !settings.enabled || !this.hasTranslator() || settings.translationDisplay === 'hide' || baseLanguage(track.lang) === baseLanguage(settings.nativeLanguage)) {
       return;
     }
@@ -1108,10 +1121,12 @@ export abstract class SubtitleController {
     const cues = state.track?.cues ?? [];
     const lineIndex = findCueIndexAtOrBefore(cues, time);
     let display = findActiveCueIndex(cues, time);
-    const linger = state.trackKey === TRANSCRIPT_KEY && this.transcribing ? TRANSCRIPT_LINGER_SECONDS : video.paused ? LINGER_SECONDS : 0;
+    const heardLive = state.trackKey === TRANSCRIPT_KEY && this.transcribing;
+    // A line read from the picture ends when the picture no longer shows it: its words would lie over nothing.
+    const linger = heardLive ? TRANSCRIPT_LINGER_SECONDS : state.trackKey === PICTURE_KEY ? 0 : LINGER_SECONDS;
     if (display === -1 && lineIndex !== -1) {
       // A slow computer can recognise the last line so late that its time is over: it's shown from then on.
-      const late = linger > 0 && lineIndex === cues.length - 1 && state.trackKey === TRANSCRIPT_KEY && time >= this.lineArrived;
+      const late = heardLive && lineIndex === cues.length - 1 && time >= this.lineArrived;
       if (time - (late ? Math.max(cues[lineIndex]!.end, this.lineArrived) : cues[lineIndex]!.end) < linger) display = lineIndex;
     }
     if (display === state.displayIndex && lineIndex === state.lineIndex) return;
@@ -1456,8 +1471,15 @@ export abstract class SubtitleController {
    * so someone who chose an AI model or DeepL gets that instead, with the track shown while it loads.
    */
   prefersOwnTranslator(): boolean {
+    // Under transcribed lines, the video's own subtitles are what a person wrote for this sound.
+    if (this.subtitlesUnderTranscript()) return false;
     const { translator } = this.store.get().settings;
     return translator === 'ai' || translator === 'deepl';
+  }
+
+  private subtitlesUnderTranscript(): SubtitleTrack | undefined {
+    const { trackKey, translationTrack } = this.store.get();
+    return trackKey === TRANSCRIPT_KEY ? translationTrack : undefined;
   }
 
   /** Translation of a line from the translated track, if there is one. */
@@ -1465,6 +1487,7 @@ export abstract class SubtitleController {
     const { track, translationTrack } = this.store.get();
     const cue = track?.cues[index];
     if (!cue || !translationTrack) return undefined;
+    if (this.subtitlesUnderTranscript()) return overlappingText(translationTrack.cues, cue.start, cue.end);
     return findBestOverlap(translationTrack.cues, cue.start, cue.end)?.text;
   }
 
@@ -1923,6 +1946,11 @@ export abstract class SubtitleController {
   playFromAsk(index: number): void {
     this.closeAsk(false);
     this.jumpToLine(index);
+  }
+
+  /** What the video is called, for a question about it. */
+  videoTitle(): string {
+    return this.source(0).title;
   }
 
   /** Where the viewer is, in the lines' time. */

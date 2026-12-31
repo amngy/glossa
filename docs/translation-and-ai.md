@@ -13,7 +13,7 @@ Used for word cards and for lines.
 | Option | Cost | What to know |
 | --- | --- | --- |
 | **Built in** (default) | Free | On your computer. Chrome and Edge 138+ use the browser's translator. Firefox, LibreWolf and the [desktop app](../apps/desktop/README.md#the-built-in-translator) use Mozilla's models (about 55 languages, 11 to 50 MB each, once). |
-| [DeepL](https://www.deepl.com/pro-api) | Free up to 500k characters a month | Better. Needs an API key. |
+| [DeepL](https://www.deepl.com/pro-api) | First 1 million characters free, once; then paid. An older API Free key has 500k a month | Better. Needs an API key. |
 | [LibreTranslate](https://libretranslate.com) | Free if you host it | `docker run -p 5000:5000 libretranslate/libretranslate` |
 | AI model | Depends | The model you set up below. Best with slang and context. |
 
@@ -35,6 +35,8 @@ An AI model explains a word or line in context. It also sees the lines around it
 | **ChatGPT, Gemini, DeepSeek, Mistral, Groq, OpenRouter** | Mostly pay per use | Paste an API key from the service. A ChatGPT subscription doesn't include one. |
 | **Gemma, run by Glossa** | Free, on your computer | Desktop app only. A one-time download of 4.2 GB, best with a graphics card ([more](../apps/desktop/README.md#gemma-on-your-pc)). |
 | **Ollama or LM Studio** | Free, on your computer | Press **Find my models**. We recommend `gemma4:e4b`, or `qwen3.5:4b` on a weaker machine. |
+
+A [question about the video](features.md) sends all lines so far: with Claude, up to about 5 cents at the end of a film.
 
 Small models make mistakes, so treat their explanations as hints. [How we tested models](model-tests.md).
 

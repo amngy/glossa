@@ -116,7 +116,7 @@ export function TranslationSection({ settings, secrets, change, changeSecret, sa
               label="DeepL API key"
               hint={
                 <>
-                  Free for 500,000 characters a month.{' '}
+                  New accounts get 1,000,000 characters free, once. An older API Free key has 500,000 a month.{' '}
                   <a href="https://www.deepl.com/your-account/keys" target="_blank" rel="noreferrer noopener">
                     Get a key from deepl.com
                   </a>
@@ -224,7 +224,7 @@ export function AiSection({ settings, secrets, change, changeSecret, saved, gemm
             changeAi({ provider: 'openai-compatible', ...FIRST_SERVICE });
           }}
           title="With an online service"
-          description="ChatGPT, Claude, Gemini and others. You need a key from the service, and most charge per use. The word and the lines around it are sent there."
+          description="ChatGPT, Claude, Gemini and others. You need a key from the service, and most charge per use. The word and the lines around it are sent there; for a question about a video, its lines so far and its title."
         >
           <AiServiceSetup
             ai={ai}
