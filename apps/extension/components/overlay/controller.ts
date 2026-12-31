@@ -1909,6 +1909,11 @@ export abstract class SubtitleController {
     this.jumpToLine(index);
   }
 
+  /** What the video is called, for a question about it. */
+  videoTitle(): string {
+    return this.source(0).title;
+  }
+
   /** Where the viewer is, in the lines' time. */
   now(): number {
     return this.video ? this.time(this.video) : 0;

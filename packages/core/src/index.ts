@@ -62,7 +62,7 @@ export {
 } from './asr/companion';
 
 export * from './providers/types';
-export { ASK_SYSTEM_PROMPT, askDestination, findMoments, linesForQuestion, parseLineNumbers, type MomentsRequest } from './providers/ask';
+export { ASK_SYSTEM_PROMPT, answerRoom, askDestination, askVideo, findMoments, linesForQuestion, parseLineNumbers, type AnswerRequest, type MomentsRequest, type VideoAnswer } from './providers/ask';
 export { WiktionaryDictionary, parseWiktionaryResponse } from './providers/wiktionary';
 export { parseWiktionaryPage, wiktionaryEdition } from './providers/wiktionary-editions';
 export { LlmDictionary, parseDictionaryReply } from './providers/llm-dictionary';

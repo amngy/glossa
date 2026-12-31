@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { askDestination, findMoments, linesForQuestion, parseLineNumbers } from './ask';
-import type { ChatModel } from './types';
+import { answerRoom, askDestination, askVideo, findMoments, linesForQuestion, parseLineNumbers } from './ask';
+import { ASK_SYSTEM_PROMPT } from './ask';
+import { ProviderError, type ChatModel } from './types';
 
 const filler = Array.from({ length: 300 }, (_, i) => `Nothing much happens on this quiet day number ${i}.`);
 
@@ -64,5 +65,54 @@ describe('askDestination', () => {
   it('is null when there is nowhere to name', () => {
     for (const settings of [{ provider: 'none' }, { model: '' }, { baseUrl: '' }, { baseUrl: 'localhost:11434/v1' }, { baseUrl: 'example.com/v1' }])
       expect(askDestination({ ...ai, ...settings })).toBeNull();
+  });
+});
+
+describe('askVideo', () => {
+  const cues = [
+    { start: 0, end: 2, text: 'My sister is called Marta.' },
+    { start: 3, end: 5, text: 'She left in the summer.' },
+    { start: 60, end: 62, text: 'Marta was never my sister.' },
+  ];
+  const request = { question: 'Who is Marta?', cues, now: 10, lang: 'en', answerIn: 'de', title: 'Home' };
+  const fake = (answer: () => string) => {
+    const prompts: { system: string; prompt: string; cached: string }[] = [];
+    const model: ChatModel = {
+      name: 'fake',
+      async complete(system, prompt, options) {
+        prompts.push({ system, prompt, cached: prompt.slice(0, options?.cacheUpTo ?? 0) });
+        return system === ASK_SYSTEM_PROMPT ? '1' : answer();
+      },
+    };
+    return { model, prompts };
+  };
+
+  it('writes an answer from the lines so far and the title, and marks them to be cached', async () => {
+    const { model, prompts } = fake(() => ' Die Schwester. ');
+    expect(await askVideo(model, request, 1000)).toEqual({ found: [0], answer: 'Die Schwester.' });
+    const written = prompts.find(({ system }) => system !== ASK_SYSTEM_PROMPT)!;
+    expect(written.system).toContain('German');
+    expect(written.cached).toContain('Video title: Home');
+    expect(written.cached).toContain('She left');
+    expect(written.cached).not.toContain('Question');
+    expect(written.prompt).not.toContain('never my sister');
+  });
+  it('only finds lines where this AI writes nothing', async () => {
+    const { model, prompts } = fake(() => 'no');
+    expect(await askVideo(model, request, 0)).toEqual({ found: [0] });
+    expect(prompts).toHaveLength(1);
+  });
+  it('writes nothing rather than answer from a part of the lines', async () => {
+    const { model } = fake(() => 'no');
+    expect(await askVideo(model, request, 5)).toEqual({ found: [0], tooLong: true });
+    const small = fake(() => {
+      throw new ProviderError('The request exceeds the available context size.', 400);
+    });
+    expect(await askVideo(small.model, request, 1000)).toEqual({ found: [0], tooLong: true });
+  });
+  it('gives Ollama less than Claude, and on-device models nothing to write', () => {
+    expect(answerRoom({ provider: 'openai-compatible', baseUrl: 'http://localhost:11434/v1' })).toBeLessThan(3000);
+    expect(answerRoom({ provider: 'anthropic', baseUrl: '' })).toBeGreaterThan(100_000);
+    expect(answerRoom({ provider: 'on-device', baseUrl: '' })).toBe(0);
   });
 });

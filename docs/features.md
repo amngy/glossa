@@ -17,8 +17,11 @@
   still to come are blurred until you hover, so nothing is given away.
 - **Ask the video** (the speech-bubble button). "What did I miss?" shows what was said in the last two minutes. With
   an [AI model](translation-and-ai.md) you can also ask your own question, such as "Who is she again?", and get the
-  lines that may answer it, each with a button to play it again. Glossa writes no answer of its own, and reads no
-  line past where you are. In the desktop app it's at the top of the history.
+  lines that may answer it, each with a button to play it again. With Claude or a server of your choice, a short
+  written answer comes first. It can be wrong; small models are wrong more often (in our tests Sonnet was best).
+  With a model that Glossa runs itself or the browser's own, you get the lines only. No line past where you are is
+  read. If a video is too long for the server (with Ollama after a few minutes), you get the lines only. In the
+  desktop app it's at the top of the history.
 - **Saved words.** Star a word and it stays highlighted in later videos. Mark the ones you know. Settings can also
   underline every word that's new to you.
 - **Readings (optional).** Pinyin for Chinese; furigana or romaji for Japanese, with the

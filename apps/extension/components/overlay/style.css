@@ -1142,6 +1142,11 @@ rt {
   cursor: default;
 }
 
+.glossa-ask-written {
+  margin: 10px 0 0;
+  white-space: pre-line;
+}
+
 .glossa-ask-note,
 .glossa-ask-foot {
   margin: 8px 0 4px;

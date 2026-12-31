@@ -107,6 +107,11 @@ export interface ChatOptions {
   languages?: ChatLanguages;
   /** Sampling temperature, for backends that take one. Low values keep translations faithful. */
   temperature?: number;
+  /**
+   * The first so many characters of the prompt are sent again with the next request. Services that charge less for
+   * text they've seen (Claude) are told to keep it.
+   */
+  cacheUpTo?: number;
 }
 
 /** Minimal text-in/text-out interface implemented by each LLM backend. */

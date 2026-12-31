@@ -1,13 +1,14 @@
 import type { Cue } from '../subtitles/types';
 import { stripThinking } from './llm';
+import { languageName } from '../text/language';
 import { DEFAULT_ANTHROPIC_MODEL } from './defaults';
-import { normalizeOpenAIBaseUrl } from './openai-compatible';
-import type { ChatModel } from './types';
+import { normalizeOpenAIBaseUrl, ollamaApiRoot } from './openai-compatible';
+import { ProviderError, type ChatModel } from './types';
 
 /**
- * Ask the video (#240): the model only says which lines answer a question, and the viewer is shown those lines.
- * A small model finds the right lines far more reliably than it explains them, and this way it can't claim
- * anything the video didn't say.
+ * Ask the video (#240): the model says which lines answer a question, and the viewer is shown those lines. A small
+ * model on the viewer's computer only does that: it finds the right lines far more reliably than it explains them.
+ * Claude and servers of the viewer's choice also write a short answer above them (#254).
  */
 export const ASK_SYSTEM_PROMPT =
   'You find lines in subtitles. The lines are numbered. Reply only with the numbers of the one to four lines that best help the viewer answer the question themselves, separated by commas. If no line helps, reply: none.';
@@ -84,6 +85,72 @@ export interface MomentsRequest {
   lang: string;
   /** Translations of `cues`, where there are some: names in the question are looked for in them too. */
   also?: readonly string[];
+}
+
+/**
+ * How many tokens of lines a written answer may be asked about, or 0 if this AI only points at lines. Ollama is asked
+ * for 4,096 tokens a request (openai-compatible.ts), which instructions and reply share. Other servers don't say what
+ * they take, so it's tried.
+ */
+export function answerRoom({ provider, baseUrl }: { provider: string; baseUrl: string }): number {
+  if (provider === 'anthropic') return 150_000;
+  if (provider !== 'openai-compatible') return 0;
+  return ollamaApiRoot(baseUrl) ? 2600 : 100_000;
+}
+
+const answerPrompt = (answerIn: string, titled: boolean) =>
+  "You are the viewer's friend who has been watching the same video and paid attention. They lost track and ask you about it. " +
+  'You only have the subtitles up to the moment they are at: one line per subtitle, several people talking, with no speaker names. ' +
+  'A name inside a line is usually the person being spoken to or spoken about, not the one speaking. ' +
+  'Use the whole conversation around a line to work out who is who. ' +
+  `Answer in ${languageName(answerIn)}, in one or two short, plain sentences. If the lines do not tell, say that the video hasn't said yet. ` +
+  `Never guess and never use anything that is not in the lines${titled ? " or the video's title" : ''}. ` +
+  'If they ask what the video is about, say what there is to go on so far.';
+
+export interface AnswerRequest extends MomentsRequest {
+  /** The video's title, which the viewer can see too. */
+  title?: string;
+  /** Language to write the answer in. */
+  answerIn: string;
+}
+
+export interface VideoAnswer {
+  /** As `findMoments` gives them. */
+  found: number[];
+  /** Written by the AI, where it writes answers. */
+  answer?: string;
+  /** There are more lines than this AI can take at once, so nothing was written. */
+  tooLong?: boolean;
+}
+
+async function writeAnswer(model: ChatModel, request: AnswerRequest, room: number, signal?: AbortSignal): Promise<Omit<VideoAnswer, 'found'>> {
+  const { cues, now, lang, answerIn } = request;
+  const question = request.question.trim().slice(0, LONGEST_QUESTION);
+  const lines = cues.filter((cue) => cue.start <= now).map((cue) => cue.text.replace(/\s+/g, ' '));
+  if (lines.length === 0 || !question) return {};
+  // Never a part of them: the answer would say "not yet" about something that was said.
+  if (lines.reduce((sum, line) => sum + tokens(line), 0) > room) return { tooLong: true };
+  const title = request.title?.trim().slice(0, 200);
+  const before = `${title ? `Video title: ${title}\n\n` : ''}Subtitles so far:\n${lines.join('\n')}`;
+  try {
+    const reply = await model.complete(answerPrompt(answerIn, !!title), `${before}\n\nQuestion: ${question}`, {
+      signal,
+      languages: { input: [lang], output: answerIn },
+      temperature: 0,
+      cacheUpTo: before.length,
+    });
+    return { answer: stripThinking(reply).trim() };
+  } catch (error) {
+    // A server with a small context says so in its own words.
+    if (error instanceof ProviderError && /context|too long|too many tokens|maximum.*tokens/i.test(error.message)) return { tooLong: true };
+    throw error;
+  }
+}
+
+/** The lines that may answer the question, and a written answer if there's `room` for this AI to give one. */
+export async function askVideo(model: ChatModel, request: AnswerRequest, room: number, signal?: AbortSignal): Promise<VideoAnswer> {
+  const [found, written] = await Promise.all([findMoments(model, request, signal), room ? writeAnswer(model, request, room, signal) : {}]);
+  return { found, ...written };
 }
 
 /** The places in `cues` of the lines that may answer the question, earliest first. None if the model finds none. */

@@ -1,4 +1,4 @@
-import { askDestination, linesForQuestion, type Cue } from '@glossa/core';
+import { answerRoom, askDestination, linesForQuestion, type Cue } from '@glossa/core';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { sendMessage } from '@/lib/messages';
 import type { Settings } from '@/lib/settings';
@@ -11,7 +11,15 @@ const MISSED_SECONDS = 120;
 type Answer =
   | { state: 'idle' | 'loading' }
   | { state: 'error'; message: string }
-  | { state: 'done'; rows: AnswerRow[]; missed: boolean; /** Not all lines so far fitted into the question. */ partly?: boolean };
+  | {
+      state: 'done';
+      rows: AnswerRow[];
+      missed: boolean;
+      /** Not all lines so far fitted into the question. */
+      partly?: boolean;
+      written?: string;
+      tooLong?: boolean;
+    };
 
 interface AnswerRow {
   cue: Cue;
@@ -33,12 +41,13 @@ export function missedLines(cues: readonly Cue[], now: number): number[] {
 }
 
 /**
- * Ask the video (#240): a question, answered with the lines that may help. Glossa writes nothing itself, so it
- * can't claim anything the video didn't say, and only lines up to where the viewer is are looked at.
+ * Ask the video (#240): a question, answered with the lines that may help and, from Claude or a server, a few written
+ * sentences above them (#254). Only lines up to where the viewer is are looked at.
  */
 export function AskPanel({
   cues,
   lang,
+  title,
   now,
   settings,
   timeOf,
@@ -49,6 +58,8 @@ export function AskPanel({
 }: {
   cues: readonly Cue[];
   lang: string;
+  /** The video's title, for written answers. */
+  title?: string;
   /** Where the viewer is, in the cues' time. */
   now: () => number;
   settings: Settings;
@@ -66,6 +77,7 @@ export function AskPanel({
   const asked = useRef(0);
   const { provider } = settings.ai;
   const destination = askDestination(settings.ai);
+  const writes = answerRoom(settings.ai) > 0;
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
     if (autoFocus) (form.current?.querySelector('input') ?? form.current?.querySelector('button'))?.focus({ preventScroll: true });
@@ -81,8 +93,9 @@ export function AskPanel({
     // A question in the viewer's own language names things as the translations do.
     const also = seen.map((_, i) => translationOf(i) ?? '');
     const partly = linesForQuestion(question, seen.map((cue) => cue.text), lang, also).length < seen.length;
-    sendMessage('findMoments', { question, cues: seen, now: until, lang, also }).then(
-      (found) => id === asked.current && setAnswer({ state: 'done', rows: withNeighbours(seen, found), missed: false, partly }),
+    sendMessage('askVideo', { question, cues: seen, now: until, lang, also, title }).then(
+      ({ found, answer: written, tooLong }) =>
+        id === asked.current && setAnswer({ state: 'done', rows: withNeighbours(seen, found), missed: false, partly, written, tooLong }),
       (error: unknown) => id === asked.current && setAnswer({ state: 'error', message: errorMessage(error) }),
     );
   };
@@ -129,9 +142,24 @@ export function AskPanel({
         {answer.state === 'error' && <p class="glossa-ask-note">{answer.message}</p>}
         {answer.state === 'done' && (
           <>
-            <p class="glossa-ask-note">
-              {answer.rows.length === 0 ? (answer.missed ? 'Nothing was said in the last two minutes.' : answer.partly ? 'Nothing found in the lines searched. A video this long can’t be searched whole.' : 'No line so far seems to say.') : answer.missed ? 'The last two minutes' : 'Lines that may help'}
-            </p>
+            {answer.written && (
+              <>
+                <p class="glossa-ask-written" lang={settings.nativeLanguage}>
+                  {answer.written}
+                </p>
+                <p class="glossa-ask-note">Written by AI, so it can be wrong.</p>
+              </>
+            )}
+            {answer.tooLong && <p class="glossa-ask-note">There are too many lines for this AI to write an answer from.</p>}
+            {answer.rows.length > 0 ? (
+              <p class="glossa-ask-note">{answer.missed ? 'The last two minutes' : 'Lines that may help'}</p>
+            ) : (
+              !answer.written && (
+                <p class="glossa-ask-note">
+                  {answer.missed ? 'Nothing was said in the last two minutes.' : answer.partly ? 'Nothing found in the lines searched. A video this long can’t be searched whole.' : 'No line so far seems to say.'}
+                </p>
+              )
+            )}
             <ol class="glossa-ask-lines">
               {answer.rows.map(({ cue, picked, gap }) => {
                 // Lines can be added while the answer shows, so its place is looked up.
@@ -158,7 +186,7 @@ export function AskPanel({
       </div>
       <p class="glossa-ask-foot">
         From the lines up to where you are.
-        {destination && ` Your question and lines go to ${destination}.`}
+        {destination && ` ${writes && title ? 'Your question, the lines and the video’s title' : 'Your question and lines'} go to ${destination}.`}
         {destination === '' && ' Your question and lines stay on this computer.'}
       </p>
     </>
