@@ -1,4 +1,4 @@
-import { ChangeWatch, edgeMask, subtitleIn, type FoundRow, type PictureText } from '@glossa/core';
+import { ChangeWatch, edgeMask, subtitleIn, titleIn, type FoundRow, type PictureText } from '@glossa/core';
 import type { VideoBox } from '@/components/overlay/state';
 
 /** How often the picture is looked at. Looking is cheap; reading only follows a change. */
@@ -9,8 +9,12 @@ const BAND = 0.4;
 const MASK_WIDTH = 320;
 /** The picture is read at this width at most. */
 const READ_WIDTH = 960;
+/** A whole frame, read for titles only, needs less: their letters are large. */
+const TITLE_WIDTH = 640;
 /** After this many readings without a line, the whole band is looked at again. */
 const EMPTY_BEFORE_WIDENING = 3;
+
+type Strip = { top: number; height: number };
 
 export interface PictureSink {
   read(image: string): Promise<FoundRow[]>;
@@ -30,11 +34,14 @@ function pictureRect(video: HTMLVideoElement): VideoBox {
   return { left: Math.round(box.left + (box.width - width) / 2), top: Math.round(box.top + (box.height - height) / 2), width: Math.round(width), height: Math.round(height) };
 }
 
-/** Watches the lower part of a video's frames and reads the subtitles that are part of the picture. */
+/** Watches a video's frames and reads the subtitles in their lower part, and large titles anywhere. */
 export class PictureReader {
   private readonly timer: number;
   private readonly watch = new ChangeWatch();
+  /** Watches the whole frame, for titles. */
+  private readonly titleWatch = new ChangeWatch();
   private readonly mask = document.createElement('canvas');
+  private readonly titleMask = document.createElement('canvas');
   private readonly crop = document.createElement('canvas');
   /** The part of the frame that's watched, from the top, in fractions of its height. */
   private strip = { top: 1 - BAND, height: BAND };
@@ -44,6 +51,8 @@ export class PictureReader {
   private reading = false;
   private stopped = false;
   private lastTime = 0;
+  /** What the line now shown is, if there is one. */
+  private shown: 'subtitle' | 'title' | null = null;
   /** The video's time at each look since the last reading, by when that was. */
   private times: { at: number; time: number }[] = [];
 
@@ -74,56 +83,81 @@ export class PictureReader {
     if (Math.abs(time - this.lastTime) > 1) {
       this.sink.line(this.lastTime, null);
       this.watch.reset();
+      this.titleWatch.reset();
       this.times = [];
       this.goneAt = null;
+      this.shown = null;
     }
     this.lastTime = time;
 
     const at = performance.now();
     this.times.push({ at, time });
     if (this.times.length > 20) this.times.shift();
-    let since: number | null;
+    let since: number | null = null;
+    let whole = false;
+    let strip = { ...this.strip };
     try {
-      const width = MASK_WIDTH;
-      const height = Math.min(4 * MASK_WIDTH, Math.max(8, Math.round((width * video.videoHeight * this.strip.height) / video.videoWidth)));
-      const context = this.draw(this.mask, video, width, height);
-      since = this.watch.look(edgeMask(context.getImageData(0, 0, width, height)), at);
+      // A subtitle is watched for in the lower part, a title in the whole frame; a line that's shown, only where it is.
+      if (this.shown !== 'title') since = this.watch.look(this.edges(this.mask, video, strip), at);
+      if (since === null && this.shown !== 'subtitle') {
+        strip = { top: 0, height: 1 };
+        since = this.titleWatch.look(this.edges(this.titleMask, video, strip), at);
+        whole = since !== null;
+      }
       if (since === null) return;
-      const readWidth = Math.min(READ_WIDTH, video.videoWidth);
-      this.draw(this.crop, video, readWidth, Math.min(2 * READ_WIDTH, Math.max(32, Math.round((readWidth * video.videoHeight * this.strip.height) / video.videoWidth))));
+      const readWidth = Math.min(whole ? TITLE_WIDTH : READ_WIDTH, video.videoWidth);
+      this.draw(this.crop, video, strip, readWidth, Math.min(2 * READ_WIDTH, Math.max(32, Math.round((readWidth * video.videoHeight * strip.height) / video.videoWidth))));
     } catch {
       this.sink.problem('This site doesn’t let Glossa see the video’s picture.');
       this.stop();
       return;
     }
     const changed = this.times.find((entry) => entry.at >= since)?.time ?? time;
-    void this.read(this.crop.toDataURL('image/png'), { ...this.strip }, changed);
+    void this.read(this.crop.toDataURL('image/png'), strip, changed, whole);
   }
 
-  private draw(canvas: HTMLCanvasElement, video: HTMLVideoElement, width: number, height: number): CanvasRenderingContext2D {
+  private edges(canvas: HTMLCanvasElement, video: HTMLVideoElement, strip: Strip): Uint8Array {
+    const width = MASK_WIDTH;
+    const height = Math.min(4 * MASK_WIDTH, Math.max(8, Math.round((width * video.videoHeight * strip.height) / video.videoWidth)));
+    return edgeMask(this.draw(canvas, video, strip, width, height).getImageData(0, 0, width, height));
+  }
+
+  private draw(canvas: HTMLCanvasElement, video: HTMLVideoElement, strip: Strip, width: number, height: number): CanvasRenderingContext2D {
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
-    const context = canvas.getContext('2d', { willReadFrequently: canvas === this.mask })!;
-    context.drawImage(video, 0, this.strip.top * video.videoHeight, video.videoWidth, this.strip.height * video.videoHeight, 0, 0, width, height);
+    const context = canvas.getContext('2d', { willReadFrequently: canvas !== this.crop })!;
+    context.drawImage(video, 0, strip.top * video.videoHeight, video.videoWidth, strip.height * video.videoHeight, 0, 0, width, height);
     return context;
   }
 
-  private async read(image: string, strip: { top: number; height: number }, time: number): Promise<void> {
+  private async read(image: string, strip: Strip, time: number, whole: boolean): Promise<void> {
     this.reading = true;
     try {
       const rows = await this.sink.read(image);
       if (this.stopped) return;
-      const found = subtitleIn(rows.map((row) => ({ ...row, box: { ...row.box, y: strip.top + row.box.y * strip.height, height: row.box.height * strip.height } })));
+      const placed = rows.map((row) => ({ ...row, box: { ...row.box, y: strip.top + row.box.y * strip.height, height: row.box.height * strip.height } }));
+      let found = whole ? titleIn(placed) : subtitleIn(placed);
+      // A subtitle that follows a title is in the frame just read: shown right away, without a second look.
+      if (!found && whole && this.shown === 'title') {
+        found = subtitleIn(placed.filter((row) => row.box.y >= 1 - BAND));
+        whole = !found;
+      }
+      // Most whole frames have no title, which says nothing about the lower part.
+      if (!found && whole && this.shown === null) return;
       // One reading without a line may be a miss, which would take a line away that's still there: look again.
       if (!found && this.goneAt === null) {
         this.goneAt = time;
-        this.watch.reset();
+        (whole ? this.titleWatch : this.watch).reset();
         return;
       }
       this.sink.line(found ? time : this.goneAt!, found);
       this.goneAt = null;
-      if (found) this.narrow(found);
-      else if (++this.empty >= EMPTY_BEFORE_WIDENING && this.strip.height < BAND) this.widen();
+      const titleGone = !found && this.shown === 'title';
+      this.shown = found ? (whole ? 'title' : 'subtitle') : null;
+      if (titleGone) this.watch.reset();
+      if (found) {
+        if (!whole) this.narrow(found);
+      } else if (++this.empty >= EMPTY_BEFORE_WIDENING && this.strip.height < BAND) this.widen();
     } catch (error) {
       if (!this.stopped) this.sink.problem(error instanceof Error ? error.message : String(error));
       this.stop();

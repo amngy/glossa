@@ -44,6 +44,16 @@ export function subtitleIn(found: readonly FoundRow[]): PictureText | null {
   return { text, rows: placed };
 }
 
+/** Text this high, as a fraction of the frame, is a title: signs, captions and logos are smaller. */
+const TITLE = 0.15;
+/** A title is looked for in the whole moving picture, where shapes pass for letters more easily. */
+const SURE_TITLE = 0.8;
+
+/** A title among the rows read in a whole frame: very large text, wherever it is. */
+export function titleIn(found: readonly FoundRow[]): PictureText | null {
+  return subtitleIn(found.filter((row) => row.box.height >= TITLE && row.score >= SURE_TITLE && [...row.text].length > 1));
+}
+
 /** Whether two readings are the same line, give or take a misread mark. */
 export function sameLine(a: string, b: string): boolean {
   if (a === b) return true;

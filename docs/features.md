@@ -26,8 +26,9 @@
 - **No subtitles? (optional)** Glossa can write them [from the video's sound](sound-and-packs.md#subtitles-from-sound).
 - **Subtitles in the picture (optional).** For videos where the subtitles are part of the image: with the subtitle
   reader pack (31 MB, Settings → Videos without subtitles), pick **Text in the picture**. Glossa reads each new line
-  on your computer, makes the words in the video clickable and shows the translation above them. It looks at the
-  lower part of the frame and knows Japanese, Chinese and languages in Latin letters, not Korean. Protected streams
+  on your computer, makes the words in the video clickable and shows the translation above them. It looks for
+  subtitles in the lower part of the frame and for large titles (text at least 15 % of the frame high) anywhere; signs
+  and logos are smaller and left alone. It knows Japanese, Chinese and languages in Latin letters, not Korean. Protected streams
   (Netflix, Disney+) give black frames, so there is nothing to read there.
 - **Private.** No account, server or tracking. [What is sent, and where](privacy.md#privacy).
 
