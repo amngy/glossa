@@ -116,7 +116,7 @@ export function TranslationSection({ settings, secrets, change, changeSecret, sa
               label="DeepL API key"
               hint={
                 <>
-                  Free for 500,000 characters a month.{' '}
+                  New accounts get 1,000,000 characters free, once. An older API Free key has 500,000 a month.{' '}
                   <a href="https://www.deepl.com/your-account/keys" target="_blank" rel="noreferrer noopener">
                     Get a key from deepl.com
                   </a>
