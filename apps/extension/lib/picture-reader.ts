@@ -13,6 +13,8 @@ const READ_WIDTH = 960;
 const TITLE_WIDTH = 640;
 /** All the text of a paused frame is read at this width at most: some of it is small. */
 const PAGE_WIDTH = 1280;
+/** Paused this long, the whole frame is read; before that the line in it is read first. */
+const PAUSED_MS = 500;
 /** After this many readings without a line, the whole band is looked at again. */
 const EMPTY_BEFORE_WIDENING = 3;
 
@@ -57,6 +59,9 @@ export class PictureReader {
   private lastTime = 0;
   /** The video's time of the paused frame that was read, or is being read. */
   private pageAt: number | null = null;
+  private paging = false;
+  /** Where the video is paused and since when, by the clock. */
+  private still: { time: number; since: number } | null = null;
   /** What the line now shown is, if there is one. */
   private shown: 'subtitle' | 'title' | null = null;
   /** The video's time at each look since the last reading, by when that was. */
@@ -117,8 +122,10 @@ export class PictureReader {
       if (whole) strip = { top: 0, height: 1 };
       // Not looked at under a subtitle, so it starts over afterwards: an old change would date a title too early.
       if (this.shown === 'subtitle') this.titleWatch.reset();
+      if (!video.paused) this.still = null;
+      else if (this.still?.time !== video.currentTime) this.still = { time: video.currentTime, since: at };
       if (since === null) {
-        if (video.paused && this.pageAt === null) void this.readPage(video);
+        if (this.still && at - this.still.since >= PAUSED_MS && this.pageAt === null && !this.paging) void this.readPage(video);
         return;
       }
       // Small text may be on screen under a title that was read, so that needs the full width.
@@ -139,7 +146,8 @@ export class PictureReader {
     this.pageAt = at;
     const width = Math.min(PAGE_WIDTH, video.videoWidth);
     this.draw(this.crop, video, { top: 0, height: 1 }, width, Math.round((width * video.videoHeight) / video.videoWidth));
-    this.reading = true;
+    // Apart from `reading`: the video may play on before this is done, and its lines mustn't wait.
+    this.paging = true;
     try {
       const rows = await this.sink.read(this.crop.toDataURL('image/png'), true);
       if (!this.stopped && video.paused && video.currentTime === at) this.sink.page(textRows(rows));
@@ -147,7 +155,7 @@ export class PictureReader {
       if (!this.stopped) this.sink.problem(error instanceof Error ? error.message : String(error));
       this.stop();
     } finally {
-      this.reading = false;
+      this.paging = false;
     }
   }
 

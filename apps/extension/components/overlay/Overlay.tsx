@@ -53,10 +53,14 @@ function startMove(event: PointerEvent, controller: SubtitleController, rootRef:
 }
 
 function liftOverPicture(event: PointerEvent, handle: HTMLElement, controller: SubtitleController, root: HTMLElement) {
-  const height = root.getBoundingClientRect().height || 1;
+  const player = root.getBoundingClientRect();
+  const subs = handle.closest('.glossa-subs')!.getBoundingClientRect();
+  const height = player.height || 1;
   const startY = event.clientY;
   const from = controller.store.get().pictureLift ?? 0;
-  const move = (e: PointerEvent) => controller.moveOverPicture(from + ((startY - e.clientY) / height) * 100);
+  // Only as far as the lines can be seen to go, or dragging back would first have to undo the rest.
+  const by = (y: number) => Math.max(subs.bottom - player.bottom, Math.min(subs.top - player.top, startY - y));
+  const move = (e: PointerEvent) => controller.moveOverPicture(from + (by(e.clientY) / height) * 100);
   const end = () => {
     handle.removeEventListener('pointermove', move);
     handle.removeEventListener('pointerup', end);
@@ -639,7 +643,6 @@ function Toolbar({
   );
 }
 
-/** Room for what players put in their top corner: on YouTube only in fullscreen, elsewhere anywhere. */
 function overlaps(row: PictureRow, others: readonly PictureRow[]): boolean {
   return others.some((other) => row.top < other.top + other.height && other.top < row.top + row.height && row.x[0]! < other.x.at(-1)! && other.x[0]! < row.x.at(-1)!);
 }
@@ -677,6 +680,7 @@ function picturePlace(rows: readonly PictureRow[], rect: VideoBox, root: DOMRect
   };
 }
 
+/** Room for what players put in their top corner: on YouTube only in fullscreen, elsewhere anywhere. */
 const roomAtTop = ({ box, playerHeight }: OverlayState): number => (box || document.fullscreenElement ? Math.round(Math.min(72, Math.max(56, playerHeight * 0.1))) : 8);
 
 /** The room the panel for questions gets at least, where the player has it. */
@@ -709,7 +713,7 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
     return () => observer.disconnect();
   }, [visible]);
 
-  const overPicture = visible && !!state.track?.cues[state.displayIndex]?.picture && state.trackKey === PICTURE_KEY;
+  const overPicture = visible && !!(state.picturePage ?? state.track?.cues[state.displayIndex]?.picture) && state.trackKey === PICTURE_KEY;
   // For a site's host.css, which may have to lift the overlay over the player's controls (YouTube).
   useEffect(() => {
     const host = (rootRef.current?.getRootNode() as Partial<ShadowRoot> | undefined)?.host;
@@ -759,7 +763,7 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
       <Announcer state={state} controller={controller} />
       <div
         ref={subsRef}
-        class={`glossa-subs${inPicture ? ' glossa-over-picture' : ''}${state.hovering || state.controlsVisible || state.picking || state.askOpen ? ' glossa-show-toolbar' : ''}${state.card ? ' glossa-has-card' : ''}${showsMeaning(state) ? (state.card!.cueIndex === cueIndex ? ' glossa-has-meaning' : ' glossa-has-meaning-above') : ''}${growing ? ' glossa-growing' : ''}`}
+        class={`glossa-subs${inPicture ? ' glossa-over-picture' : ''}${state.picturePage ? ' glossa-over-page' : ''}${state.hovering || state.controlsVisible || state.picking || state.askOpen ? ' glossa-show-toolbar' : ''}${state.card ? ' glossa-has-card' : ''}${showsMeaning(state) ? (state.card!.cueIndex === cueIndex ? ' glossa-has-meaning' : ' glossa-has-meaning-above') : ''}${growing ? ' glossa-growing' : ''}`}
         style={inPicture ? { bottom: `clamp(0px, ${root!.height - inPicture.top + 6 + ((state.pictureLift ?? 0) / 100) * root!.height}px, 100% - ${subsHeight}px)` } : { bottom: state.toScreenEdge ? `max(0px, calc(${above} + ${raise}%))` : `calc(${above} + ${raise}%)`, ...edge }}
         // Not for touch: a tap would count as hovering until the next tap somewhere else, and keep the video
         // paused after a word card closes (pause while hovering). Phones show the toolbar while paused instead.

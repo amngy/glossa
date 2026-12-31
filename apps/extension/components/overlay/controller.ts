@@ -420,6 +420,7 @@ export abstract class SubtitleController {
       read: (image, all) => sendMessage('readPicture', { image, all }),
       page: (texts) => {
         if (texts.length === 0 && !this.store.get().picturePage) return;
+        this.takePageLanguage(texts.map((piece) => piece.text).join(' '));
         const at = this.video ? this.time(this.video) : 0;
         this.store.set({ picturePage: texts.length > 0 ? texts.map(({ text, rows }) => ({ start: at, end: at, text, picture: rows })) : undefined });
         if (texts.length > 0) this.store.set({ notice: undefined });
@@ -443,6 +444,18 @@ export abstract class SubtitleController {
     this.picture.stop();
     this.picture = null;
     this.store.set({ pictureRect: undefined, picturePage: undefined, pictureLift: undefined, notice: undefined });
+  }
+
+  /** A paused frame may be the first text read: its words need a language before one can be clicked. */
+  private takePageLanguage(text: string): void {
+    const { track, settings } = this.store.get();
+    if (!text || !track || track.lang !== 'und') return;
+    let lang = languageOfPicture(track.lang, text);
+    if (lang === 'und') {
+      lang = settings.spokenLanguage || 'en';
+      void this.guessPictureLanguage(text);
+    }
+    this.setTrack({ ...track, lang }, { trackKey: PICTURE_KEY });
   }
 
   /** `found` is what the picture says from `time` on, or null if the line is gone. */
@@ -1942,11 +1955,12 @@ export abstract class SubtitleController {
     void updateSettings({ translationDisplay: next });
   }
 
-  /** Moves the subtitles while the viewer drags them; `save` stores the position once they let go. */
+  /** Moves the lines away from where the picture's text puts them, until the picture is no longer read. */
   moveOverPicture(lift: number): void {
     this.store.set({ pictureLift: lift });
   }
 
+  /** Moves the subtitles while the viewer drags them; `save` stores the position once they let go. */
   moveSubtitles(position: number, save: boolean): void {
     const subtitlePosition = Math.round(Math.min(MAX_SUBTITLE_POSITION, Math.max(SCREEN_EDGE_POSITION, position)) * 10) / 10;
     this.store.set((state) => ({ settings: { ...state.settings, subtitlePosition } }));

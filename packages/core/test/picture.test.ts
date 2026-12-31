@@ -99,6 +99,10 @@ describe('a page of text in the picture', () => {
     expect(subtitleIn(schedule)).toBeNull();
   });
 
+  it('still takes centred rows, such as a line in two languages', () => {
+    expect(subtitleIn(schedule.map((piece) => ({ ...piece, box: { ...piece.box, x: 0.25 } })))).not.toBeNull();
+  });
+
   it('gives every sure piece of text by itself, with its place', () => {
     const rows = textRows([...schedule, row('中', 0.95, 0.6), row('23:00~', 0.9)]);
     expect(rows.map((piece) => piece.text)).toEqual(schedule.map((piece) => piece.text));
