@@ -451,9 +451,14 @@ export abstract class SubtitleController {
   async readFrame(): Promise<void> {
     const video = this.video;
     if (!video?.videoWidth) return;
+    // Asked for, so nothing that had paused it may play it on: not leaving the toolbar, a card that's closed
+    // or lines that become ready.
+    this.stopWaiting();
+    this.stopPlaybackHold();
+    this.closeAsk(false);
     video.pause();
-    // Asked for: leaving the toolbar, which hovering paused the video for, mustn't play it on.
     this.pausedByHover = false;
+    this.resumeAfterCard = false;
     this.clearFrame();
     const request = this.frameRead;
     const at = video.currentTime;
@@ -473,21 +478,31 @@ export abstract class SubtitleController {
     try {
       texts = textRows(await sendMessage('readPicture', { image, all: true }));
     } catch (error) {
-      return notice(errorMessage(error));
+      return request === this.frameRead ? notice(errorMessage(error)) : undefined;
     }
+    const lang = await this.frameLanguage(texts.map((piece) => piece.text).join(' '));
     if (!still()) {
       if (this.store.get().notice === FRAME_READING) notice(undefined);
       return;
     }
     if (texts.length === 0) return notice('No text found in this frame');
     const time = this.time(video);
-    this.store.set({ notice: undefined, pictureRect: pictureRect(video), picturePage: texts.map(({ text, rows }) => ({ start: time, end: time, text, picture: rows })) });
+    this.store.set({ notice: undefined, pictureRect: pictureRect(video), picturePageLang: lang, picturePage: texts.map(({ text, rows }) => ({ start: time, end: time, text, picture: rows })) });
     this.frameTimer = this.ctx.setInterval(() => {
       if (!still()) return this.clearFrame();
       const rect = pictureRect(video);
       const old = this.store.get().pictureRect;
       if (!old || old.left !== rect.left || old.top !== rect.top || old.width !== rect.width || old.height !== rect.height) this.store.set({ pictureRect: rect });
     }, 150);
+  }
+
+  /** The language of a frame's text, which needn't be the subtitles' one: theirs if nothing tells. */
+  private async frameLanguage(text: string): Promise<string> {
+    const shown = this.store.get().track?.lang ?? 'und';
+    const bySigns = languageOfPicture('und', text);
+    // Chinese characters alone are Japanese too where that's what is spoken.
+    if (bySigns === 'zh' && baseLanguage(shown) === 'ja') return shown;
+    return bySigns !== 'und' ? bySigns : ((await detectLanguage(text)) ?? shown);
   }
 
   /** Takes away the clickable words of a frame read on request, or gives up on one still being read. */
@@ -497,7 +512,7 @@ export abstract class SubtitleController {
     if (this.frameTimer === undefined) return;
     clearInterval(this.frameTimer);
     this.frameTimer = undefined;
-    this.store.set({ picturePage: undefined, pictureRect: undefined });
+    this.store.set({ picturePage: undefined, picturePageLang: undefined, pictureRect: undefined });
   }
 
   private stopPicture(): void {
@@ -1726,7 +1741,7 @@ export abstract class SubtitleController {
 
     this.pauseForCard();
     const id = ++this.cardSequence;
-    const lang = track.lang;
+    const lang = (cueIndex <= PAGE_INDEX ? this.store.get().picturePageLang : undefined) ?? track.lang;
     const needsTranslation = baseLanguage(lang) !== baseLanguage(settings.nativeLanguage);
     this.store.set({
       askOpen: false,

@@ -146,6 +146,8 @@ export interface OverlayState {
   pictureRect?: VideoBox;
   /** The other text in the paused frame, each piece as a line of its own. */
   picturePage?: Cue[];
+  /** The language of that text, where it was read next to subtitles that may be in another one. */
+  picturePageLang?: string;
   /** How far the viewer dragged the lines up from over the picture's text, in percent of the player's height. */
   pictureLift?: number;
   playerHeight: number;

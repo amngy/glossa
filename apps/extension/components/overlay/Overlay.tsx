@@ -208,7 +208,7 @@ export function Line({
   /** For a line that's in the video's picture: where the word from `start` to `end` is. Its words lie over it. */
   placeOf?: (start: number, end: number) => Record<string, string> | undefined;
 }) {
-  const lang = state.track!.lang;
+  const lang = (index <= PAGE_INDEX ? state.picturePageLang : undefined) ?? state.track!.lang;
   const tokens = useMemo(() => tokenize(cue.text, lang), [cue.text, lang]);
   const wantReadings = state.settings.showReadings && ['ja', 'zh'].includes(baseLanguage(lang)) && settledLength === Infinity;
   const [spans, setSpans] = useState<RubySpan[]>([]);
