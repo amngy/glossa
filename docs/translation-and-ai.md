@@ -36,6 +36,8 @@ An AI model explains a word or line in context. It also sees the lines around it
 | **Gemma, run by Glossa** | Free, on your computer | Desktop app only. A one-time download of 4.2 GB, best with a graphics card ([more](../apps/desktop/README.md#gemma-on-your-pc)). |
 | **Ollama or LM Studio** | Free, on your computer | Press **Find my models**. We recommend `gemma4:e4b`, or `qwen3.5:4b` on a weaker machine. |
 
+A [question about the video](features.md) sends all lines so far: with Claude, up to about 5 cents at the end of a film.
+
 Small models make mistakes, so treat their explanations as hints. [How we tested models](model-tests.md).
 
 If Ollama answers with error 403, set `OLLAMA_ORIGINS` to the address that Glossa's settings show there, and restart it.

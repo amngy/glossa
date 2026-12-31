@@ -20,7 +20,7 @@ when you add Glossa.
 | **Wiktionary** (the one in your language, or `en.wiktionary.org`) | The word, and its base form | You click a word |
 | **YouTube** | A request for the video's subtitles, and for YouTube's own translation of them into your language, with your YouTube cookies | While you watch YouTube |
 | **The translator you chose** | Words and lines, the lines around them, and about the next minute's lines. With the word-order gloss, pieces of each line | While you watch. The built-in translator sends nothing |
-| **The AI model you chose**, if any | The word or line and the lines around it; for a question about the video, the question, lines up to where you are and, for a written answer, the video's title (the page's title) | You ask for an explanation, press "Look up with AI" or ask the video a question. The on-device options and the desktop app's Gemma send nothing |
+| **The AI model you chose**, if any | The word or line and the lines around it; for a question about the video, the question, lines up to where you are and, for a written answer, the video's title (the page's title; the web player and the desktop app send none; in the app's history, only the lines since the last pause of over 3 minutes) | You ask for an explanation, press "Look up with AI" or ask the video a question. The on-device options and the desktop app's Gemma send nothing |
 | The same AI service or server | A request for its list of models, with your key if needed | You press **Find my models**, and later when you open that part of the settings |
 
 ## One-time downloads

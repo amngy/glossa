@@ -2,8 +2,8 @@ import type { Cue } from '../subtitles/types';
 import { stripThinking } from './llm';
 import { languageName } from '../text/language';
 import { DEFAULT_ANTHROPIC_MODEL } from './defaults';
-import { normalizeOpenAIBaseUrl, ollamaApiRoot } from './openai-compatible';
-import { ProviderError, type ChatModel } from './types';
+import { normalizeOpenAIBaseUrl } from './openai-compatible';
+import type { ChatModel } from './types';
 
 /**
  * Ask the video (#240): the model says which lines answer a question, and the viewer is shown those lines. A small
@@ -87,15 +87,19 @@ export interface MomentsRequest {
   also?: readonly string[];
 }
 
+/** Online services that hold far more than a film's lines, and say so when they don't. */
+const LARGE_SERVICES = new Set(['api.anthropic.com', 'api.openai.com', 'generativelanguage.googleapis.com', 'api.deepseek.com', 'api.mistral.ai', 'api.groq.com', 'openrouter.ai']);
+
 /**
- * How many tokens of lines a written answer may be asked about, or 0 if this AI only points at lines. Ollama is asked
- * for 4,096 tokens a request (openai-compatible.ts), which instructions and reply share. Other servers don't say what
- * they take, so it's tried.
+ * How many tokens of lines a written answer may be asked about, or 0 if this AI only points at lines. A server of the
+ * viewer's own may run with a context of 4,096 tokens, as Ollama does (openai-compatible.ts), and drop what's over
+ * without saying, so it gets no more than fits that with the instructions and the reply.
  */
 export function answerRoom({ provider, baseUrl }: { provider: string; baseUrl: string }): number {
   if (provider === 'anthropic') return 150_000;
   if (provider !== 'openai-compatible') return 0;
-  return ollamaApiRoot(baseUrl) ? 2600 : 100_000;
+  const url = normalizeOpenAIBaseUrl(baseUrl);
+  return URL.canParse(url) && LARGE_SERVICES.has(new URL(url).hostname) ? 100_000 : 2600;
 }
 
 const answerPrompt = (answerIn: string, titled: boolean) =>
@@ -112,6 +116,8 @@ export interface AnswerRequest extends MomentsRequest {
   title?: string;
   /** Language to write the answer in. */
   answerIn: string;
+  /** A written answer is about the lines from this place in `cues` on: what came before was something else. */
+  writeFrom?: number;
 }
 
 export interface VideoAnswer {
@@ -119,17 +125,19 @@ export interface VideoAnswer {
   found: number[];
   /** Written by the AI, where it writes answers. */
   answer?: string;
-  /** There are more lines than this AI can take at once, so nothing was written. */
-  tooLong?: boolean;
+  /** Why nothing was written, where something should have been. */
+  unwritten?: string;
 }
 
+const TOO_LONG = 'There are too many lines for this AI to write an answer from.';
+
 async function writeAnswer(model: ChatModel, request: AnswerRequest, room: number, signal?: AbortSignal): Promise<Omit<VideoAnswer, 'found'>> {
-  const { cues, now, lang, answerIn } = request;
+  const { cues, now, lang, answerIn, writeFrom = 0 } = request;
   const question = request.question.trim().slice(0, LONGEST_QUESTION);
-  const lines = cues.filter((cue) => cue.start <= now).map((cue) => cue.text.replace(/\s+/g, ' '));
+  const lines = cues.slice(writeFrom).filter((cue) => cue.start <= now).map((cue) => cue.text.replace(/\s+/g, ' '));
   if (lines.length === 0 || !question) return {};
   // Never a part of them: the answer would say "not yet" about something that was said.
-  if (lines.reduce((sum, line) => sum + tokens(line), 0) > room) return { tooLong: true };
+  if (lines.reduce((sum, line) => sum + tokens(line), 0) > room) return { unwritten: TOO_LONG };
   const title = request.title?.trim().slice(0, 200);
   const before = `${title ? `Video title: ${title}\n\n` : ''}Subtitles so far:\n${lines.join('\n')}`;
   try {
@@ -139,11 +147,13 @@ async function writeAnswer(model: ChatModel, request: AnswerRequest, room: numbe
       temperature: 0,
       cacheUpTo: before.length,
     });
-    return { answer: stripThinking(reply).trim() };
+    const answer = stripThinking(reply).trim();
+    return answer ? { answer } : { unwritten: 'The AI wrote no answer.' };
   } catch (error) {
-    // A server with a small context says so in its own words.
-    if (error instanceof ProviderError && /context|too long|too many tokens|maximum.*tokens/i.test(error.message)) return { tooLong: true };
-    throw error;
+    if (signal?.aborted) throw error;
+    // The lines are still worth showing: a request this long can be over a limit that a short one is under.
+    const why = error instanceof Error ? error.message : String(error);
+    return { unwritten: /context|too long|too large|too many tokens/i.test(why) ? TOO_LONG : `No answer was written. ${why}` };
   }
 }
 

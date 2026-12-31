@@ -224,7 +224,7 @@ export function AiSection({ settings, secrets, change, changeSecret, saved, gemm
             changeAi({ provider: 'openai-compatible', ...FIRST_SERVICE });
           }}
           title="With an online service"
-          description="ChatGPT, Claude, Gemini and others. You need a key from the service, and most charge per use. The word and the lines around it are sent there."
+          description="ChatGPT, Claude, Gemini and others. You need a key from the service, and most charge per use. The word and the lines around it are sent there; for a question about a video, its lines so far and its title."
         >
           <AiServiceSetup
             ai={ai}

@@ -104,14 +104,23 @@ describe('askVideo', () => {
   });
   it('writes nothing rather than answer from a part of the lines', async () => {
     const { model } = fake(() => 'no');
-    expect(await askVideo(model, request, 5)).toEqual({ found: [0], tooLong: true });
-    const small = fake(() => {
-      throw new ProviderError('The request exceeds the available context size.', 400);
-    });
-    expect(await askVideo(small.model, request, 1000)).toEqual({ found: [0], tooLong: true });
+    expect(await askVideo(model, request, 5)).toEqual({ found: [0], unwritten: expect.stringContaining('too many lines') });
   });
-  it('gives Ollama less than Claude, and on-device models nothing to write', () => {
-    expect(answerRoom({ provider: 'openai-compatible', baseUrl: 'http://localhost:11434/v1' })).toBeLessThan(3000);
+  it('keeps the lines when the answer fails', async () => {
+    const limited = fake(() => {
+      throw new ProviderError('Claude: rate limited, try again in a moment.', 429);
+    });
+    expect(await askVideo(limited.model, request, 1000)).toEqual({ found: [0], unwritten: expect.stringContaining('rate limited') });
+  });
+  it('writes from where the current stretch began', async () => {
+    const { model, prompts } = fake(() => 'ok');
+    await askVideo(model, { ...request, writeFrom: 1 }, 1000);
+    expect(prompts.find(({ system }) => system !== ASK_SYSTEM_PROMPT)!.prompt).not.toContain('is called Marta');
+  });
+  it('gives a server of the viewer’s own little, a large service much, and on-device models nothing to write', () => {
+    for (const baseUrl of ['http://localhost:11434/v1', 'https://ollama.example.com/v1', 'http://localhost:1234/v1'])
+      expect(answerRoom({ provider: 'openai-compatible', baseUrl })).toBeLessThan(3000);
+    expect(answerRoom({ provider: 'openai-compatible', baseUrl: 'https://api.openai.com/v1' })).toBeGreaterThan(50_000);
     expect(answerRoom({ provider: 'anthropic', baseUrl: '' })).toBeGreaterThan(100_000);
     expect(answerRoom({ provider: 'on-device', baseUrl: '' })).toBe(0);
   });

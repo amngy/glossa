@@ -18,7 +18,7 @@ type Answer =
       /** Not all lines so far fitted into the question. */
       partly?: boolean;
       written?: string;
-      tooLong?: boolean;
+      unwritten?: string;
     };
 
 interface AnswerRow {
@@ -48,6 +48,7 @@ export function AskPanel({
   cues,
   lang,
   title,
+  writeFrom,
   now,
   settings,
   timeOf,
@@ -60,6 +61,8 @@ export function AskPanel({
   lang: string;
   /** The video's title, for written answers. */
   title?: string;
+  /** Written answers start at this line, where the lines before are of something else (the app's history). */
+  writeFrom?: number;
   /** Where the viewer is, in the cues' time. */
   now: () => number;
   settings: Settings;
@@ -93,9 +96,9 @@ export function AskPanel({
     // A question in the viewer's own language names things as the translations do.
     const also = seen.map((_, i) => translationOf(i) ?? '');
     const partly = linesForQuestion(question, seen.map((cue) => cue.text), lang, also).length < seen.length;
-    sendMessage('askVideo', { question, cues: seen, now: until, lang, also, title }).then(
-      ({ found, answer: written, tooLong }) =>
-        id === asked.current && setAnswer({ state: 'done', rows: withNeighbours(seen, found), missed: false, partly, written, tooLong }),
+    sendMessage('askVideo', { question, cues: seen, now: until, lang, also, title, writeFrom }).then(
+      ({ found, answer: written, unwritten }) =>
+        id === asked.current && setAnswer({ state: 'done', rows: withNeighbours(seen, found), missed: false, partly, written, unwritten }),
       (error: unknown) => id === asked.current && setAnswer({ state: 'error', message: errorMessage(error) }),
     );
   };
@@ -150,7 +153,7 @@ export function AskPanel({
                 <p class="glossa-ask-note">Written by AI, so it can be wrong.</p>
               </>
             )}
-            {answer.tooLong && <p class="glossa-ask-note">There are too many lines for this AI to write an answer from.</p>}
+            {answer.unwritten && <p class="glossa-ask-note">{answer.unwritten}</p>}
             {answer.rows.length > 0 ? (
               <p class="glossa-ask-note">{answer.missed ? 'The last two minutes' : 'Lines that may help'}</p>
             ) : (
@@ -187,6 +190,7 @@ export function AskPanel({
       <p class="glossa-ask-foot">
         From the lines up to where you are.
         {destination && ` ${writes && title ? 'Your question, the lines and the video’s title' : 'Your question and lines'} go to ${destination}.`}
+        {writes && !!writeFrom && ' A written answer uses only the lines since the last long pause.'}
         {destination === '' && ' Your question and lines stay on this computer.'}
       </p>
     </>
