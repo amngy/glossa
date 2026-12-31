@@ -80,14 +80,18 @@ export function mergeWordLists(a: WordList, b: WordList): WordList {
   return { words: [...words.values()], removed, known };
 }
 
+/** The latest time a date can hold. A list with a later one can't be read back. */
+const LATEST = 8.64e15;
+const after = (now: number, ...times: number[]) => Math.min(LATEST, Math.max(now, ...times.map((time) => time + 1)));
+
 /** Applies something the viewer did. Later than anything known about the word, even if a clock was wrong. */
 export function changeWordList(list: WordList, change: WordChange, now = Date.now()): WordList {
   const find = (key: string) => list.words.find((word) => wordKey(word.word, word.lang) === key);
   const wordTime = (key: string) => {
     const word = find(key);
-    return Math.max(now, (word ? changedAt(word) : 0) + 1, (list.removed[key] ?? 0) + 1);
+    return after(now, word ? changedAt(word) : 0, list.removed[key] ?? 0);
   };
-  const knownTime = (key: string) => Math.max(now, (list.known[key]?.at ?? 0) + 1);
+  const knownTime = (key: string) => after(now, list.known[key]?.at ?? 0);
 
   switch (change.type) {
     case 'save': {
@@ -112,7 +116,7 @@ export function changeWordList(list: WordList, change: WordChange, now = Date.no
       const removed = { ...list.removed };
       for (const word of list.words) {
         const key = wordKey(word.word, word.lang);
-        removed[key] = Math.max(now, changedAt(word) + 1, (removed[key] ?? 0) + 1);
+        removed[key] = after(now, changedAt(word), removed[key] ?? 0);
       }
       return { ...list, words: [], removed };
     }
@@ -131,7 +135,7 @@ export function changeWordList(list: WordList, change: WordChange, now = Date.no
         const removedAt = list.removed[wordKey(word.word, word.lang)] ?? 0;
         // Removed after the backup was made: it counts as saved again now.
         return !present.has(wordKey(word.word, word.lang)) && changedAt(word) <= removedAt
-          ? { ...word, updatedAt: Math.max(now, removedAt + 1) }
+          ? { ...word, updatedAt: after(now, removedAt) }
           : word;
       });
       const known: WordList['known'] = {};
@@ -161,7 +165,7 @@ export function toBackup(list: WordList): WordList {
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
-const isTime = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 8.64e15;
+const isTime = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= LATEST;
 const isKey = (key: string) => key.includes('|');
 const optionalText = (value: unknown) => value === undefined || typeof value === 'string';
 
@@ -175,7 +179,9 @@ function readWord(value: unknown): SavedWord | null {
   const result = { ...value } as unknown as SavedWord;
   if (source !== undefined) {
     if (!isObject(source) || typeof source.url !== 'string' || !optionalText(source.title)) return null;
-    if (source.time !== undefined && typeof source.time !== 'number') return null;
+    // JSON has no Infinity, which a live stream's time can be.
+    if (source.time !== undefined && source.time !== null && typeof source.time !== 'number') return null;
+    if (source.time === null) result.source = { ...result.source!, time: undefined };
     // The address becomes a link on the settings page. The desktop app has none.
     if (!/^https?:\/\//i.test(source.url)) result.source = { ...result.source, url: '' };
   }

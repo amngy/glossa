@@ -23,7 +23,7 @@ export function decodeEntities(text: string): string {
 }
 
 export function stripTags(text: string): string {
-  return text.replace(/<[^>]*>/g, '');
+  return text.replace(/<[^<>]*>/g, '');
 }
 
 /**
@@ -33,10 +33,13 @@ export function stripTags(text: string): string {
  * when they are the whole line, so ordinary asides in speech survive.
  */
 function stripSoundCues(line: string): string {
-  const withoutBrackets = line.replace(/\[[^\]]*\]/g, ' ').trim();
+  const withoutBrackets = line.replace(/\[[^[\]]*\]/g, ' ').trim();
   if (/^\([^()]*\)$/.test(withoutBrackets)) return '';
   return withoutBrackets.replace(/[♪♫♬]/g, ' ');
 }
+
+/** No subtitle is this long. A page or a file could otherwise make the viewer's paid translator read a book. */
+const LONGEST_CUE = 1000;
 
 /**
  * Normalizes raw cue text: removes markup (VTT voice/class spans, inline
@@ -48,5 +51,6 @@ export function cleanCueText(raw: string): string {
     .split('\n')
     .map((line) => stripSoundCues(line).replace(/\s+/g, ' ').trim())
     .filter(Boolean)
-    .join('\n');
+    .join('\n')
+    .slice(0, LONGEST_CUE);
 }

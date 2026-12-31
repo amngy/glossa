@@ -20,9 +20,10 @@ export interface SavedWord {
 }
 
 function csvField(value: string | number | undefined): string {
-  // A leading quote stops spreadsheets from reading "- Hello" or "=…" as a formula.
-  const text = typeof value === 'string' && /^[=+\-@\t\r]/.test(value) ? `'${value}` : String(value ?? '');
-  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  // A leading quote stops spreadsheets from reading "- Hello" or "=…" as a formula. Where Excel separates columns with
+  // semicolons, as in German, it also starts a new one at every ";", tab or line break inside the text.
+  const text = typeof value === 'string' ? value.replace(/^(?=[=+\-@\t\r])|(?<=[;\t\r\n]\s*)(?=[=+@]|-\S)/g, "'") : String(value ?? '');
+  return /[",;\t\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 export function toCsv(words: readonly SavedWord[]): string {

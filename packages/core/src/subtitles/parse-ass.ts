@@ -37,11 +37,11 @@ export function parseAssSubtitles(input: string): Cue[] {
     const start = parseTimestamp(field('start'));
     const end = parseTimestamp(field('end'));
     if (textAt === -1 || start === null || end === null || end <= start) continue;
-    if (/\{[^}]*\\(pos|move)\(|\{[^}]*\\p[1-9]/.test(text) || /sign|title/i.test(field('style'))) continue;
+    if (/\{[^{}]*\\(pos|move)\(|\{[^{}]*\\p[1-9]/.test(text) || /sign|title/i.test(field('style'))) continue;
 
     const plain = cleanCueText(
       text
-        .replace(/\{[^}]*\}/g, '')
+        .replace(/\{[^{}]*\}/g, '')
         .replace(/\\[Nn]/g, '\n')
         .replace(/\\h/g, ' '),
     );

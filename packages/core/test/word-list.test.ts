@@ -18,6 +18,22 @@ const remove = (list: WordList, word: string, at: number) => changeWordList(list
 const names = (list: WordList) => list.words.map((w) => w.word).sort();
 const text = serializeWordList;
 
+describe('changing a word list', () => {
+  it('stays readable after a backup with the latest date there is', () => {
+    const list = save(emptyWordList(), 'hola', 8.64e15);
+    const changed = [save(list, 'hola', 5), remove(list, 'hola', 5), changeWordList(list, { type: 'clear' }, 5)];
+    for (const one of changed) expect(parseWordList(serializeWordList(one))).not.toBeNull();
+  });
+});
+
+describe('reading a word list', () => {
+  it('takes a word whose time in the video is no number', () => {
+    const word = { word: 'hola', lang: 'es', sentence: '¡Hola!', source: { url: 'https://example.com/live', time: Infinity } };
+    const list = parseWordList(serializeWordList(changeWordList(emptyWordList(), { type: 'save', word }, 1)));
+    expect(list.words[0]!.source).toEqual({ url: 'https://example.com/live', time: undefined });
+  });
+});
+
 describe('merging word lists', () => {
   it('keeps the words of both sides', () => {
     const a = save(emptyWordList(), 'hola', 1);
