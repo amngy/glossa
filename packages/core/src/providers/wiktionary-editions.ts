@@ -98,6 +98,9 @@ function readBlocks(html: string): Block[] {
   return blocks;
 }
 
+/** Far more than any word has, so that a page made to be slow to read isn't. */
+const MOST_MEANINGS = 500;
+
 /** Collects definitions under one part of speech after another. */
 class Collector {
   readonly all: Meanings[] = [];
@@ -110,7 +113,7 @@ class Collector {
     if (this.all.length === 0 || this.under !== under) this.all.push({ partOfSpeech, definitions: [] });
     this.under = under;
     const { definitions } = this.all.at(-1)!;
-    if (!definitions.includes(definition)) definitions.push(definition);
+    if (definitions.length < MOST_MEANINGS && !definitions.includes(definition)) definitions.push(definition);
   }
 }
 
@@ -263,8 +266,9 @@ export function parseWiktionaryPage(
   for (let i = 0; i < blocks.length; i++) {
     const heading = blocks[i]!;
     if (heading.type !== 'heading' || !isLanguage(heading)) continue;
-    const next = blocks.findIndex((block, j) => j > i && block.type === 'heading' && block.level <= heading.level);
-    meanings.push(...layout(blocks.slice(i + 1, next < 0 ? undefined : next)));
+    let next = i + 1;
+    for (let block; (block = blocks[next]) && !(block.type === 'heading' && block.level <= heading.level); ) next++;
+    meanings.push(...layout(blocks.slice(i + 1, next)));
   }
 
   // "went" leads to the page of "go": say so.

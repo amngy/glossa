@@ -87,6 +87,9 @@ export async function downloadBrowserLanguageModel(
   session.destroy();
 }
 
+/** Each holds memory until it's destroyed, and a page can name any number of languages. */
+const MOST_SESSIONS = 4;
+
 export class BrowserLanguageModel implements ChatModel {
   readonly name = 'Built-in browser model';
   /** One session per system prompt and languages; each request runs in a clone of it. */
@@ -104,6 +107,11 @@ export class BrowserLanguageModel implements ChatModel {
       base = this.createSession(api, system, input, output);
       this.sessions.set(key, base);
       base.catch(() => this.sessions.delete(key));
+      if (this.sessions.size > MOST_SESSIONS) {
+        const [oldest, unused] = this.sessions.entries().next().value!;
+        this.sessions.delete(oldest);
+        unused.then((session) => session.destroy(), () => {});
+      }
     }
 
     const session = await (await base).clone({ signal });

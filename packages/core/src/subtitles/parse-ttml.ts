@@ -14,10 +14,11 @@ function attribute(attrs: string, name: string): string | undefined {
  * shortcut: times on a <p> only, not inherited from a parent <div> or <body>; add that if a file needs it.
  */
 export function parseTtmlSubtitles(input: string): Cue[] {
-  const root = /<(?:[\w-]+:)?tt\b([^>]*)>/.exec(input)?.[1] ?? '';
-  const tickRate = Number(attribute(root, 'tickRate')) || 10_000_000;
-  const frameRate = (Number(attribute(root, 'frameRate')) || 30) *
-    (attribute(root, 'frameRateMultiplier')?.split(/\s+/).map(Number).reduce((a, b) => a / b) || 1);
+  const root = /<(?:[\w-]+:)?tt\b([^<>]*)>/.exec(input)?.[1] ?? '';
+  const rate = (value: number | undefined, otherwise: number) => (value && value > 0 && value < Infinity ? value : otherwise);
+  const tickRate = rate(Number(attribute(root, 'tickRate')), 10_000_000);
+  const frameRate = rate(Number(attribute(root, 'frameRate')), 30) *
+    rate(attribute(root, 'frameRateMultiplier')?.split(/\s+/).map(Number).reduce((a, b) => a / b), 1);
 
   const time = (value: string | undefined): number | null => {
     if (!value) return null;
@@ -33,17 +34,24 @@ export function parseTtmlSubtitles(input: string): Cue[] {
   };
 
   const cues: Cue[] = [];
-  for (const [, attrs = '', body = ''] of input.matchAll(/<(?:[\w-]+:)?p\b([^>]*)>([\s\S]*?)<\/(?:[\w-]+:)?p>/g)) {
+  // Split at the closing tags: a pattern for <p>…</p> would search to the end again for each <p> that is never closed.
+  for (const paragraph of input.split(/<\/(?:[\w-]+:)?p>/).slice(0, -1)) {
+    const [, attrs = '', body = ''] = /<(?:[\w-]+:)?p\b([^<>]*)>([\s\S]*)/.exec(paragraph) ?? [];
     const start = time(attribute(attrs, 'begin'));
     const duration = time(attribute(attrs, 'dur'));
     const end = time(attribute(attrs, 'end')) ?? (start !== null && duration !== null ? start + duration : null);
-    if (start === null || end === null || end <= start) continue;
+    if (start === null || end === null || end <= start || end === Infinity) continue;
     const text = cleanCueText(
       body
-        .replace(/<(?:[\w-]+:)?span\b[^>]*ruby\s*=\s*["']text["'][^>]*>[\s\S]*?<\/(?:[\w-]+:)?span>/g, '')
+        .split(/<\/(?:[\w-]+:)?span>/)
+        .map((part) => {
+          const spans = [...part.matchAll(/<(?:[\w-]+:)?span\b([^<>]*)>/g)];
+          return part.slice(0, spans.find(([, attrs = '']) => attribute(attrs, 'ruby') === 'text')?.index);
+        })
+        .join('')
         // Source line breaks are only layout; <br/> is the line break.
-        .replace(/\s*\n\s*/g, ' ')
-        .replace(/<(?:[\w-]+:)?br\b[^>]*>/g, '\n'),
+        .replaceAll('\n', ' ')
+        .replace(/<(?:[\w-]+:)?br\b[^<>]*>/g, '\n'),
     );
     if (text) cues.push({ start, end, text });
   }

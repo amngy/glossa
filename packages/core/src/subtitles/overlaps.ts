@@ -1,7 +1,11 @@
+import { LONGEST_CUE } from './clean';
 import type { Cue } from './types';
 
 /** Overlaps up to this many seconds are timing slop, not lines meant to be on screen together. */
 const SMALL_OVERLAP = 0.5;
+
+/** Nobody can read more lines at once than this. A file where all of them overlap would take minutes. */
+const MOST_AT_ONCE = 50;
 
 /** Ends each cue where the next one starts, if they overlap by at most `limit` seconds. Cues must be sorted. */
 export function clipOverlaps(cues: Cue[], limit: number): void {
@@ -22,17 +26,17 @@ export function mergeOverlappingCues(cues: Cue[]): Cue[] {
   clipOverlaps(cues, SMALL_OVERLAP);
   const times = [...new Set(cues.flatMap((cue) => [cue.start, cue.end]))].sort((a, b) => a - b);
   const merged: Cue[] = [];
-  let first = 0;
+  let showing: Cue[] = [];
+  let next = 0;
   for (let i = 0; i < times.length - 1; i++) {
     const start = times[i]!;
     const end = times[i + 1]!;
-    while (first < cues.length && cues[first]!.end <= start) first++;
-    const rows: string[] = [];
-    for (let j = first; j < cues.length && cues[j]!.start <= start; j++) {
-      if (cues[j]!.end >= end) rows.push(cues[j]!.text);
+    showing = showing.filter((cue) => cue.end > start);
+    for (; next < cues.length && cues[next]!.start <= start; next++) {
+      if (cues[next]!.end > start && showing.length < MOST_AT_ONCE) showing.push(cues[next]!);
     }
-    if (rows.length === 0) continue;
-    const text = rows.join('\n');
+    if (showing.length === 0) continue;
+    const text = showing.map((cue) => cue.text).join('\n').slice(0, LONGEST_CUE);
     const previous = merged[merged.length - 1];
     if (previous && previous.text === text && previous.end === start) previous.end = end;
     else merged.push({ start, end, text });

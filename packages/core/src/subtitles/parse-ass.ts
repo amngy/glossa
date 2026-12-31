@@ -1,4 +1,4 @@
-import { cleanCueText } from './clean';
+import { cleanCueText, cut } from './clean';
 import { mergeOverlappingCues } from './overlaps';
 import { parseTimestamp } from './parse-text';
 import type { Cue } from './types';
@@ -11,7 +11,8 @@ import type { Cue } from './types';
 export function parseAssSubtitles(input: string): Cue[] {
   const cues: Cue[] = [];
   let section = '';
-  let format: string[] = [];
+  // Where each field is in a line; -1 if the file doesn't have it.
+  let at = { text: -1, start: -1, end: -1, style: -1 };
   for (const raw of input.replace(/^﻿/, '').split(/\r\n?|\n/)) {
     const line = raw.trim();
     if (line.startsWith('[')) {
@@ -24,24 +25,22 @@ export function parseAssSubtitles(input: string): Cue[] {
     const kind = line.slice(0, colon).toLowerCase();
     const value = line.slice(colon + 1).trim();
     if (kind === 'format') {
-      format = value.split(',').map((field) => field.trim().toLowerCase());
+      const format = value.split(',').map((field) => field.trim().toLowerCase());
+      at = { text: format.indexOf('text'), start: format.indexOf('start'), end: format.indexOf('end'), style: format.indexOf('style') };
       continue;
     }
-    if (kind !== 'dialogue' || format.length === 0) continue;
+    if (kind !== 'dialogue' || at.text === -1) continue;
 
     // Text is the last field and may contain commas.
     const fields = value.split(',');
-    const textAt = format.indexOf('text');
-    const field = (name: string) => fields[format.indexOf(name)] ?? '';
-    const text = fields.slice(textAt).join(',');
-    const start = parseTimestamp(field('start'));
-    const end = parseTimestamp(field('end'));
-    if (textAt === -1 || start === null || end === null || end <= start) continue;
-    if (/\{[^{}]*\\(pos|move)\(|\{[^{}]*\\p[1-9]/.test(text) || /sign|title/i.test(field('style'))) continue;
+    const text = fields.slice(at.text).join(',');
+    const start = parseTimestamp(fields[at.start] ?? '');
+    const end = parseTimestamp(fields[at.end] ?? '');
+    if (start === null || end === null || end <= start) continue;
+    if (/\{[^{}]*\\(pos|move)\(|\{[^{}]*\\p[1-9]/.test(text) || /sign|title/i.test(fields[at.style] ?? '')) continue;
 
     const plain = cleanCueText(
-      text
-        .replace(/\{[^{}]*\}/g, '')
+      cut(text, /\{/g, /\}/g)
         .replace(/\\[Nn]/g, '\n')
         .replace(/\\h/g, ' '),
     );

@@ -55,7 +55,7 @@ const SUBTITLE_CODES: Record<string, string> = { pob: 'pt-BR', spn: 'es-ES', spl
  */
 export function languageFromSubtitleCode(code: string): string | null {
   const lower = code.trim().toLowerCase();
-  if (SUBTITLE_CODES[lower]) return SUBTITLE_CODES[lower];
+  if (Object.hasOwn(SUBTITLE_CODES, lower)) return SUBTITLE_CODES[lower]!;
   try {
     // Canonicalizing maps ISO 639-2 codes, bibliographic ones too, to their two-letter tags.
     const tag = Intl.getCanonicalLocales(lower)[0];
