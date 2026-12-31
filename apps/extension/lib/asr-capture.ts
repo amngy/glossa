@@ -55,6 +55,8 @@ interface AheadStream {
   /** Media time of the endpointer's first sample, and of the end of the audio fed so far. */
   start: number;
   end: number;
+  /** Speech before this was dropped unheard, so it doesn't count as recognised. */
+  from: number;
 }
 
 /**
@@ -242,8 +244,14 @@ export class AsrSession {
   }
 
   /** The video's time, from the tab; speech behind it isn't recognised, and a file is read ahead of it. */
-  setPlayhead(time: number): void {
+  setPlayhead(time: number, restart = false): void {
     this.playhead = time;
+    if (restart) {
+      // The audio sent next is from elsewhere. Dropping the runs keeps what's still waiting from counting as recognised.
+      this.queue = [];
+      for (const { decoder } of this.ahead.values()) if (decoder.state !== 'closed') decoder.close();
+      this.ahead.clear();
+    }
     this.direct?.setPlayhead(time);
     this.pump();
   }
@@ -273,7 +281,7 @@ export class AsrSession {
         error: () => this.ahead.delete(buffer),
       });
       decoder.configure(config);
-      stream = { decoder, config, lastInput: -Infinity, endpointer: this.newEndpointer(), start: 0, end: -Infinity };
+      stream = { decoder, config, lastInput: -Infinity, endpointer: this.newEndpointer(), start: 0, end: -Infinity, from: 0 };
       this.ahead.set(buffer, stream);
       // The player starts a new buffer for each video or language; the old ones hold a decoder and its memory.
       if (this.ahead.size > MOST_BUFFERS) {
@@ -313,6 +321,7 @@ export class AsrSession {
       enqueue(stream.endpointer.flush());
       stream.endpointer = this.newEndpointer();
       stream.start = time;
+      stream.from = time;
     }
     stream.end = end;
     enqueue(stream.endpointer.push(samples));
@@ -337,7 +346,8 @@ export class AsrSession {
         for (const item of pending) {
           if (item.buffer === buffer && item.startMedia !== undefined && item.startMedia >= stream.start) end = Math.min(end, item.startMedia);
         }
-        if (end > stream.start) spans.push({ start: Math.round(stream.start * 100) / 100, end: Math.round(end * 100) / 100 });
+        const start = Math.max(stream.start, stream.from);
+        if (end > start) spans.push({ start: Math.round(start * 100) / 100, end: Math.round(end * 100) / 100 });
       }
       const key = JSON.stringify(spans);
       if (key === this.lastCoverage) return;
@@ -371,15 +381,23 @@ export class AsrSession {
   }
 
   private enqueue(utterance: { samples: Float32Array } & Waiting): void {
-    if (this.queue.length >= (this.fromPage ? MAX_AHEAD_BACKLOG : MAX_BACKLOG)) this.queue.shift();
+    if (this.queue.length >= (this.fromPage ? MAX_AHEAD_BACKLOG : MAX_BACKLOG)) this.skip();
     this.queue.push({ id: this.nextId++, ...utterance });
     this.pump();
+  }
+
+  /** Drops the oldest waiting piece. */
+  private skip(): void {
+    const item = this.queue.shift();
+    const stream = item?.buffer === undefined ? undefined : this.ahead.get(item.buffer);
+    // A video file's queue can still hold speech of an earlier run.
+    if (stream && item?.startMedia !== undefined && item.startMedia >= stream.start && item.startMedia < stream.end) stream.from = Math.max(stream.from, item.startMedia + item.samples.length / SAMPLE_RATE);
   }
 
   private pump(): void {
     // Speech the viewer already played past (audio buffered before a seek, or the backlog at start) would only delay the lines ahead.
     while (this.queue[0]?.startMedia !== undefined && this.queue[0].startMedia + this.queue[0].samples.length / SAMPLE_RATE < this.playhead) {
-      this.queue.shift();
+      this.skip();
     }
     const next = this.queue[0];
     if (this.busy || !this.ready || !next || !(this.worker || this.companion)) return;

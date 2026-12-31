@@ -112,6 +112,8 @@ const AUTO_PAUSE_LEAD = 0.15;
 const READY_LEAD = 0.3;
 /** How often the playhead goes to the recogniser while look-ahead listens; a jump (a seek) goes at once. */
 const PLAYHEAD_INTERVAL_MS = 500;
+/** A playhead that went back, or this far (seconds) on since it was last told, jumped. */
+const PLAYHEAD_JUMP = 10;
 /** Shown while playback waits for the next line. */
 const WAITING_NOTICE = 'Waiting for the next line…';
 /** Restored lines this close together count as one recognised stretch, so playback doesn't wait inside it. */
@@ -223,7 +225,7 @@ export abstract class SubtitleController {
   /** Also set during an ad, which isn't the video's speech either. */
   private replaying = false;
   /** Look-ahead (#44): the stretches whose audio is recognised, so playback can wait where the next line isn't. */
-  private readonly recognised = new HeardSpans();
+  protected readonly recognised = new HeardSpans();
   /** Listening to audio the page's player read ahead (look-ahead), not to tab capture. */
   protected recognisingAhead = false;
   private readonly readiness = new ReadinessGate();
@@ -793,7 +795,13 @@ export abstract class SubtitleController {
         this.takingLines = true;
         this.recognisingAhead = !!event.ahead;
         // Lines saved or heard earlier for this video stay, if they're in the same language.
-        if (!this.transcript || baseLanguage(this.transcript.lang) !== baseLanguage(event.language)) this.spoken = [];
+        if (!this.transcript) this.spoken = [];
+        else if (baseLanguage(this.transcript.lang) !== baseLanguage(event.language)) {
+          // Recognised as another language, it has to be heard again.
+          this.spoken = [];
+          this.heard.clear();
+          this.recognised.clear();
+        }
         this.transcript = { lang: event.language, label: 'Transcribed audio', cues: this.joinSpoken(event.language) };
         this.onTranscriptionStart();
         this.showTranscript();
@@ -1132,8 +1140,16 @@ export abstract class SubtitleController {
     const last = this.lastPlayhead;
     if (now - last.at < PLAYHEAD_INTERVAL_MS && Math.abs(time - last.time) < 2) return;
     this.lastPlayhead = { at: now, time };
-    void browser.runtime.sendMessage({ glossaPlayhead: true, time } satisfies AheadPlayhead).catch(() => {});
+    const jumped = time < last.time - 1 || time > last.time + PLAYHEAD_JUMP;
+    void browser.runtime.sendMessage({ glossaPlayhead: true, time, restart: jumped && this.keepsAheadAudio } satisfies AheadPlayhead).catch(() => {});
+    this.onPlayhead(time, jumped);
   }
+
+  /** The player's audio is kept here and sent from here, so after a jump the recogniser starts over. */
+  protected readonly keepsAheadAudio: boolean = false;
+
+  /** While look-ahead listens, each time the recogniser is told where the video is. */
+  protected onPlayhead(_time: number, _jumped: boolean): void {}
 
   /** Whether a live stream plays; there is nothing to wait for at the live edge. */
   protected isLiveVideo(video: HTMLVideoElement): boolean {

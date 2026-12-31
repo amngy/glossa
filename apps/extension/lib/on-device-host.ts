@@ -88,7 +88,7 @@ export function hearTab(message: unknown, tabId: number | undefined): void {
   if (isPageAudio(message)) return asr.hear(message);
   if (!(asr instanceof AsrSession)) return;
   if (isAheadAudio(message)) asr.feed(message);
-  else if (isAheadPlayhead(message)) asr.setPlayhead(message.time);
+  else if (isAheadPlayhead(message)) asr.setPlayhead(message.time, message.restart);
 }
 
 /** Answers one request. `tell` gets what speech recognition has to say to the tab, at any later time. */

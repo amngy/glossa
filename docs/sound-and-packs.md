@@ -48,6 +48,8 @@ while Glossa was installed or updated is reloaded once before it starts.
 - **Chrome's built-in recognition** (Google Chrome only, not Arabic): use it instead of a speech pack. It downloads
   about 60 MB from Google per language and then runs on your computer.
 - **Write lines before they're spoken (experimental, under More options):** on YouTube, and for plain MP4 videos on other sites. On other sites it asks for access to the video's server.
+  On YouTube, Glossa keeps the sound the player has loaded for the video you're on, in memory only (about an hour and
+  a half at most), so a part you jump back to gets its lines while you watch it, also one from before you started.
 - **Japanese, Korean and Hindi:** with an AI model as translator, a word-by-word gloss follows the sentence while
   it's still being spoken.
 - **Firefox and LibreWolf** take the sound from the video itself, so only the video is heard. Chrome's recognition
