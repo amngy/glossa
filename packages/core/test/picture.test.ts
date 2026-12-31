@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ChangeWatch, decodeRow, detectionInput, recognitionInput, sameLine, subtitleIn, textBoxes, type FoundRow } from '../src';
+import { ChangeWatch, decodeRow, detectionInput, recognitionInput, sameLine, subtitleIn, textBoxes, titleIn, type FoundRow } from '../src';
 
 const grey = (width: number, height: number) => ({ width, height, data: new Uint8ClampedArray(width * height * 4).fill(128) });
 
@@ -72,5 +72,20 @@ describe('reading text in the picture', () => {
     const reads = Array.from({ length: 20 }, (_, i) => restless.look(mask(i % 12), i * 150)).filter((at) => at !== null);
     expect(reads.length).toBeGreaterThanOrEqual(1);
     expect(reads.length).toBeLessThanOrEqual(3);
+  });
+});
+
+describe('large titles in a whole frame', () => {
+  const row = (text: string, x: number, y: number, width: number, height: number, score = 0.99) => ({ text, score, edges: [...Array.from({ length: [...text].length + 1 }, (_, i) => i / [...text].length)], box: { x, y, width, height } });
+
+  // What the reader gave for a title card across the middle of an anime frame; the lower 40 % alone gave nothing.
+  it('takes a title across the middle of the picture', () => {
+    expect(titleIn([row('現れたのは', 0.04, 0.34, 0.9, 0.43)])?.text).toBe('現れたのは');
+  });
+
+  it('leaves signs, logos, single shapes and unsure readings alone', () => {
+    expect(titleIn([row('喫茶店', 0.4, 0.3, 0.2, 0.1)])).toBeNull();
+    expect(titleIn([row('O', 0.4, 0.3, 0.2, 0.3)])).toBeNull();
+    expect(titleIn([row('現れたのは', 0.04, 0.34, 0.9, 0.43, 0.7)])).toBeNull();
   });
 });

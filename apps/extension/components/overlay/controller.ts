@@ -66,6 +66,9 @@ import { findWord, positionOf, wordForKey } from './word-focus';
 export const TRANSCRIPT_KEY = 'transcript';
 /** `TrackOption.key` of the lines read from the video's picture. */
 export const PICTURE_KEY = 'picture';
+/** After this long without a line, the toolbar says that none was found. */
+const PICTURE_NOTHING_MS = 15_000;
+const PICTURE_LOOKING = 'Looking for subtitles in the picture…';
 /** A line read from the picture stays until the picture changes, or this long if it's never looked at again. */
 const PICTURE_LINE_SECONDS = 30;
 /** The `cueIndex` and `lineTranslations` key of the line still being recognised, which isn't in the track yet. */
@@ -410,8 +413,8 @@ export abstract class SubtitleController {
   readPicture(): void {
     this.stopPicture();
     if (this.transcribing) this.stopTranscribing('');
-    this.setTrack({ lang: 'und', label: 'Text in the picture', cues: [] }, { trackKey: PICTURE_KEY, languageGuessed: false, notice: 'Looking for subtitles in the picture…' });
-    this.picture = new PictureReader(() => this.video, {
+    this.setTrack({ lang: 'und', label: 'Text in the picture', cues: [] }, { trackKey: PICTURE_KEY, languageGuessed: false, notice: PICTURE_LOOKING });
+    const reader = new PictureReader(() => this.video, {
       read: (image) => sendMessage('readPicture', { image }),
       time: (video) => this.time(video),
       line: (time, found) => this.onPictureLine(time, found),
@@ -421,6 +424,10 @@ export abstract class SubtitleController {
       },
       problem: (error) => this.store.set({ status: 'error', error, notice: undefined }),
     });
+    this.picture = reader;
+    this.ctx.setTimeout(() => {
+      if (this.picture === reader && this.store.get().notice === PICTURE_LOOKING) this.store.set({ notice: 'No text found in the picture yet' });
+    }, PICTURE_NOTHING_MS);
   }
 
   private stopPicture(): void {
