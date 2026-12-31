@@ -1,13 +1,7 @@
-import { browser, storage, type ScriptPublicPath } from '#imports';
+import { browser, type ScriptPublicPath } from '#imports';
 import { originPattern, requiredOrigins } from './permissions';
 import { getSettings } from './settings';
-
-/**
- * Sites where Glossa's subtitles for any HTML5 video start on their own, as match patterns
- * ("https://example.com/*"). Elsewhere they start only when the viewer asks from the toolbar popup.
- * Stored apart from Settings so the settings page, which saves its whole draft, can't overwrite them.
- */
-const videoSitesItem = storage.defineItem<string[]>('local:videoSites', { fallback: [] });
+import { getVideoSites, videoSitesItem } from './site-list';
 
 /** The content script for any page's videos (entrypoints/video.content). */
 export const VIDEO_SCRIPT = '/content-scripts/video.js';
@@ -28,10 +22,6 @@ const HOOKS: Record<string, { id: string; file: ScriptPublicPath }> = {
   'https://www.amazon.de/*': { id: 'glossa-prime-video-hook-amazon-de', file: '/content-scripts/prime-video-hook.js' },
   'https://www.amazon.co.jp/*': { id: 'glossa-prime-video-hook-amazon-co-jp', file: '/content-scripts/prime-video-hook.js' },
 };
-
-export function getVideoSites(): Promise<string[]> {
-  return videoSitesItem.getValue();
-}
 
 export function watchVideoSites(callback: (sites: string[]) => void): () => void {
   return videoSitesItem.watch((sites) => callback(sites ?? []));

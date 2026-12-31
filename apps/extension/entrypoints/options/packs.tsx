@@ -3,7 +3,8 @@ import { useEffect, useState } from 'preact/hooks';
 import { chromeSpeechAvailability, installChromeSpeech } from '@/lib/chrome-speech';
 import { sendMessage } from '@/lib/messages';
 import { installPack, isPackInstalled, PACKS, removePack, type Pack } from '@/lib/packs';
-import { DOWNLOAD_ENDED, startDownload, useDownload } from './downloads';
+import { releaseOrigins } from '@/lib/site-list';
+import { DOWNLOAD_ENDED, isLastDownload, startDownload, useDownload } from './downloads';
 import { readAhead, useKept } from './kept';
 
 const CHANGED = 'glossa-packs';
@@ -38,7 +39,11 @@ export function PackRow({ pack, title, description }: { pack: Pack; title?: stri
 
   const install = () => {
     const permissions = pack.permission && !import.meta.env.FIREFOX ? [pack.permission] : [];
-    const download = () => startDownload(key, (onProgress) => installPack(pack, (fraction) => onProgress(fraction, 1)));
+    const download = () =>
+      startDownload(key, async (onProgress) => {
+        await installPack(pack, (fraction) => onProgress(fraction, 1));
+        if (pack.origins && isLastDownload()) await releaseOrigins(pack.origins);
+      });
     setRefused(false);
     // Asked from the click: browsers need the user gesture, and only one request fits into it.
     const asked = permissions.length || pack.origins ? browser.permissions.request({ permissions, origins: [...(pack.origins ?? [])] }) : undefined;

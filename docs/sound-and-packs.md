@@ -74,7 +74,7 @@ voices**, then restart the browser.
 **The European pack** is [Parakeet Ultra](https://huggingface.co/moondream/parakeet-ultra): NVIDIA's Parakeet v3,
 trained further by Moondream. Glossa makes its files 8 bit ([how](../scripts/build-ultra-model.py)) and offers them
 from its own [release page](https://github.com/amngy/glossa/releases/tag/parakeet-ultra), so the browser asks once for
-access to GitHub, which Glossa keeps until you take it back in the browser's extension settings. If you installed the pack with Glossa 0.7 or older, it keeps working, and the settings offer the
+access to GitHub, which Glossa gives back once the download is done. If you installed the pack with Glossa 0.7 or older, it keeps working, and the settings offer the
 update.
 
 **Licences.** The European pack is Parakeet Ultra by [Moondream](https://huggingface.co/moondream/parakeet-ultra),
@@ -95,7 +95,8 @@ the browser can: `large-v3` for lines written ahead on YouTube, and Nemotron 3.5
 recent NVIDIA driver, about 4 GB of video memory (1 GB more for live lines), [uv](https://docs.astral.sh/uv/) and
 Chrome, Edge or Brave.
 
-1. In `apps/companion`, run `powershell -ExecutionPolicy Bypass -File install-windows.ps1 -Download`.
+1. Put Glossa's folder where only you can change files, since the browser starts the companion from there. In
+   `apps/companion`, run `powershell -ExecutionPolicy Bypass -File install-windows.ps1 -Download`.
    It needs no admin rights and downloads about 6 GB: Python packages and CUDA libraries (PyPI), the models
    (Hugging Face) and NVIDIA's NeMo-Speech.cpp (GitHub).
 2. Restart the browser.

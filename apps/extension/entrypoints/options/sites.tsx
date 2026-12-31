@@ -1,5 +1,6 @@
 import { useEffect } from 'preact/hooks';
-import { getVideoSites, removeVideoSite, watchVideoSites } from '@/lib/video-sites';
+import { getVideoSites } from '@/lib/site-list';
+import { removeVideoSite, watchVideoSites } from '@/lib/video-sites';
 import { Section } from './field';
 import { useKept } from './kept';
 

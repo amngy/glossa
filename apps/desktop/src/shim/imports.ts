@@ -26,6 +26,7 @@ export const browser = {
   permissions: {
     contains: async (_: { origins: string[] }) => true,
     request: async (_: { origins: string[] }) => true,
+    remove: async (_: { origins: string[] }) => true,
   },
   /** `local` only, as transcript-store uses it. Keys are without the `local:` prefix, as in the extension. */
   storage: {
