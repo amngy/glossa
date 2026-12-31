@@ -10,7 +10,7 @@ import { useStore, type Store } from '@/lib/store';
 import { vocabKey } from '@/lib/vocab-store';
 import { LIVE_INDEX, PREVIOUS_LINE_SECONDS, PAGE_INDEX, PICTURE_KEY, TRANSCRIPT_KEY, type SubtitleController } from './controller';
 import { AskPanel } from './AskPanel';
-import { AskIcon, CloseIcon, DownloadIcon, FileIcon, HistoryIcon, ListIcon, MouseIcon, NextIcon, PauseLineIcon, PreviousIcon, ReplayIcon, SettingsIcon, SparkleIcon, TranslateIcon } from './icons';
+import { AskIcon, CloseIcon, DownloadIcon, FileIcon, HistoryIcon, ListIcon, MouseIcon, NextIcon, PauseLineIcon, PictureTextIcon, PreviousIcon, ReplayIcon, SettingsIcon, SparkleIcon, TranslateIcon } from './icons';
 import { clock, LineList } from './LineList';
 import { controlScale, useLook } from './look';
 import type { CardAnchor, CardState, GlossPiece, LineTranslation, OverlayState , VideoBox } from './state';
@@ -612,6 +612,17 @@ function Toolbar({
           <DownloadIcon />
         </button>
       )}
+      {state.pictureReady && state.track && state.trackKey !== PICTURE_KEY && (
+        <button
+          class="glossa-tool"
+          title="Pause and make the text in the picture clickable"
+          aria-label="Pause and make the text in the picture clickable"
+          onMouseDown={keepFocus}
+          onClick={() => void controller.readFrame()}
+        >
+          <PictureTextIcon />
+        </button>
+      )}
       {state.canLoadFile && (
         <>
           <button
@@ -713,7 +724,7 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
     return () => observer.disconnect();
   }, [visible]);
 
-  const overPicture = visible && !!(state.picturePage ?? state.track?.cues[state.displayIndex]?.picture) && state.trackKey === PICTURE_KEY;
+  const overPicture = visible && (!!state.picturePage || (!!state.track?.cues[state.displayIndex]?.picture && state.trackKey === PICTURE_KEY));
   // For a site's host.css, which may have to lift the overlay over the player's controls (YouTube).
   useEffect(() => {
     const host = (rootRef.current?.getRootNode() as Partial<ShadowRoot> | undefined)?.host;
@@ -832,7 +843,7 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
           </div>
         </div>
       )}
-      {state.trackKey === PICTURE_KEY && state.picturePage && state.pictureRect && root && (
+      {state.picturePage && state.pictureRect && root && (
         <div class="glossa-picture" onPointerEnter={(event) => event.pointerType !== 'touch' && controller.hoverStart()} onPointerLeave={(event) => event.pointerType !== 'touch' && controller.hoverEnd()}>
           {state.picturePage.map((piece, i) =>
             // The line's own words are there already.

@@ -43,11 +43,12 @@ import {
   type SubtitleTrack,
   type TranslationRequest,
   sameLine,
+  textRows,
   type PictureText,
   noVoice,
 } from '@glossa/core';
 import { languageOfPicture } from '@/lib/picture-language';
-import { PictureReader } from '@/lib/picture-reader';
+import { frameImage, PictureReader, pictureRect } from '@/lib/picture-reader';
 import { press } from '@/lib/overlay-root';
 import { isAsrEnvelope, type AheadPlayhead, type AsrEvent, type PageAudio } from '@/lib/asr';
 import { detectLanguage } from '@/lib/detect-language';
@@ -68,6 +69,7 @@ export const TRANSCRIPT_KEY = 'transcript';
 export const PICTURE_KEY = 'picture';
 /** After this long without a line, the toolbar says that none was found. */
 const PICTURE_NOTHING_MS = 15_000;
+const FRAME_READING = 'Reading the picture…';
 const PICTURE_LOOKING = 'Looking for subtitles in the picture…';
 /** A line read from the picture stays until the picture changes, or this long if it's never looked at again. */
 const PICTURE_LINE_SECONDS = 30;
@@ -194,6 +196,9 @@ export abstract class SubtitleController {
   /** The video's time when the last recognised line arrived. */
   private lineArrived = 0;
   private picture: PictureReader | null = null;
+  /** Watches the paused frame that was read on request, next to other subtitles. */
+  private frameTimer: number | undefined;
+  private frameRead = 0;
   protected transcribing = false;
   /** Transcription started without the viewer asking for this video (`autoTranscribe`). */
   protected startedByItself = false;
@@ -437,6 +442,62 @@ export abstract class SubtitleController {
     this.ctx.setTimeout(() => {
       if (this.picture === reader && this.store.get().notice === PICTURE_LOOKING) this.store.set({ notice: 'No text found in the picture yet' });
     }, PICTURE_NOTHING_MS);
+  }
+
+  /**
+   * Pauses and makes all the text in the frame clickable, whatever subtitles are shown. Only on request: the words
+   * take clicks that would otherwise reach the video. "Text in the picture" does this on every pause.
+   */
+  async readFrame(): Promise<void> {
+    const video = this.video;
+    if (!video?.videoWidth) return;
+    video.pause();
+    // Asked for: leaving the toolbar, which hovering paused the video for, mustn't play it on.
+    this.pausedByHover = false;
+    this.clearFrame();
+    const request = this.frameRead;
+    const at = video.currentTime;
+    const still = () => request === this.frameRead && video === this.video && video.paused && video.currentTime === at;
+    this.store.set({ notice: FRAME_READING });
+    const notice = (text: string | undefined) => {
+      this.store.set({ notice: text });
+      if (text) this.ctx.setTimeout(() => this.store.get().notice === text && this.store.set({ notice: undefined }), 5000);
+    };
+    let image: string;
+    try {
+      image = frameImage(video);
+    } catch {
+      return notice('This site doesn’t let Glossa see the video’s picture');
+    }
+    let texts: PictureText[];
+    try {
+      texts = textRows(await sendMessage('readPicture', { image, all: true }));
+    } catch (error) {
+      return notice(errorMessage(error));
+    }
+    if (!still()) {
+      if (this.store.get().notice === FRAME_READING) notice(undefined);
+      return;
+    }
+    if (texts.length === 0) return notice('No text found in this frame');
+    const time = this.time(video);
+    this.store.set({ notice: undefined, pictureRect: pictureRect(video), picturePage: texts.map(({ text, rows }) => ({ start: time, end: time, text, picture: rows })) });
+    this.frameTimer = this.ctx.setInterval(() => {
+      if (!still()) return this.clearFrame();
+      const rect = pictureRect(video);
+      const old = this.store.get().pictureRect;
+      if (!old || old.left !== rect.left || old.top !== rect.top || old.width !== rect.width || old.height !== rect.height) this.store.set({ pictureRect: rect });
+    }, 150);
+  }
+
+  /** Takes away the clickable words of a frame read on request, or gives up on one still being read. */
+  private clearFrame(): void {
+    this.frameRead++;
+    if (this.store.get().notice === FRAME_READING) this.store.set({ notice: undefined });
+    if (this.frameTimer === undefined) return;
+    clearInterval(this.frameTimer);
+    this.frameTimer = undefined;
+    this.store.set({ picturePage: undefined, pictureRect: undefined });
   }
 
   private stopPicture(): void {
@@ -962,6 +1023,7 @@ export abstract class SubtitleController {
     // The page says which language it is, and AI models are told so.
     if (track && !/^[\w-]{1,35}$/.test(track.lang)) track = { ...track, lang: 'und' };
     if (patch.trackKey !== undefined && patch.trackKey !== PICTURE_KEY) this.stopPicture();
+    if (patch.trackKey !== undefined && patch.trackKey !== this.store.get().trackKey) this.clearFrame();
     // Another track has other lines; more lines of the same one leave the panel as it is.
     if (patch.trackKey !== undefined && patch.trackKey !== this.store.get().trackKey) this.closeAsk();
     this.trackGeneration++;
