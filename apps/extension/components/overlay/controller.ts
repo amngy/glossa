@@ -74,7 +74,10 @@ const CLOCK_INTERVAL_MS = 250;
 const REPLAY_MARGIN = 1;
 
 const TRANSLATION_DISPLAY_ORDER: TranslationDisplay[] = ['show', 'blur', 'hide'];
-/** While paused, keep showing a line this many seconds after it ends. */
+/**
+ * A line stays on screen this many seconds after it ends, or until the next one, to leave time to read it and point
+ * at a word. The same while paused: pointing at the subtitles pauses the video, which mustn't change what's shown.
+ */
 const LINGER_SECONDS = 2;
 /** Recognised lines arrive after they're spoken, so the last one stays up this long, until the next is heard. */
 const TRANSCRIPT_LINGER_SECONDS = 4;
@@ -1100,10 +1103,12 @@ export abstract class SubtitleController {
     const cues = state.track?.cues ?? [];
     const lineIndex = findCueIndexAtOrBefore(cues, time);
     let display = findActiveCueIndex(cues, time);
-    const linger = state.trackKey === TRANSCRIPT_KEY && this.transcribing ? TRANSCRIPT_LINGER_SECONDS : video.paused ? LINGER_SECONDS : 0;
+    const heardLive = state.trackKey === TRANSCRIPT_KEY && this.transcribing;
+    // A line read from the picture ends when the picture no longer shows it: its words would lie over nothing.
+    const linger = heardLive ? TRANSCRIPT_LINGER_SECONDS : state.trackKey === PICTURE_KEY ? 0 : LINGER_SECONDS;
     if (display === -1 && lineIndex !== -1) {
       // A slow computer can recognise the last line so late that its time is over: it's shown from then on.
-      const late = linger > 0 && lineIndex === cues.length - 1 && state.trackKey === TRANSCRIPT_KEY && time >= this.lineArrived;
+      const late = heardLive && lineIndex === cues.length - 1 && time >= this.lineArrived;
       if (time - (late ? Math.max(cues[lineIndex]!.end, this.lineArrived) : cues[lineIndex]!.end) < linger) display = lineIndex;
     }
     if (display === state.displayIndex && lineIndex === state.lineIndex) return;

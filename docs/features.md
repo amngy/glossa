@@ -11,7 +11,7 @@
 - **AI explanations (optional).** What a word or a whole line means right here: grammar, idioms, who "he" is. The
   model can [run on your own computer](translation-and-ai.md).
 - **Translated lines** under each subtitle. Show them, blur them until you hover, or hide them (<kbd>Q</kbd>).
-- **Made for studying.** The video pauses while your mouse is on the subtitles, and can pause after every line.
+- **Made for studying.** The video pauses while your mouse is on the subtitles, and can pause after every line. A line stays on screen for a moment after it's been said, to leave time to read it.
   You can jump back, replay or skip a line.
 - **All lines in a list** (<kbd>H</kbd>). Search it, click a line to go there, click a word to look it up. Lines
   still to come are blurred until you hover, so nothing is given away.
