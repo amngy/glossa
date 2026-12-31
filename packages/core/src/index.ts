@@ -10,13 +10,13 @@ export { disneyMainSegments, disneyPlaylistUrl } from './subtitles/disney-plus';
 export { parseYouTubeJson3 } from './subtitles/parse-youtube';
 export { formatWebVtt } from './subtitles/write-vtt';
 export { mergeOverlappingCues } from './subtitles/overlaps';
-export { findActiveCueIndex, findBestOverlap, findCueIndexAtOrBefore, nextCueChange } from './subtitles/cue-index';
+export { findActiveCueIndex, findBestOverlap, findCueIndexAtOrBefore, nextCueChange, overlappingText } from './subtitles/cue-index';
 export { subtitleContext, type SubtitleContextOptions } from './subtitles/context';
 
 export { tokenize, normalizeWord, type Token } from './text/segment';
 export { glossAfter, glossChunks, settledGlossChunks, wantsSourceOrderGloss } from './text/gloss';
 export { baseLanguage, languageName, languageFromFileName, languageFromSubtitleCode, COMMON_LANGUAGES } from './text/language';
-export { packVoiceInput, pickVoice, type VoiceLike } from './text/voice';
+export { noVoice, packVoiceInput, pickVoice, SPEECH_RATES, type VoiceLike } from './text/voice';
 export { findText, type TextRange } from './text/search';
 export { rubyIn, rubyParts, rubySpans, type ReadingToken, type RubyPart, type RubySpan } from './text/ruby';
 export { chineseReadings } from './text/pinyin';
@@ -25,7 +25,7 @@ export { romajiSpans } from './text/romaji';
 export { LineQueue, type LineQueueOptions } from './subtitles/line-queue';
 export { isPartOfSentence } from './subtitles/split-sentence';
 export { learnerDelayTarget, LiveLine, translatablePart, type LiveText } from './asr/live';
-export { endsSentence, joinRows, joinSentences, joinText, lineLength, lineLimits, LONGEST_LINE, startsSpeaker, type SentenceOptions } from './asr/sentences';
+export { endsSentence, joinRows, joinSentences, joinSpokenLines, joinText, lineLength, lineLimits, LONGEST_LINE, startsSpeaker, unfinished, type SentenceOptions } from './asr/sentences';
 export {
   addTranscribedCues,
   Endpointer,
@@ -46,6 +46,7 @@ export { withoutWeights } from './asr/onnx-weights';
 export { collapse, hearGaps, piecesToSegments, readTokens, transduce, type SpeechPiece, type TransducerNetworks } from './asr/parakeet';
 export { melPicture } from './asr/mel';
 export { VOICE_FRAME, VoiceDetector } from './asr/voice';
+export { KeptAudio } from './asr/kept-audio';
 export { ReadinessGate, type ReadinessAction, type ReadinessOptions } from './asr/readiness';
 export { isWebmInit, WebmDemuxer, type WebmFrame, type WebmTrack } from './asr/webm';
 export { isMp4Init, Mp4Demuxer, type Mp4Frame, type Mp4Track } from './asr/mp4';
@@ -62,7 +63,7 @@ export {
 } from './asr/companion';
 
 export * from './providers/types';
-export { ASK_SYSTEM_PROMPT, findMoments, linesForQuestion, parseLineNumbers, type MomentsRequest } from './providers/ask';
+export { ASK_SYSTEM_PROMPT, answerRoom, askDestination, askVideo, findMoments, linesForQuestion, parseLineNumbers, type AnswerRequest, type MomentsRequest, type VideoAnswer } from './providers/ask';
 export { WiktionaryDictionary, parseWiktionaryResponse } from './providers/wiktionary';
 export { parseWiktionaryPage, wiktionaryEdition } from './providers/wiktionary-editions';
 export { LlmDictionary, parseDictionaryReply } from './providers/llm-dictionary';
@@ -126,4 +127,4 @@ export {
 export { contrast, mixColors, readableOn, strongestOn, toRgb } from './color';
 
 export { decodeRow, detectionInput, recognitionInput, textBoxes, ROW_HEIGHT, type Box, type ImageTensor, type Pixels, type ReadRow } from './picture/read';
-export { ChangeWatch, edgeMask, maskOverlap, sameLine, subtitleIn, type FoundRow, type PictureRow, type PictureText } from './picture/subtitle';
+export { ChangeWatch, edgeMask, maskOverlap, sameLine, subtitleIn, titleIn, TITLE_HEIGHT, type FoundRow, type PictureRow, type PictureText } from './picture/subtitle';

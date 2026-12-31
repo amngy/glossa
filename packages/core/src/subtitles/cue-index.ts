@@ -1,3 +1,4 @@
+import { joinText } from '../asr/sentences';
 import type { Cue } from './types';
 
 /** Index of the last cue whose start is at or before `time`, or -1. Cues must be sorted by start. */
@@ -50,4 +51,17 @@ export function findBestOverlap(cues: readonly Cue[], start: number, end: number
     }
   }
   return best;
+}
+
+/**
+ * The text said in [start, end) by another track's lines: every cue that lies at least half in it, else the one that
+ * overlaps it most. For lines recognised from the sound, which are cut elsewhere than the video's subtitles.
+ */
+export function overlappingText(cues: readonly Cue[], start: number, end: number): string | undefined {
+  let text = '';
+  for (let i = Math.max(0, findCueIndexAtOrBefore(cues, start)); i < cues.length && cues[i]!.start < end; i++) {
+    const cue = cues[i]!;
+    if (Math.min(end, cue.end) - Math.max(start, cue.start) >= (cue.end - cue.start) / 2) text = joinText(text, cue.text);
+  }
+  return text || findBestOverlap(cues, start, end)?.text;
 }

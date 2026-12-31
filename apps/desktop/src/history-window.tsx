@@ -103,6 +103,15 @@ function ClearButton({ disabled }: { disabled: boolean }) {
   );
 }
 
+/** A pause this long means that something else was played since. */
+const PAUSE_MS = 3 * 60_000;
+
+/** The place of the first line after the last long pause. */
+function lastStretch(lines: readonly HistoryLine[]): number {
+  for (let i = lines.length - 1; i > 0; i--) if (lines[i]!.heardAt - lines[i - 1]!.heardAt > PAUSE_MS) return i;
+  return 0;
+}
+
 function History({ store, controller }: { store: Store<OverlayState>; controller: HistoryController }) {
   const state = useStore(store);
   const listRef = useRef<HTMLDivElement>(null);
@@ -163,6 +172,7 @@ function History({ store, controller }: { store: Store<OverlayState>; controller
           <div class="glossa-ask">
             <AskPanel
               cues={lines}
+              writeFrom={lastStretch(lines)}
               lang={lines.at(-1)!.lang}
               // Every line here was heard already.
               now={() => lines.at(-1)!.start}

@@ -162,6 +162,7 @@ export function WordCard({ card, state, controller }: { card: CardState; state: 
   };
 
   const isWord = card.kind === 'word';
+  const spoken = isWord ? card.word : card.sentence;
   const saved = isWord && state.savedKeys.has(vocabKey(card.word, card.lang));
   const known = isWord && state.knownKeys.has(vocabKey(card.word, card.lang));
   const sameLanguage = baseLanguage(card.lang) === baseLanguage(state.settings.nativeLanguage);
@@ -179,50 +180,66 @@ export function WordCard({ card, state, controller }: { card: CardState; state: 
           <span class="glossa-card-title">Explain this line</span>
         )}
         <span class="glossa-card-lang">{languageName(card.lang)}</span>
-        <span class="glossa-spacer" />
-        <button
-          class="glossa-icon-button"
-          title="Listen"
-          aria-label="Listen"
-          onMouseDown={keepFocus}
-          onClick={() => void controller.speak(isWord ? card.word : card.sentence, card.lang)}
-        >
-          <SpeakIcon />
-        </button>
-        {isWord && (
+        {/* One group, so that beside a long word the buttons move to a line of their own instead of squeezing it. */}
+        <div class="glossa-card-actions">
           <button
-            class={`glossa-icon-button${known ? ' glossa-saved' : ''}`}
-            title={known ? 'Known — click to unmark' : 'Mark as known'}
-            aria-label={known ? 'Known' : 'Mark as known'}
-            aria-pressed={known}
+            class={`glossa-icon-button${card.speaking === 'normal' ? ' glossa-busy' : ''}`}
+            title="Listen"
+            aria-label="Listen"
             onMouseDown={keepFocus}
-            onClick={() => void controller.toggleKnown()}
+            onClick={() => void controller.speak(spoken, card.lang)}
           >
-            <CheckIcon />
+            <SpeakIcon />
           </button>
-        )}
-        {isWord && (
           <button
-            class={`glossa-icon-button${saved ? ' glossa-saved' : ''}`}
-            title={saved ? 'Saved — click to update' : 'Save word'}
-            aria-label={saved ? 'Saved' : 'Save word'}
-            aria-pressed={saved}
+            class={`glossa-icon-button glossa-slow${card.speaking === 'slow' ? ' glossa-busy' : ''}`}
+            title="Listen slowly"
+            aria-label="Listen slowly"
             onMouseDown={keepFocus}
-            onClick={() => void controller.saveCard()}
+            onClick={() => void controller.speak(spoken, card.lang, true)}
           >
-            <StarIcon filled={saved} />
+            Slow
           </button>
-        )}
-        <button
-          class="glossa-icon-button"
-          title="Close (Esc)"
-          aria-label="Close"
-          onMouseDown={keepFocus}
-          onClick={() => controller.closeCard()}
-        >
-          <CloseIcon />
-        </button>
+          {isWord && (
+            <button
+              class={`glossa-icon-button${known ? ' glossa-saved' : ''}`}
+              title={known ? 'Known — click to unmark' : 'Mark as known'}
+              aria-label={known ? 'Known' : 'Mark as known'}
+              aria-pressed={known}
+              onMouseDown={keepFocus}
+              onClick={() => void controller.toggleKnown()}
+            >
+              <CheckIcon />
+            </button>
+          )}
+          {isWord && (
+            <button
+              class={`glossa-icon-button${saved ? ' glossa-saved' : ''}`}
+              title={saved ? 'Saved — click to update' : 'Save word'}
+              aria-label={saved ? 'Saved' : 'Save word'}
+              aria-pressed={saved}
+              onMouseDown={keepFocus}
+              onClick={() => void controller.saveCard()}
+            >
+              <StarIcon filled={saved} />
+            </button>
+          )}
+          <button
+            class="glossa-icon-button"
+            title="Close (Esc)"
+            aria-label="Close"
+            onMouseDown={keepFocus}
+            onClick={() => controller.closeCard()}
+          >
+            <CloseIcon />
+          </button>
+        </div>
       </header>
+
+      {/* Fades in after a moment, so that a voice that starts at once doesn't make it flash. */}
+      <div role="status">
+        {card.speaking && <p class="glossa-muted glossa-preparing">Getting the voice ready… The first time can take a while.</p>}
+      </div>
 
       {card.speechError && (
         <p role="alert">

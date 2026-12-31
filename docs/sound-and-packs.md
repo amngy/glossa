@@ -35,7 +35,13 @@ while Glossa was installed or updated is reloaded once before it starts.
   **Pause after every line**.
 - A line is about two rows at most. When someone talks on without a pause, it's cut at a full stop or comma, or else
   before a word such as "and" or "but".
+- Japanese lines are shorter (40 characters at most). The Japanese model hears no commas and writes a full stop only
+  where the sound pauses, so Glossa sets them itself, from the words and the pause after them: です and a breath end a
+  sentence, 普通じゃない only with a pause of half a second (it may go on with 人), and から gets a comma. In 382 acted
+  lines from games, 17 % of the sentence ends are in the middle of a line, 26 % without this.
 - It makes mistakes. Use the pack made for your language if there is one.
+- On YouTube and other sites, subtitles someone wrote in your language stay under the transcribed lines as their
+  translation, instead of a machine translation. Where they don't cover a line, your translator fills in.
 - It runs on your computer. Nothing is sent anywhere and the sound isn't saved. A slow computer may fall behind
   and skip parts.
 - On YouTube, the lines of your last 30 videos are kept in the browser, so they're there when you come back.
@@ -48,6 +54,8 @@ while Glossa was installed or updated is reloaded once before it starts.
 - **Chrome's built-in recognition** (Google Chrome only, not Arabic): use it instead of a speech pack. It downloads
   about 60 MB from Google per language and then runs on your computer.
 - **Write lines before they're spoken (experimental, under More options):** on YouTube, and for plain MP4 videos on other sites. On other sites it asks for access to the video's server.
+  On YouTube, Glossa keeps the sound the player has loaded for the video you're on, in memory only (about an hour and
+  a half at most), so a part you jump back to gets its lines while you watch it, also one from before you started.
 - **Japanese, Korean and Hindi:** with an AI model as translator, a word-by-word gloss follows the sentence while
   it's still being spoken.
 - **Firefox and LibreWolf** take the sound from the video itself, so only the video is heard. Chrome's recognition

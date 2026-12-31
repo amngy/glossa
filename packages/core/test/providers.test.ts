@@ -4,7 +4,7 @@ import {
   cleanTranslation,
   deeplTargetLanguage,
   parseDictionaryReply,
-  packVoiceInput, pickVoice,
+  noVoice, packVoiceInput, pickVoice, SPEECH_RATES,
   LruCache,
   normalizeOpenAIBaseUrl,
   listOpenAIModels,
@@ -373,5 +373,29 @@ describe('Ollama’s errors', () => {
   it('are left alone when they’re something else, or another server’s', async () => {
     await expect(complete(500, 'something odd')).rejects.toThrow('gemma4:4b: something odd');
     await expect(complete(500, 'CUDA error', 'http://localhost:1234/v1')).rejects.toThrow('gemma4:4b: CUDA error');
+  });
+});
+
+describe('Listen', () => {
+  const windows = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0';
+
+  it('says how to get a voice when there is none', () => {
+    const missing = noVoice('ja', false, windows);
+    expect(missing.message).toContain('no Japanese voice');
+    expect(missing.message).toContain('Settings → Time & language → Speech → Add voices → Japanese');
+    expect(missing.page).toBeUndefined();
+  });
+
+  it('offers the extra voice where it speaks the language', () => {
+    const missing = noVoice('ja', true, windows);
+    expect(missing.message).toContain('Install Glossa’s extra voice');
+    expect(missing.page).toBe('watching');
+  });
+
+  it('reads slowly slower than normally, with either voice', () => {
+    expect(SPEECH_RATES.system.slow).toBeLessThan(SPEECH_RATES.system.normal);
+    expect(SPEECH_RATES.pack.slow).toBeLessThan(SPEECH_RATES.pack.normal);
+    // The offline voice's own pace of 1 is too fast to learn from.
+    expect(SPEECH_RATES.pack.normal).toBeLessThan(1);
   });
 });

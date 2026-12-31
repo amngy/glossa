@@ -617,12 +617,22 @@ function Toolbar({
 }
 
 /** Room for what players put in their top corner: on YouTube only in fullscreen, elsewhere anywhere. */
+/** The part of a picture row's height that's empty, at each of its two edges. */
+const PICTURE_MARGIN = 0.12;
+
 /** Where the words of a line read from the picture are, in pixels from the overlay's own corner. */
 function picturePlace(rows: readonly PictureRow[], rect: VideoBox, root: DOMRect) {
   const left = rect.left - root.left;
   const top = rect.top - root.top;
+  // The reader's boxes leave a margin above and below the letters, which shows with large ones.
+  const margin = (row: PictureRow) => row.height * PICTURE_MARGIN;
+  const middle = (Math.min(...rows.map((row) => row.x[0]!)) + Math.max(...rows.map((row) => row.x.at(-1)!))) / 2;
+  // How far the translation is from the middle of the player when it's over the text.
+  const aside = left + middle * rect.width - root.width / 2;
   return {
-    top: top + rows[0]!.top * rect.height,
+    top: top + (rows[0]!.top + margin(rows[0]!)) * rect.height,
+    // As far as that, but not out of the player: percentages in `translate` are of the moved box's own width.
+    aside: `clamp(calc(50% - ${root.width / 2}px), ${aside}px, calc(${root.width / 2}px - 50%))`,
     of(start: number, end: number): Record<string, string> | undefined {
       const row = rows.findLast((candidate) => candidate.start <= start);
       if (!row) return undefined;
@@ -631,9 +641,9 @@ function picturePlace(rows: readonly PictureRow[], rect: VideoBox, root: DOMRect
       if (from === undefined || to === undefined) return undefined;
       return {
         left: `${left + from * rect.width}px`,
-        top: `${top + row.top * rect.height}px`,
+        top: `${top + (row.top + margin(row)) * rect.height}px`,
         width: `${(to - from) * rect.width}px`,
-        height: `${row.height * rect.height}px`,
+        height: `${(row.height - 2 * margin(row)) * rect.height}px`,
         fontSize: `${row.height * rect.height * 0.7}px`,
       };
     },
@@ -723,7 +733,7 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
       <div
         ref={subsRef}
         class={`glossa-subs${state.hovering || state.controlsVisible || state.picking || state.askOpen ? ' glossa-show-toolbar' : ''}${state.card ? ' glossa-has-card' : ''}${showsMeaning(state) ? (state.card!.cueIndex === cueIndex ? ' glossa-has-meaning' : ' glossa-has-meaning-above') : ''}${growing ? ' glossa-growing' : ''}`}
-        style={inPicture ? { bottom: `${root!.height - inPicture.top + 6}px` } : { bottom: state.toScreenEdge ? `max(0px, calc(${above} + ${raise}%))` : `calc(${above} + ${raise}%)`, ...edge }}
+        style={inPicture ? { bottom: `min(${root!.height - inPicture.top + 6}px, 100% - ${subsHeight}px)` } : { bottom: state.toScreenEdge ? `max(0px, calc(${above} + ${raise}%))` : `calc(${above} + ${raise}%)`, ...edge }}
         // Not for touch: a tap would count as hovering until the next tap somewhere else, and keep the video
         // paused after a word card closes (pause while hovering). Phones show the toolbar while paused instead.
         onPointerEnter={(event) => event.pointerType !== 'touch' && controller.hoverStart()}
@@ -746,7 +756,7 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
         )}
         {cue && (
           <div class={`glossa-room${growing && translates(state) && controller.hasTranslator() ? ' glossa-room-translated' : ''}`}>
-            <div class="glossa-current">
+            <div class="glossa-current" style={inPicture ? { translate: `${inPicture.aside} 0` } : undefined}>
               {!inPicture && <Line cue={cue} index={cueIndex} state={state} controller={controller} anchorFor={anchorFor} settledLength={live?.settledLength} tabStop />}
               <Gloss index={cueIndex} state={state} />
               <Translation index={cueIndex} state={state} controller={controller} />
@@ -780,6 +790,7 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
               autoFocus
               cues={track.cues}
               lang={track.lang}
+              title={controller.videoTitle()}
               now={() => controller.now()}
               settings={settings}
               timeOf={(cue) => clock(cue.start)}

@@ -10,6 +10,11 @@ export const SUBTITLE_FILE = /\.(srt|vtt|ass|ssa|ttml|dfxp|xml)$/i;
  * and one in the viewer's language becomes the translation.
  */
 export class PlayerController extends VideoController {
+  /** The title here is the file's name, which stays on the device. */
+  override videoTitle(): string {
+    return '';
+  }
+
   private title = '';
   private fileCount = 0;
 

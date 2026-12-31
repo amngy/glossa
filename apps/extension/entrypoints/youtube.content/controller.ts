@@ -3,6 +3,7 @@ import {
   baseLanguage,
   isMp4Init,
   isWebmInit,
+  KeptAudio,
   Mp4Demuxer,
   learnerDelayTarget,
   parseTextSubtitles,
@@ -29,8 +30,11 @@ const CONTROLS_MARGIN = 8;
 const TRACK_LOAD_TIMEOUT_MS = 6000;
 /** `TrackOption.key` of a subtitle file the viewer loaded. */
 const FILE_KEY = 'file';
-/** Look-ahead audio kept until transcription starts: appends of about 0.2 s each, so about a minute. */
-const AHEAD_BACKLOG = 300;
+/** Look-ahead audio kept for the video, in base64 characters: well over an hour of it. */
+const AHEAD_KEPT = 96_000_000;
+/** Audio is recognised from this many seconds before the playhead, for the sentence being spoken, to this many after. */
+const AHEAD_BEFORE = 5;
+const AHEAD_AFTER = 60;
 
 type AudioAppend = Extract<PageMessage, { type: 'audio-append' }>;
 
@@ -85,6 +89,7 @@ export function languageToTranscribe(tracks: CaptionTrackInfo[], nativeLanguage:
 /** Connects YouTube's player to the overlay: loads its captions through the page hook and sizes the overlay. */
 export class YouTubeController extends SubtitleController {
   override readonly hasLineList = true;
+  protected override readonly keepsAheadAudio = true;
   private videoId: string | null = null;
   private trackUrl: URL | null = null;
   private loadedTrackKey: string | null = null;
@@ -111,7 +116,7 @@ export class YouTubeController extends SubtitleController {
   private resizeObserver?: ResizeObserver;
   /** Look-ahead transcription (#44): a demuxer per audio SourceBuffer in the page, and audio read so far. */
   private readonly demuxers = new Map<number, WebmDemuxer | Mp4Demuxer>();
-  private aheadBacklog: { videoId?: string; audio: AheadAudio }[] = [];
+  private readonly keptAudio = new KeptAudio<{ videoId?: string; audio: AheadAudio }>(AHEAD_KEPT);
   private sendingAhead = false;
   /** The video whose audio track is encrypted (DRM), so look-ahead can't decode it. */
   private protectedVideo: string | null = null;
@@ -169,6 +174,8 @@ export class YouTubeController extends SubtitleController {
     this.autoDecidedFor = null;
     this.autoWaiting = false;
     this.fileTrack = null;
+    // The next video's first audio may be here already.
+    this.keptAudio.keepOnly((piece) => piece.videoId === id);
     this.clearTranscript();
     this.sawCaptionsForVideo = false;
     this.trackRequestAttempts = 0;
@@ -237,9 +244,24 @@ export class YouTubeController extends SubtitleController {
       description: track.codecPrivate && toBase64(track.codecPrivate),
       frames: frames.map((frame) => ({ time: frame.time + append.timestampOffset, data: toBase64(frame.data) })),
     };
-    this.aheadBacklog.push({ videoId: append.videoId, audio });
-    if (this.aheadBacklog.length > AHEAD_BACKLOG) this.aheadBacklog.shift();
-    if (this.sendingAhead && this.transcribing && append.videoId === this.videoId) this.sendAhead(audio);
+    const times = frames.map((frame) => frame.time + append.timestampOffset);
+    const size = audio.frames.reduce((sum, frame) => sum + frame.data.length, 0);
+    // A frame is about 20 ms long.
+    this.keptAudio.add(times[0]!, times.at(-1)! + 0.02, size, { videoId: append.videoId, audio });
+    if (this.video) this.sendKeptAudio(this.time(this.video));
+  }
+
+  /** Sends the kept audio around `time` that wasn't sent or recognised yet. */
+  private sendKeptAudio(time: number): void {
+    if (!this.sendingAhead || !this.transcribing) return;
+    for (const { videoId, audio } of this.keptAudio.take(time - AHEAD_BEFORE, time + AHEAD_AFTER, this.recognised)) {
+      if (videoId === this.videoId) this.sendAhead(audio);
+    }
+  }
+
+  protected override onPlayhead(time: number, jumped: boolean): void {
+    if (jumped) this.keptAudio.restart();
+    this.sendKeptAudio(time);
   }
 
   /**
@@ -281,6 +303,7 @@ export class YouTubeController extends SubtitleController {
     this.tracksKnown = true;
     this.originalLanguage = original;
     this.store.set({ tracks: this.trackOptions() });
+    this.showWrittenTranslation();
     if (tracks.length === 0) {
       if (!this.fileTrack && !this.transcript) this.store.set({ status: 'no-subtitles' });
       return;
@@ -382,7 +405,8 @@ export class YouTubeController extends SubtitleController {
     // In case look-ahead was turned on during this video; then only audio appended from now on is read.
     this.postToPage({ type: 'audio-tap', on: true });
     this.sendingAhead = true;
-    for (const { videoId, audio } of this.aheadBacklog) if (videoId === this.videoId) this.sendAhead(audio);
+    // A new recogniser has none of it. It goes out with the next playhead.
+    this.keptAudio.restart();
     this.delayLiveStream();
   }
 
@@ -414,6 +438,23 @@ export class YouTubeController extends SubtitleController {
       this.requestedTrackKey = null;
     }
     super.showTranscript();
+    this.showWrittenTranslation();
+  }
+
+  /**
+   * Subtitles someone wrote in the viewer's language stay as the translation of the transcribed lines, e.g. English
+   * ones under Japanese speech. The player is asked for them if it hasn't downloaded them yet.
+   */
+  private showWrittenTranslation(): void {
+    const { trackKey: shown, track, settings, translationTrack } = this.store.get();
+    const native = baseLanguage(settings.nativeLanguage);
+    if (shown !== TRANSCRIPT_KEY || translationTrack || !track || baseLanguage(track.lang) === native) return;
+    const written = this.captionTracks.find((t) => t.kind !== 'asr' && baseLanguage(t.languageCode) === native);
+    if (!written) return;
+    const downloaded = this.captionBodies.get(trackKey(written));
+    if (!downloaded) return this.postToPage({ type: 'load-track', track: written });
+    const cues = parseCaptionBody(downloaded.body, false);
+    if (cues?.length) this.store.set({ translationTrack: { lang: downloaded.lang, cues } });
   }
 
   protected override onPictureReady(): void {
@@ -479,7 +520,7 @@ export class YouTubeController extends SubtitleController {
     if (!tlang) this.captionBodies.set(key, { url, lang, kind, body });
     // Captions the player fetched on its own don't replace a file or the transcript; they stay in the menu.
     const shown = this.store.get().trackKey;
-    if ((shown === FILE_KEY || shown === TRANSCRIPT_KEY) && key !== this.requestedTrackKey) return;
+    if ((shown === FILE_KEY || shown === TRANSCRIPT_KEY) && key !== this.requestedTrackKey) return this.showWrittenTranslation();
 
     if (tlang) {
       // The viewer chose YouTube's auto-translate: keep the original language as the main line.
@@ -557,7 +598,10 @@ export class YouTubeController extends SubtitleController {
   }
 
   protected override onNativeLanguageChanged(): void {
-    void this.loadTranslationTrack();
+    if (this.store.get().trackKey !== TRANSCRIPT_KEY) return void this.loadTranslationTrack();
+    // YouTube's translation is of its captions, not of the transcribed lines.
+    this.store.set({ translationTrack: undefined });
+    this.showWrittenTranslation();
   }
 
   protected override onEnabledChanged(enabled: boolean): void {

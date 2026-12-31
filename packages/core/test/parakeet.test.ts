@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { collapse, hearGaps, melPicture, piecesToSegments, readTokens, transduce, withoutWeights } from '../src';
+import { collapse, hearGaps, joinSpokenLines, melPicture, piecesToSegments, readTokens, segmentsToCues, transduce, withoutWeights } from '../src';
 
 describe('melPicture', () => {
   const tone = (hz: number, loudness: number) => Float32Array.from({ length: 16000 }, (_, i) => loudness * Math.sin((2 * Math.PI * hz * i) / 16000) * (i < 8000 ? 1 : 0.1));
@@ -89,6 +89,13 @@ describe('hearGaps', () => {
     expect(pieces[2]!.start).toBeCloseTo(1.9);
   });
 
+  it('leaves out the end of the last word, heard a second time', async () => {
+    const heard = ['月', 'き', '。'];
+    let times = 0;
+    const hear = async () => (++times === 1 ? [{ token: 0, start: 0, end: 0.5 }, { token: 2, start: 2.5, end: 2.6 }] : [{ token: 1, start: 0.1, end: 0.2 }, { token: 2, start: 1, end: 1.1 }]);
+    expect(piecesToSegments(await hearGaps(seconds(3), hear, heard), heard).map(({ text }) => text)).toEqual(['月。']);
+  });
+
   it('leaves short pauses alone and adds no lone full stops', async () => {
     let times = 0;
     const hear = async () => (++times === 1 ? [{ token: 0, start: 0, end: 1 }, { token: 1, start: 2, end: 3 }] : [{ token: 2, start: 0, end: 1 }]);
@@ -123,5 +130,51 @@ describe('withoutWeights', () => {
 
   it('refuses other files', () => {
     expect(() => withoutWeights(new TextEncoder().encode('<html>Not found</html>'), 'x')).toThrow('ONNX');
+  });
+});
+
+describe('piecesToSegments in Japanese', () => {
+  /** One token per character, 0.1 s each; a number is a pause in seconds. */
+  const lines = (...said: (string | number)[]) => {
+    const tokens: string[] = [];
+    const pieces: { token: number; start: number; end: number }[] = [];
+    let at = 0;
+    for (const part of said) {
+      if (typeof part === 'number') at += part;
+      else for (const char of part) pieces.push({ token: tokens.push(char) - 1, start: at, end: (at += 0.1) });
+    }
+    return joinSpokenLines(segmentsToCues(piecesToSegments(pieces, tokens), 0, 'ja'), 'ja', false).map((line) => line.text);
+  };
+
+  it('ends sentences where the speaker does, not only at the model’s full stop', () => {
+    expect(lines('この状況は明らかに普通じゃない', 0.6, '人の気配はなくこの荒れよう', 0.7, 'よりによってふるさとでこんな。')).toEqual([
+      'この状況は明らかに普通じゃない。',
+      '人の気配はなくこの荒れよう。',
+      'よりによってふるさとでこんな。',
+    ]);
+    expect(lines('記憶喪失のミノルです', 0.3, 'よろしくお願いします', 0.3, '帰ってきたの')).toEqual(['記憶喪失のミノルです。', 'よろしくお願いします。', '帰ってきたの']);
+  });
+
+  it('keeps a clause together without a pause, or with a breath that only parts it', () => {
+    expect(lines('普通じゃない', 0.3, '人の気配')).toEqual(['普通じゃない人の気配']);
+    expect(lines('そうです', 0.3, 'が')).toEqual(['そうですが']);
+    expect(lines('疲れたから', 0.4, '休もう。')).toEqual(['疲れたから、休もう。']);
+  });
+
+  it('goes on after a full stop in the middle of a sentence', () => {
+    expect(lines('今の私は。', 0.5, '冷静な状態ではない。')).toEqual(['今の私は、冷静な状態ではない。']);
+    expect(lines('もう帰った。', 0.5, '静かだ。')).toEqual(['もう帰った。', '静かだ。']);
+  });
+
+  it('writes one full stop where a gap that was heard again brings its own', () => {
+    expect(lines('月。', 0.2, '。')).toEqual(['月。']);
+    expect(lines('本当。', 0.2, '?')).toEqual(['本当?']);
+    expect(lines('何!?')).toEqual(['何!?']);
+  });
+
+  it('cuts speech without a pause between words', () => {
+    const cut = lines('私達の拠点に西野彰先生このメシアの責任者よここは未知の世界だ焦らず慎重に動かねばならないのだとその男は言い続けていたらしい');
+    expect(cut.length).toBeGreaterThan(1);
+    for (const line of cut.slice(0, -1)) expect(line).toMatch(/[ぁ-ん]$/);
   });
 });

@@ -88,7 +88,7 @@ export function hearTab(message: unknown, tabId: number | undefined): void {
   if (isPageAudio(message)) return asr.hear(message);
   if (!(asr instanceof AsrSession)) return;
   if (isAheadAudio(message)) asr.feed(message);
-  else if (isAheadPlayhead(message)) asr.setPlayhead(message.time);
+  else if (isAheadPlayhead(message)) asr.setPlayhead(message.time, message.restart);
 }
 
 /** Answers one request. `tell` gets what speech recognition has to say to the tab, at any later time. */
@@ -99,7 +99,7 @@ export async function runOnDevice(request: OffscreenMessage, tell: (message: Asr
     case 'read-picture':
       return readPicture(request.image);
     case 'speak':
-      return speakWithPack(request.pieces);
+      return speakWithPack(request.pieces, request.slow);
     case 'asr-start':
       // The tab sends its audio once it has the answer, so the session has to exist by then.
       await startAsr(request, tell);

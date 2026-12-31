@@ -35,7 +35,8 @@ export const ON_DEVICE_MODELS: readonly OnDeviceModel[] = [
     label: 'Standard',
     name: 'Qwen3.5 2B',
     size: 1.1,
-    description: 'Good translations and quick answers; grammar details are sometimes off.',
+    // Of 46 spoken Japanese sentences it lost the meaning of 41, the 4B size of 9 (as GGUF Q4, #276).
+    description: 'Quick answers; grammar details are sometimes off. Rough for spoken Japanese: Large is much better.',
     builds: {
       f16: { id: 'Qwen3.5-2B-q4f16_1-MLC', revision: 'dd74e9c8a20c4546df85c844103bff87b6dcacad', vramMB: 2246 },
       f32: { id: 'Qwen3.5-2B-q4f32_1-MLC', revision: 'd835e5c41aa56174d915e8a3940cde599d3f5a30', vramMB: 2592 },

@@ -88,6 +88,8 @@ export function isPageAudio(message: unknown): message is PageAudio {
 export interface AheadPlayhead {
   glossaPlayhead: true;
   time: number;
+  /** The video jumped, and the tab sends the audio around here anew: what's waiting is dropped. */
+  restart?: boolean;
 }
 
 export function isAheadPlayhead(message: unknown): message is AheadPlayhead {
