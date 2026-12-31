@@ -8,7 +8,7 @@ import { press } from '@/lib/overlay-root';
 import { MAX_SUBTITLE_POSITION, SCREEN_EDGE_POSITION } from '@/lib/settings';
 import { useStore, type Store } from '@/lib/store';
 import { vocabKey } from '@/lib/vocab-store';
-import { LIVE_INDEX, PREVIOUS_LINE_SECONDS, PICTURE_KEY, TRANSCRIPT_KEY, type SubtitleController } from './controller';
+import { LIVE_INDEX, PREVIOUS_LINE_SECONDS, PAGE_INDEX, PICTURE_KEY, TRANSCRIPT_KEY, type SubtitleController } from './controller';
 import { AskPanel } from './AskPanel';
 import { AskIcon, CloseIcon, DownloadIcon, FileIcon, HistoryIcon, ListIcon, MouseIcon, NextIcon, PauseLineIcon, PreviousIcon, ReplayIcon, SettingsIcon, SparkleIcon, TranslateIcon } from './icons';
 import { clock, LineList } from './LineList';
@@ -27,6 +27,8 @@ function startMove(event: PointerEvent, controller: SubtitleController, rootRef:
   if (event.button !== 0 || !rootRef.current) return;
   event.preventDefault();
   const handle = event.currentTarget as HTMLElement;
+  // Lines over text in the picture have their own place, which dragging moves them from.
+  if (rootRef.current.querySelector('.glossa-over-picture')) return liftOverPicture(event, handle, controller, rootRef.current);
   const height = rootRef.current.getBoundingClientRect().height || 1;
   const startY = event.clientY;
   const lowest = lowestPosition(controller.store.get(), rootRef.current);
@@ -45,6 +47,26 @@ function startMove(event: PointerEvent, controller: SubtitleController, rootRef:
     handle.removeEventListener('pointercancel', end);
     controller.moveSubtitles(positionAt(e.clientY), true);
   };
+  handle.addEventListener('pointermove', move);
+  handle.addEventListener('pointerup', end);
+  handle.addEventListener('pointercancel', end);
+}
+
+function liftOverPicture(event: PointerEvent, handle: HTMLElement, controller: SubtitleController, root: HTMLElement) {
+  const player = root.getBoundingClientRect();
+  const subs = handle.closest('.glossa-subs')!.getBoundingClientRect();
+  const height = player.height || 1;
+  const startY = event.clientY;
+  const from = controller.store.get().pictureLift ?? 0;
+  // Only as far as the lines can be seen to go, or dragging back would first have to undo the rest.
+  const by = (y: number) => Math.max(subs.bottom - player.bottom, Math.min(subs.top - player.top, startY - y));
+  const move = (e: PointerEvent) => controller.moveOverPicture(from + (by(e.clientY) / height) * 100);
+  const end = () => {
+    handle.removeEventListener('pointermove', move);
+    handle.removeEventListener('pointerup', end);
+    handle.removeEventListener('pointercancel', end);
+  };
+  handle.setPointerCapture(event.pointerId);
   handle.addEventListener('pointermove', move);
   handle.addEventListener('pointerup', end);
   handle.addEventListener('pointercancel', end);
@@ -86,7 +108,7 @@ export function useAnchor(subsRef: RefObject<HTMLDivElement>, rootRef: RefObject
 
 /** Whether the picked word's meaning shows under it. There's room for it from the click on, so nothing moves when it arrives. */
 function showsMeaning({ card, settings }: OverlayState): boolean {
-  return card?.kind === 'word' && settings.wordMeaning && card.translation.state !== 'idle' && card.translation.state !== 'error';
+  return card?.kind === 'word' && card.cueIndex > PAGE_INDEX && settings.wordMeaning && card.translation.state !== 'idle' && card.translation.state !== 'error';
 }
 
 /** What the picked word means, between its row and the next. It has the card's translation, so it asks for nothing new. */
@@ -308,6 +330,8 @@ function Announcer({ state, controller }: { state: OverlayState; controller: Sub
   );
 }
 
+const letters = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
 export function Translation({ index, state, controller }: { index: number; state: OverlayState; controller: SubtitleController }) {
   const { settings } = state;
   if (!translates(state)) return null;
@@ -320,6 +344,9 @@ export function Translation({ index, state, controller }: { index: number; state
   const whole = line?.state === 'done' && line.covers === undefined;
   const covers = line && 'covers' in line ? line.covers : undefined;
   const rest = whole || settings.sourceGloss !== 'pending' ? [] : glossAfter(state.glosses.get(index) ?? [], text ? (covers ?? '') : '');
+  // A title that's already in the language translated into comes back as it was: not worth writing over the picture.
+  const cue = state.track?.cues[index];
+  if (cue?.picture && text && letters(text) === letters(cue.text)) return null;
   if (text || rest.length > 0) {
     return (
       <div class={`glossa-translation${blurred}`}>
@@ -450,7 +477,7 @@ function Toolbar({
         class="glossa-brand glossa-handle"
         title="Drag to move the subtitles up or down. Double-click to put them back."
         onPointerDown={(event) => startMove(event, controller, rootRef, maxRaise)}
-        onDblClick={() => controller.moveSubtitles(0, true)}
+        onDblClick={() => (rootRef.current?.querySelector('.glossa-over-picture') ? controller.moveOverPicture(0) : controller.moveSubtitles(0, true))}
       >
         <Logo size={20} />
         Glossa
@@ -616,7 +643,10 @@ function Toolbar({
   );
 }
 
-/** Room for what players put in their top corner: on YouTube only in fullscreen, elsewhere anywhere. */
+function overlaps(row: PictureRow, others: readonly PictureRow[]): boolean {
+  return others.some((other) => row.top < other.top + other.height && other.top < row.top + row.height && row.x[0]! < other.x.at(-1)! && other.x[0]! < row.x.at(-1)!);
+}
+
 /** The part of a picture row's height that's empty, at each of its two edges. */
 const PICTURE_MARGIN = 0.12;
 
@@ -650,6 +680,7 @@ function picturePlace(rows: readonly PictureRow[], rect: VideoBox, root: DOMRect
   };
 }
 
+/** Room for what players put in their top corner: on YouTube only in fullscreen, elsewhere anywhere. */
 const roomAtTop = ({ box, playerHeight }: OverlayState): number => (box || document.fullscreenElement ? Math.round(Math.min(72, Math.max(56, playerHeight * 0.1))) : 8);
 
 /** The room the panel for questions gets at least, where the player has it. */
@@ -682,7 +713,7 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
     return () => observer.disconnect();
   }, [visible]);
 
-  const overPicture = visible && !!state.track?.cues[state.displayIndex]?.picture && state.trackKey === PICTURE_KEY;
+  const overPicture = visible && !!(state.picturePage ?? state.track?.cues[state.displayIndex]?.picture) && state.trackKey === PICTURE_KEY;
   // For a site's host.css, which may have to lift the overlay over the player's controls (YouTube).
   useEffect(() => {
     const host = (rootRef.current?.getRootNode() as Partial<ShadowRoot> | undefined)?.host;
@@ -732,8 +763,8 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
       <Announcer state={state} controller={controller} />
       <div
         ref={subsRef}
-        class={`glossa-subs${state.hovering || state.controlsVisible || state.picking || state.askOpen ? ' glossa-show-toolbar' : ''}${state.card ? ' glossa-has-card' : ''}${showsMeaning(state) ? (state.card!.cueIndex === cueIndex ? ' glossa-has-meaning' : ' glossa-has-meaning-above') : ''}${growing ? ' glossa-growing' : ''}`}
-        style={inPicture ? { bottom: `min(${root!.height - inPicture.top + 6}px, 100% - ${subsHeight}px)` } : { bottom: state.toScreenEdge ? `max(0px, calc(${above} + ${raise}%))` : `calc(${above} + ${raise}%)`, ...edge }}
+        class={`glossa-subs${inPicture ? ' glossa-over-picture' : ''}${state.picturePage ? ' glossa-over-page' : ''}${state.hovering || state.controlsVisible || state.picking || state.askOpen ? ' glossa-show-toolbar' : ''}${state.card ? ' glossa-has-card' : ''}${showsMeaning(state) ? (state.card!.cueIndex === cueIndex ? ' glossa-has-meaning' : ' glossa-has-meaning-above') : ''}${growing ? ' glossa-growing' : ''}`}
+        style={inPicture ? { bottom: `clamp(0px, ${root!.height - inPicture.top + 6 + ((state.pictureLift ?? 0) / 100) * root!.height}px, 100% - ${subsHeight}px)` } : { bottom: state.toScreenEdge ? `max(0px, calc(${above} + ${raise}%))` : `calc(${above} + ${raise}%)`, ...edge }}
         // Not for touch: a tap would count as hovering until the next tap somewhere else, and keep the video
         // paused after a word card closes (pause while hovering). Phones show the toolbar while paused instead.
         onPointerEnter={(event) => event.pointerType !== 'touch' && controller.hoverStart()}
@@ -799,6 +830,26 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
               onOpenSettings={() => controller.openSettings()}
             />
           </div>
+        </div>
+      )}
+      {state.trackKey === PICTURE_KEY && state.picturePage && state.pictureRect && root && (
+        <div class="glossa-picture" onPointerEnter={(event) => event.pointerType !== 'touch' && controller.hoverStart()} onPointerLeave={(event) => event.pointerType !== 'touch' && controller.hoverEnd()}>
+          {state.picturePage.map((piece, i) =>
+            // The line's own words are there already.
+            inPicture && overlaps(piece.picture![0]!, cue!.picture!) ? null : (
+              <Line
+                key={`${i} ${piece.text}`}
+                cue={piece}
+                index={PAGE_INDEX - i}
+                state={state}
+                controller={controller}
+                anchorFor={anchorFor}
+                placeOf={picturePlace(piece.picture!, state.pictureRect!, root).of}
+                // Readings wouldn't show over the picture, so none are asked for.
+                settledLength={Number.MAX_SAFE_INTEGER}
+              />
+            ),
+          )}
         </div>
       )}
       {inPicture && cue && (

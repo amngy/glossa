@@ -48,7 +48,8 @@ export interface MessageMap {
   /** Whether the subtitle reader is installed, so the overlay can offer it. */
   pictureReady: { request: null; response: boolean };
   /** The rows of text in a PNG (data URL) of part of a video frame, in fractions of that part. */
-  readPicture: { request: { image: string }; response: FoundRow[] };
+  /** `all`: every piece of text, not only the biggest few. */
+  readPicture: { request: { image: string; all?: boolean }; response: FoundRow[] };
   /** Readings for a line: furigana (Japanese, from the "Japanese readings" pack) or pinyin (Chinese). */
   readings: { request: { text: string; lang: string }; response: ReadingToken[] };
   /**

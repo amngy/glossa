@@ -39,6 +39,7 @@ export interface SpeakRequest {
 /** Reading the text in a part of a video frame also happens there, in its own worker. */
 export interface PictureRequest {
   type: 'read-picture';
+  all?: boolean;
   /** A PNG, as a data URL. */
   image: string;
 }

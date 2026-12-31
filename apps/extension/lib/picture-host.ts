@@ -24,11 +24,11 @@ function start(): Worker {
   return started;
 }
 
-export function readPicture(image: string): Promise<FoundRow[]> {
+export function readPicture(image: string, all?: boolean): Promise<FoundRow[]> {
   worker ??= start();
   const id = ++sequence;
   return new Promise((resolve, reject) => {
     waiting.set(id, { resolve, reject });
-    worker!.postMessage({ id, image } satisfies PictureWorkerRequest);
+    worker!.postMessage({ id, image, all } satisfies PictureWorkerRequest);
   });
 }

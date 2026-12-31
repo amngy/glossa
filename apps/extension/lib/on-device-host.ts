@@ -97,7 +97,7 @@ export async function runOnDevice(request: OffscreenMessage, tell: (message: Asr
     case 'readings':
       return japaneseReadings(request.text);
     case 'read-picture':
-      return readPicture(request.image);
+      return readPicture(request.image, request.all);
     case 'speak':
       return speakWithPack(request.pieces, request.slow);
     case 'asr-start':

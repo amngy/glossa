@@ -144,6 +144,10 @@ export interface OverlayState {
   pictureReady: boolean;
   /** Where the video's picture is drawn, in the viewport, while text is read from it. */
   pictureRect?: VideoBox;
+  /** The other text in the paused frame, each piece as a line of its own. */
+  picturePage?: Cue[];
+  /** How far the viewer dragged the lines up from over the picture's text, in percent of the player's height. */
+  pictureLift?: number;
   playerHeight: number;
   card?: CardState;
   /** The word picked with the keyboard, which has the focus (or its card has). The video is paused meanwhile. */
