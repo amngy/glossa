@@ -17,6 +17,7 @@ import {
   baseLanguage,
   findActiveCueIndex,
   findBestOverlap,
+  overlappingText,
   findCueIndexAtOrBefore,
   formatWebVtt,
   isBrowserTranslatorSupported,
@@ -79,6 +80,8 @@ const TRANSLATION_DISPLAY_ORDER: TranslationDisplay[] = ['show', 'blur', 'hide']
  * at a word. The same while paused: pointing at the subtitles pauses the video, which mustn't change what's shown.
  */
 const LINGER_SECONDS = 2;
+/** A line being spoken gets the video's subtitles of the last this many seconds. */
+const LIVE_SUBTITLE_SECONDS = 2;
 /** Recognised lines arrive after they're spoken, so the last one stays up this long, until the next is heard. */
 const TRANSCRIPT_LINGER_SECONDS = 4;
 const LISTENING_NOTICE = 'Listening. Lines show up a few seconds after they’re spoken.';
@@ -700,6 +703,13 @@ export abstract class SubtitleController {
 
   private async translateLive(text: string, clicked = false): Promise<unknown> {
     const { track, settings } = this.store.get();
+    const written = this.subtitlesUnderTranscript();
+    if (written && this.video) {
+      // What the video's subtitles say now, instead of translating the unfinished line.
+      const now = this.time(this.video);
+      const value = overlappingText(written.cues, now - LIVE_SUBTITLE_SECONDS, now);
+      if (value) return this.setLineTranslation(LIVE_INDEX, { state: 'done', value, covers: text });
+    }
     if (!track || !settings.enabled || !this.hasTranslator() || settings.translationDisplay === 'hide' || baseLanguage(track.lang) === baseLanguage(settings.nativeLanguage)) {
       return;
     }
@@ -1445,8 +1455,15 @@ export abstract class SubtitleController {
    * so someone who chose an AI model or DeepL gets that instead, with the track shown while it loads.
    */
   prefersOwnTranslator(): boolean {
+    // Under transcribed lines, the video's own subtitles are what a person wrote for this sound.
+    if (this.subtitlesUnderTranscript()) return false;
     const { translator } = this.store.get().settings;
     return translator === 'ai' || translator === 'deepl';
+  }
+
+  private subtitlesUnderTranscript(): SubtitleTrack | undefined {
+    const { trackKey, translationTrack } = this.store.get();
+    return trackKey === TRANSCRIPT_KEY ? translationTrack : undefined;
   }
 
   /** Translation of a line from the translated track, if there is one. */
@@ -1454,6 +1471,7 @@ export abstract class SubtitleController {
     const { track, translationTrack } = this.store.get();
     const cue = track?.cues[index];
     if (!cue || !translationTrack) return undefined;
+    if (this.subtitlesUnderTranscript()) return overlappingText(translationTrack.cues, cue.start, cue.end);
     return findBestOverlap(translationTrack.cues, cue.start, cue.end)?.text;
   }
 
