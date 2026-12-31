@@ -13,7 +13,7 @@ Used for word cards and for lines.
 | Option | Cost | What to know |
 | --- | --- | --- |
 | **Built in** (default) | Free | On your computer. Chrome and Edge 138+ use the browser's translator. Firefox, LibreWolf and the [desktop app](../apps/desktop/README.md#the-built-in-translator) use Mozilla's models (about 55 languages, 11 to 50 MB each, once). |
-| [DeepL](https://www.deepl.com/pro-api) | Free up to 500k characters a month | Better. Needs an API key. |
+| [DeepL](https://www.deepl.com/pro-api) | First 1 million characters free, once; then paid. An older API Free key has 500k a month | Better. Needs an API key. |
 | [LibreTranslate](https://libretranslate.com) | Free if you host it | `docker run -p 5000:5000 libretranslate/libretranslate` |
 | AI model | Depends | The model you set up below. Best with slang and context. |
 
