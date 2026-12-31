@@ -28,12 +28,13 @@ export function pickVoice<T extends VoiceLike>(voices: readonly T[], lang: strin
 
 /**
  * How fast Listen reads, normally and slowly. System voices count 1 as their own pace. The offline voice
- * talks faster than people do at 1 (Japanese about 9 morae a second, English about 190 words a minute),
- * so it gets lower numbers.
+ * talks faster than people do at 1 (Japanese about 9 morae a second, English about 190 words a minute), so
+ * it synthesizes at a lower `speed`. For Slow that sound is stretched to `slowPlayback`, which slows the words
+ * themselves; a lower `speed` mostly lengthens the pauses.
  */
 export const SPEECH_RATES = {
   system: { normal: 0.9, slow: 0.6 },
-  pack: { normal: 0.85, slow: 0.65 },
+  pack: { speed: 0.85, slowPlayback: 0.7 },
 } as const;
 
 /** Where the system that `userAgent` names adds a voice. Browsers read the list of voices when they start. */
@@ -81,4 +82,39 @@ export function packVoiceInput(text: string, lang: string): string[] | undefined
 /** Where to cut `head`: after its last sentence end, else after its last comma or space, else at its end. */
 function lastBreak(head: string): number {
   return (/^.*[.!?。！？]/s.exec(head) ?? /^.*[,、，\s]/s.exec(head))?.[0].length ?? head.length;
+}
+
+/**
+ * `samples` played at `rate` (below 1: slower) with the voice as high as before: 30 ms slices are laid over each
+ * other every 15 ms, taken from the sound at `rate` times that step. Each is moved by up to 10 ms to where it
+ * continues the slice before best, so the waves line up instead of buzzing (WSOLA).
+ */
+export function stretch(samples: Float32Array, sampleRate: number, rate: number): Float32Array {
+  const hop = Math.round(sampleRate * 0.015);
+  const reach = Math.round(sampleRate * 0.01);
+  const out = new Float32Array(Math.round(samples.length / rate));
+  let previous = -hop;
+  for (let at = 0; at < out.length; at += hop) {
+    const target = Math.round(at * rate);
+    const wanted = previous + hop;
+    let best = target;
+    let bestScore = -Infinity;
+    for (let from = Math.max(0, target - reach); from <= target + reach; from += 4) {
+      let product = 0;
+      let energy = 1e-9;
+      for (let i = 0; i < hop; i += 3) {
+        const sample = samples[from + i] ?? 0;
+        product += sample * (samples[wanted + i] ?? 0);
+        energy += sample * sample;
+      }
+      const score = product / Math.sqrt(energy);
+      if (score > bestScore) [best, bestScore] = [from, score];
+    }
+    // The two halves of this window and of its neighbours add up to 1.
+    for (let i = 0; i < 2 * hop && at + i < out.length; i++) {
+      out[at + i]! += (samples[best + i] ?? 0) * (0.5 - 0.5 * Math.cos((Math.PI * i) / hop));
+    }
+    previous = best;
+  }
+  return out;
 }

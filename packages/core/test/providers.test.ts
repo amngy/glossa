@@ -4,7 +4,7 @@ import {
   cleanTranslation,
   deeplTargetLanguage,
   parseDictionaryReply,
-  noVoice, packVoiceInput, pickVoice, SPEECH_RATES,
+  noVoice, packVoiceInput, stretch, pickVoice, SPEECH_RATES,
   LruCache,
   normalizeOpenAIBaseUrl,
   listOpenAIModels,
@@ -394,8 +394,40 @@ describe('Listen', () => {
 
   it('reads slowly slower than normally, with either voice', () => {
     expect(SPEECH_RATES.system.slow).toBeLessThan(SPEECH_RATES.system.normal);
-    expect(SPEECH_RATES.pack.slow).toBeLessThan(SPEECH_RATES.pack.normal);
+    expect(SPEECH_RATES.pack.slowPlayback).toBeLessThan(1);
     // The offline voice's own pace of 1 is too fast to learn from.
-    expect(SPEECH_RATES.pack.normal).toBeLessThan(1);
+    expect(SPEECH_RATES.pack.speed).toBeLessThan(1);
+  });
+});
+
+describe('stretch', () => {
+  const rate = 16_000;
+  // Two 200 ms "words" of a 200 Hz tone with a 100 ms pause.
+  const tone = (ms: number) => Float32Array.from({ length: (rate * ms) / 1000 }, (_, i) => Math.sin((2 * Math.PI * 200 * i) / rate));
+  const sound = Float32Array.from([...tone(200), ...new Float32Array(rate / 10), ...tone(200)]);
+
+  /** Seconds of sound and of silence, and how often a second the wave goes up through zero while there is sound. */
+  function measure(samples: Float32Array) {
+    let voiced = 0;
+    for (let at = 0; at + 160 <= samples.length; at += 160) {
+      if (samples.subarray(at, at + 160).some((sample) => Math.abs(sample) > 0.1)) voiced += 0.01;
+    }
+    const waves = samples.filter((sample, i) => i > 0 && sample > 0.01 && samples[i - 1]! <= 0.01).length;
+    return { voiced, silent: samples.length / rate - voiced, pitch: waves / voiced };
+  }
+
+  it('makes the words longer, not only the pauses, at the same pitch', () => {
+    const before = measure(sound);
+    const after = measure(stretch(sound, rate, 0.7));
+    expect(after.voiced / before.voiced).toBeGreaterThan(1.35);
+    expect(after.voiced / before.voiced).toBeLessThan(1.5);
+    expect(after.pitch / before.pitch).toBeGreaterThan(0.95);
+    expect(after.pitch / before.pitch).toBeLessThan(1.05);
+  });
+
+  it('keeps the loudness', () => {
+    const slow = stretch(tone(300), rate, 0.7).subarray(400, -800);
+    expect(Math.max(...slow.map(Math.abs))).toBeLessThan(1.05);
+    expect(Math.sqrt(slow.reduce((sum, sample) => sum + sample * sample, 0) / slow.length)).toBeGreaterThan(0.65);
   });
 });
