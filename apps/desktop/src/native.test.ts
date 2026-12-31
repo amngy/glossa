@@ -51,6 +51,10 @@ describe('routeFetchThroughApp', () => {
       const init = sent.mock.lastCall![1]!;
       expect(init.method).toBe('POST');
       expect([...new Headers(init.headers)]).toEqual([['content-type', 'application/json'], ['origin', '']]);
+      // To this PC, past any proxy; to others, as Windows is set up.
+      expect(init).toHaveProperty('proxy.all.noProxy', 'localhost,127.0.0.0/8,::1');
+      await fetch('https://en.wiktionary.org/api');
+      expect(sent.mock.lastCall![1]).not.toHaveProperty('proxy');
     } finally {
       vi.unstubAllGlobals();
       globalThis.fetch = pageFetch;

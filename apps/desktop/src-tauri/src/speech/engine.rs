@@ -128,11 +128,27 @@ struct Api {
 #[cfg(windows)]
 pub(super) unsafe fn open_library(path: &Path) -> Result<Library, String> {
     use windows::core::HSTRING;
-    use windows::Win32::System::LibraryLoader::{AddDllDirectory, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR};
+    use windows::Win32::System::LibraryLoader::{
+        AddDllDirectory, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR, LOAD_LIBRARY_SEARCH_SYSTEM32, LOAD_LIBRARY_SEARCH_USER_DIRS,
+    };
     // The library loads others from its own folder, some of them only when it starts.
     AddDllDirectory(&HSTRING::from(path.parent().unwrap_or(path)));
-    let flags = LOAD_LIBRARY_SEARCH_DEFAULT_DIRS.0 | LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR.0;
+    // Not from the folder of the app, which may be the downloads folder.
+    let flags = LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR.0 | LOAD_LIBRARY_SEARCH_USER_DIRS.0 | LOAD_LIBRARY_SEARCH_SYSTEM32.0;
     libloading::os::windows::Library::load_with_flags(path, flags).map(Into::into).map_err(|e| describe(&e))
+}
+
+/// A library that Windows or a driver brings, from the system's folder only: by name alone, Windows would also take
+/// one that lies beside the app, which may be in the downloads folder, or in the folder it was started from.
+#[cfg(windows)]
+pub(super) unsafe fn open_system_library(name: &str) -> Option<Library> {
+    use windows::Win32::System::LibraryLoader::LOAD_LIBRARY_SEARCH_SYSTEM32;
+    libloading::os::windows::Library::load_with_flags(name, LOAD_LIBRARY_SEARCH_SYSTEM32.0).ok().map(Into::into)
+}
+
+#[cfg(not(windows))]
+pub(super) unsafe fn open_system_library(name: &str) -> Option<Library> {
+    Library::new(name).ok()
 }
 
 #[cfg(not(windows))]

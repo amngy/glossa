@@ -6,6 +6,11 @@ use std::{env, fs};
 fn main() {
     embed_extension();
     embed_signed_for_firefox();
+    if env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|env| env == "msvc") {
+        // Windows' own libraries come from its system folder only, never from beside the app, which runs from
+        // wherever it was downloaded to.
+        println!("cargo:rustc-link-arg-bins=/DEPENDENTLOADFLAG:0x800");
+    }
     tauri_build::build()
 }
 
