@@ -30,7 +30,7 @@ An AI model explains a word or line in context. It also sees the lines around it
 | Option | Cost | What to know |
 | --- | --- | --- |
 | **Built into the browser** | Free, on your computer | Chrome's Gemini Nano. Needs Chrome 138+, 22 GB free disk, and a strong graphics card or 16 GB of RAM. Writes English, Spanish, Japanese, German and French. |
-| **Glossa's on-device model** | Free, on your computer | Chrome and Edge. A one-time download of 1.1 GB (recommended), 2.4 GB or 5.1 GB. |
+| **Glossa's on-device model** | Free, on your computer | Chrome and Edge. A one-time download of 1.1 GB (recommended), 2.4 GB or 5.1 GB. For translating spoken Japanese, take 2.4 GB: it lost the meaning of 9 of 46 sentences, the 1.1 GB size of 41. |
 | **Claude** | Pay per use, about $0.002 per explanation | The best explanations. Needs a key from [console.anthropic.com](https://console.anthropic.com). |
 | **ChatGPT, Gemini, DeepSeek, Mistral, Groq, OpenRouter** | Mostly pay per use | Paste an API key from the service. A ChatGPT subscription doesn't include one. |
 | **Gemma, run by Glossa** | Free, on your computer | Desktop app only. A one-time download of 4.2 GB, best with a graphics card ([more](../apps/desktop/README.md#gemma-on-your-pc)). |
