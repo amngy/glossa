@@ -281,7 +281,7 @@ function Popup() {
     language,
     onPick: (picked: string) => {
       setLanguage(picked);
-      void rememberSpokenLanguage(tab.url, picked);
+      if (!tab.incognito) void rememberSpokenLanguage(tab.url, picked);
       void updateSettings({ spokenLanguage: picked }); // Settings offers this language's speech pack
     },
   };

@@ -57,7 +57,7 @@ function voiceWeights(): Promise<ArrayBuffer> {
   return (voice ??= fetch(new URL('/vad/silero_vad_16k.safetensors', location.href)).then((response) => response.arrayBuffer()));
 }
 
-async function startAsr({ tabId, streamId, src, fromTab, language, pack, notice, phrases }: Extract<AsrRequest, { type: 'asr-start' }>, tell: (message: AsrEnvelope) => void): Promise<void> {
+async function startAsr({ tabId, streamId, src, cookies, fromTab, language, pack, notice, phrases }: Extract<AsrRequest, { type: 'asr-start' }>, tell: (message: AsrEnvelope) => void): Promise<void> {
   const mine = ++turn;
   const weights = await voiceWeights();
   if (mine !== turn) return;
@@ -69,7 +69,7 @@ async function startAsr({ tabId, streamId, src, fromTab, language, pack, notice,
   // Look-ahead feeds decoded audio, which only the Whisper session takes.
   const session = pack === CHROME_SPEECH && (streamId || fromTab) ? new ChromeSpeechSession(tabId, emit, onEnd) : new AsrSession(tabId, emit, onEnd, weights);
   asr = session;
-  (session instanceof ChromeSpeechSession ? session.start(streamId, language, phrases) : session.start({ streamId, src, fromTab, language, pack, notice })).catch(
+  (session instanceof ChromeSpeechSession ? session.start(streamId, language, phrases) : session.start({ streamId, src, cookies, fromTab, language, pack, notice })).catch(
     (error: unknown) => {
       emit({ kind: 'error', message: error instanceof Error ? error.message : String(error) });
       session.stop();

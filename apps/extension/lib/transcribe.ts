@@ -111,7 +111,7 @@ export async function startTranscribing(
 ): Promise<void> {
   const tabId = tab.id!;
   const pack = (await installedSpeechPack(language))?.id;
-  void rememberSpokenLanguage(tab.url, language);
+  if (!tab.incognito) void rememberSpokenLanguage(tab.url, language);
   if (language !== settings.spokenLanguage) void updateSettings({ spokenLanguage: language });
   if (isYouTube(tab.url)) await ensureOnYouTube(tabId);
   if (usesLookAhead(tab, settings, directSrc) && (pack || settings.companion)) {

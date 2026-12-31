@@ -50,7 +50,14 @@ Only when you press the button. These servers see the download and nothing else.
   request.
 - **Other sites:** Glossa reads the subtitles the page already loaded, or your file, and sends nothing to the site.
 - **Writing lines ahead on an MP4 video:** after you allow it, Glossa downloads the file's index and the coming audio
-  from the video's server.
+  from the video's server. It sends your cookies only if the file is on the site you're on and needs your login, and
+  never from a private window.
+
+## What the website can see
+
+A website can't read your saved words, API keys or settings, and can't press Glossa's buttons by itself. It can notice that Glossa
+is running, and read what Glossa shows on its page while it's there: the subtitles, also from your own file, their
+translation, an open word card, and what you type into Glossa on that page.
 
 ## What is kept on your device
 

@@ -17,6 +17,8 @@ import { mp4AudioIndex, readTopBox, sampleAt, sampleRanges, type Mp4AudioIndex, 
 /** Audio is read up to this many seconds ahead of the playhead, a window at a time. */
 const AHEAD_SECONDS = 60;
 const WINDOW_SECONDS = 10;
+/** Ten seconds of AAC are under 1,000 frames. */
+const MAX_WINDOW_SAMPLES = 2000;
 /** Reading starts this far before the playhead, so the first words aren't cut. */
 const LEAD_IN = 0.5;
 /** Top-level boxes read while looking for `moov`, which may sit after the media data. */
@@ -48,6 +50,9 @@ export class DirectAudioReader {
   private index: Mp4AudioIndex | null = null;
   private playhead = 0;
   private stopped = false;
+  private readonly abort = new AbortController();
+  /** Whether the server gets its cookies; undefined until it has answered. */
+  private cookies: boolean | undefined;
   /** The next sample to read, and the video time where the current stretch of reading began. */
   private next = -1;
   private runStart = 0;
@@ -59,6 +64,8 @@ export class DirectAudioReader {
 
   constructor(
     private readonly url: string,
+    /** Whether the server may be told who the viewer is, if it doesn't answer without. */
+    private readonly mayLogIn: boolean,
     private readonly onFrames: (audio: DirectFrames, playhead: number) => void,
   ) {}
 
@@ -84,7 +91,7 @@ export class DirectAudioReader {
       }
       const from = this.next;
       let to = sampleAt(times, times[from]! + WINDOW_SECONDS) + 1;
-      if (to <= from) to = from + 1;
+      to = Math.min(Math.max(to, from + 1), from + MAX_WINDOW_SAMPLES);
       const frames = await this.readSamples(index, from, to);
       if (this.stopped) return;
       // Skipped if the viewer jumped elsewhere meanwhile; the loop then starts reading there.
@@ -105,6 +112,7 @@ export class DirectAudioReader {
 
   stop(): void {
     this.stopped = true;
+    this.abort.abort();
     this.wake?.();
   }
 
@@ -162,12 +170,16 @@ export class DirectAudioReader {
     pieces.sort((a, b) => a.start - b.start);
     const frames: DirectFrames['frames'] = [];
     let p = 0;
+    // Samples that lie on top of each other would be copied many times over.
+    let left = pieces.reduce((sum, piece) => sum + piece.data.length, 0);
     for (let i = from; i < to; i++) {
       const start = index.offsets[i]!;
       const end = start + index.sizes[i]!;
       while (p < pieces.length && start >= pieces[p]!.start + pieces[p]!.data.length) p++;
       const piece = pieces[p];
       if (!piece || start < piece.start || end > piece.start + piece.data.length) continue;
+      left -= end - start;
+      if (left < 0) throw new DirectAudioError('The index of this video file is broken, so Glossa can’t read it ahead.');
       frames.push({ time: index.times[i]!, data: piece.data.slice(start - piece.start, end - piece.start) });
     }
     return frames;
@@ -186,7 +198,7 @@ export class DirectAudioReader {
         continue;
       }
       const response = await this.request(batch.map((range) => `${range.start}-${range.end - 1}`).join(','));
-      const parts = response.status === 206 ? await readByteRanges(response) : null;
+      const parts = response.status === 206 ? await readByteRanges(response, batch.reduce((sum, range) => sum + range.end - range.start, 1 << 20)) : null;
       if (response.status !== 206 || !parts) void response.body?.cancel().catch(() => {});
       // Every range asked for must be inside a part; servers may join ranges that are close.
       const covered = parts && batch.every((range) => parts.some((part) => part.start <= range.start && part.start + part.data.length >= range.end));
@@ -205,11 +217,22 @@ export class DirectAudioReader {
   private async request(ranges: string): Promise<Response> {
     let response: Response;
     try {
-      response = await fetch(this.url, { headers: { Range: `bytes=${ranges}` }, credentials: 'include' });
+      response = await fetch(this.url, {
+        headers: { Range: `bytes=${ranges}` },
+        signal: this.abort.signal,
+        // No detours with cookies: they could lead to a site the viewer isn't on.
+        ...(this.cookies ? { credentials: 'include', redirect: 'error' } : { credentials: 'omit' }),
+      });
     } catch (error) {
       throw new DirectAudioError(`Glossa couldn’t read the video file: ${error instanceof Error ? error.message : String(error)}`);
     }
     this.stats.requests++;
+    if (response.status !== 206 && this.cookies === undefined && this.mayLogIn) {
+      void response.body?.cancel().catch(() => {});
+      this.cookies = true;
+      return this.request(ranges);
+    }
+    this.cookies ??= false;
     return response;
   }
 
@@ -226,7 +249,7 @@ export class DirectAudioReader {
           : `The video’s server answered ${response.status}, so Glossa can’t read it ahead.`,
       );
     }
-    const data = new Uint8Array(await response.arrayBuffer());
+    const data = await readBody(response, length);
     this.stats.bytes += data.length;
     return data;
   }
@@ -236,10 +259,10 @@ export class DirectAudioReader {
  * The parts of a `multipart/byteranges` answer, each with its place in the file; null if the answer is a
  * single range (the server ignored the others) or can't be read.
  */
-async function readByteRanges(response: Response): Promise<{ start: number; data: Uint8Array }[] | null> {
-  const boundary = /multipart\/byteranges;.*boundary="?([^";]+)"?/i.exec(response.headers.get('Content-Type') ?? '')?.[1];
+async function readByteRanges(response: Response, limit: number): Promise<{ start: number; data: Uint8Array }[] | null> {
+  const boundary = /multipart\/byteranges;.*boundary="?([^";]+)"?/i.exec((response.headers.get('Content-Type') ?? '').slice(0, 200))?.[1];
   if (!boundary) return null;
-  const body = new Uint8Array(await response.arrayBuffer());
+  const body = await readBody(response, limit);
   const text = new TextDecoder('latin1');
   const marker = new TextEncoder().encode(`--${boundary}`);
   const find = (needle: Uint8Array, from: number) => {
@@ -259,9 +282,31 @@ async function readByteRanges(response: Response): Promise<{ start: number; data
     const start = Number(range[1]);
     const end = Number(range[2]) + 1;
     const dataStart = headersEnd + blank.length;
-    if (dataStart + (end - start) > body.length) return null;
+    if (!(end > start) || dataStart + (end - start) > body.length) return null;
     parts.push({ start, data: body.slice(dataStart, dataStart + (end - start)) });
     at = find(marker, dataStart + (end - start));
   }
   return parts.length > 0 ? parts : null;
+}
+
+/** The whole answer, unless it's longer than what was asked for. */
+async function readBody(response: Response, limit: number): Promise<Uint8Array> {
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  const reader = response.body!.getReader();
+  for (let next = await reader.read(); !next.done; next = await reader.read()) {
+    length += next.value.length;
+    if (length > limit) {
+      void reader.cancel().catch(() => {});
+      throw new DirectAudioError('The video’s server sent more than Glossa asked for, so Glossa can’t read it ahead.');
+    }
+    chunks.push(next.value);
+  }
+  const data = new Uint8Array(length);
+  let at = 0;
+  for (const chunk of chunks) {
+    data.set(chunk, at);
+    at += chunk.length;
+  }
+  return data;
 }

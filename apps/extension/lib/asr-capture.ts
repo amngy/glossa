@@ -41,6 +41,8 @@ interface Waiting {
 /** The look-ahead stream number of a plain video file's audio; the YouTube tap numbers its SourceBuffers from 0. */
 const DIRECT_BUFFER = -1;
 
+const MOST_BUFFERS = 4;
+
 /** One SourceBuffer's look-ahead audio, decoded and cut at pauses on its media timeline. */
 interface AheadStream {
   decoder: AudioDecoder;
@@ -120,11 +122,11 @@ export class AsrSession {
    * Without `streamId`, the audio comes from the page: as it plays with `fromTab` (`hear`), else read ahead (`feed`),
    * or from the video file at `src`.
    */
-  async start({ streamId, src, fromTab, language, pack, notice }: { streamId?: string; src?: string; fromTab?: boolean; language: string; pack: string; notice?: string }): Promise<void> {
+  async start({ streamId, src, cookies, fromTab, language, pack, notice }: { streamId?: string; src?: string; cookies?: boolean; fromTab?: boolean; language: string; pack: string; notice?: string }): Promise<void> {
     this.language = language;
     this.whisper = pack.startsWith('whisper');
     this.fromPage = !streamId && !fromTab;
-    if (this.fromPage && src) this.readDirect(src);
+    if (this.fromPage && src) this.readDirect(src, cookies);
     this.emit({ kind: 'loading', message: notice ?? 'Loading the speech model…' });
     if (pack === COMPANION_HOST && streamId) this.openLive();
     if (streamId) await this.capture(streamId);
@@ -242,8 +244,8 @@ export class AsrSession {
   }
 
   /** Reads the audio of the video file at `src` ahead of the playhead, until the session stops. */
-  private readDirect(src: string): void {
-    const reader = new DirectAudioReader(src, (audio: DirectFrames, playhead) => {
+  private readDirect(src: string, cookies = false): void {
+    const reader = new DirectAudioReader(src, cookies, (audio: DirectFrames, playhead) => {
       if (this.stopped) return;
       this.playhead = playhead;
       const { track } = audio;
@@ -268,6 +270,12 @@ export class AsrSession {
       decoder.configure(config);
       stream = { decoder, config, lastInput: -Infinity, endpointer: this.newEndpointer(), start: 0, end: -Infinity };
       this.ahead.set(buffer, stream);
+      // The player starts a new buffer for each video or language; the old ones hold a decoder and its memory.
+      if (this.ahead.size > MOST_BUFFERS) {
+        const [oldest, { decoder: unused }] = this.ahead.entries().next().value!;
+        this.ahead.delete(oldest);
+        if (unused.state !== 'closed') unused.close();
+      }
     }
     for (const frame of frames) {
       // Chrome's decoder times its output by counting on from its first frame, so after a seek it would carry

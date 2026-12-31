@@ -83,8 +83,11 @@ export default defineBackground(() => {
         notice = 'The desktop companion can’t take this audio, so the speech pack is used. Loading it…';
       }
     }
-    asrVideo = youTubeVideo((await browser.tabs.get(tabId).catch(() => undefined))?.url);
-    await askOffscreen({ type: 'asr-start', tabId, streamId, src, fromTab, language, pack, notice, phrases });
+    const tab = await browser.tabs.get(tabId).catch(() => undefined);
+    asrVideo = youTubeVideo(tab?.url);
+    // These requests carry the normal windows' cookies, so never for a private window.
+    const cookies = !!src && !!tab?.url && !tab.incognito && new URL(src).origin === new URL(tab.url).origin;
+    await askOffscreen({ type: 'asr-start', tabId, streamId, src, cookies, fromTab, language, pack, notice, phrases });
     return null;
   }
 
