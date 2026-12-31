@@ -68,13 +68,17 @@ const OTHER_TRANSLATORS: [TranslatorChoice, string][] = [
   ['libretranslate', 'LibreTranslate, on your own server'],
 ];
 
-/** Of 46 spoken Japanese sentences, Firefox's models lost the meaning of 25 and gemma4:e4b of 3. */
+/**
+ * Of 46 spoken Japanese sentences, Mozilla's models, which Firefox uses here, lost the meaning of 25 and gemma4:e4b of 3.
+ * Chrome's own translator wasn't measured. The models that run in Chrome don't run here.
+ */
 function RoughJapanese({ settings: { ai }, translate }: { settings: Settings; translate: () => void }) {
+  const ready = ai.provider === 'anthropic' || ai.provider === 'openai-compatible';
   const online = ai.provider === 'anthropic' || (ai.provider === 'openai-compatible' && isHostedService(ai.baseUrl));
   return (
     <>
-      <p class="muted small">Rough for spoken Japanese. An AI model is much better{ai.provider === 'none' && ': set one up under AI explanations below, then come back here'}.</p>
-      {ai.provider !== 'none' && (
+      <p class="muted small">Rough for spoken Japanese. An AI model is much better{!ready && ': set one up under AI explanations below, then come back here'}.</p>
+      {ready && (
         <div class="row">
           <button class="button" type="button" onClick={translate}>
             Translate with my AI model
@@ -112,7 +116,7 @@ export function TranslationSection({ settings, secrets, change, changeSecret, sa
         >
           {import.meta.env.FIREFOX && <LocalTranslatorSetup from={from || settings.spokenLanguage} to={settings.nativeLanguage} />}
           {builtIn}
-          {!import.meta.env.DESKTOP && baseLanguage(from || settings.spokenLanguage) === 'ja' && <RoughJapanese settings={settings} translate={() => change({ translator: 'ai' })} />}
+          {import.meta.env.FIREFOX && baseLanguage(from || settings.spokenLanguage) === 'ja' && <RoughJapanese settings={settings} translate={() => change({ translator: 'ai' })} />}
         </Choice>
         <Choice
           name="translator"
