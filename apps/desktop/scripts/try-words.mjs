@@ -43,7 +43,7 @@ function ask(program, args, requests) {
 
 for (const browser of ['Google\\Chrome', 'Microsoft\\Edge', 'BraveSoftware\\Brave-Browser']) {
   const { allowed_origins } = manifestOf(browser).manifest;
-  if (String(allowed_origins) !== ORIGIN) throw new Error(`${browser}: ${allowed_origins}`);
+  if (!allowed_origins.includes(ORIGIN)) throw new Error(`${browser}: ${allowed_origins}`);
 }
 const { manifest: chrome } = manifestOf('Google\\Chrome');
 const [first] = await ask(chrome.path, [ORIGIN, '--parent-window=0'], [{ type: 'read' }]);

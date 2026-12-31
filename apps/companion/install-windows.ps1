@@ -5,8 +5,8 @@
 param([switch]$Download)
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
-# Must match the `key` in apps/extension/wxt.config.ts.
-$extensionId = 'ifjnjihdpegigjmpamidpemajjhabbme'
+# The extension loaded from a folder (the `key` in apps/extension/wxt.config.ts), and the Chrome Web Store's.
+$extensionIds = 'ifjnjihdpegigjmpamidpemajjhabbme', 'klnibggdamnhabbedfiflkcnnefbmolk'
 
 # Browsers start the host with their own PATH, which may predate the uv install: write uv's full path.
 $uv = (Get-Command uv -ErrorAction Stop).Source
@@ -18,7 +18,7 @@ $manifest = @{
   description = 'Glossa desktop companion: speech recognition on this computer'
   path = "$here\glossa-companion.cmd"
   type = 'stdio'
-  allowed_origins = @("chrome-extension://$extensionId/")
+  allowed_origins = @($extensionIds | ForEach-Object { "chrome-extension://$_/" })
 } | ConvertTo-Json
 Set-Content "$here\com.glossa.companion.json" $manifest -Encoding ascii
 
