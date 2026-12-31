@@ -34,13 +34,15 @@ export default defineUnlistedScript({
       return { detector, recogniser, characters };
     }
     let model: ReturnType<typeof load> | undefined;
+    /** Lines waiting to be read. */
+    let waiting = 0;
 
     async function run(session: ort.InferenceSession, input: ImageTensor): Promise<ort.Tensor> {
       const outputs = await session.run({ [session.inputNames[0]!]: new ort.Tensor('float32', input.data, [1, 3, input.height, input.width]) });
       return outputs[session.outputNames[0]!]!;
     }
 
-    async function read(image: string): Promise<FoundRow[]> {
+    async function read(image: string, all?: boolean): Promise<FoundRow[]> {
       model ??= load();
       const { detector, recogniser, characters } = await model.catch((error: unknown) => {
         model = undefined; // try again next time
@@ -53,8 +55,11 @@ export default defineUnlistedScript({
       const input = detectionInput(pixels);
       const marked = await run(detector, input);
       const rows: FoundRow[] = [];
-      // The biggest rows are the ones that can be the subtitle; more than a few is page text in the video.
-      for (const box of textBoxes(marked.data as Float32Array, input.width, input.height).sort((a, b) => b.width * b.height - a.width * a.height).slice(0, 4)) {
+      // The biggest rows are the ones that can be the subtitle. All of them are wanted with the video paused.
+      for (const box of textBoxes(marked.data as Float32Array, input.width, input.height).sort((a, b) => b.width * b.height - a.width * a.height).slice(0, all ? 40 : 4)) {
+        // All of a frame takes a while. A line that's waiting goes first: the video has moved on by then.
+        if (all) await new Promise((resolve) => setTimeout(resolve));
+        if (all && waiting > 0) break;
         const output = await run(recogniser, recognitionInput(pixels, box));
         const [, steps, classes] = output.dims as [number, number, number];
         rows.push({ ...decodeRow(output.data as Float32Array, steps, classes, characters), box });
@@ -66,12 +71,18 @@ export default defineUnlistedScript({
       onmessage: ((event: MessageEvent<PictureWorkerRequest>) => void) | null;
       postMessage(message: PictureReply): void;
     };
-    scope.onmessage = async ({ data: { id, image } }) => {
-      try {
-        scope.postMessage({ id, rows: await read(image) });
-      } catch (error) {
-        scope.postMessage({ id, error: error instanceof Error ? error.message : String(error) });
-      }
+    // One picture at a time: a session runs one input at once.
+    let queue = Promise.resolve();
+    scope.onmessage = ({ data: { id, image, all } }) => {
+      if (!all) waiting++;
+      queue = queue.then(async () => {
+        if (!all) waiting--;
+        try {
+          scope.postMessage({ id, rows: await read(image, all) });
+        } catch (error) {
+          scope.postMessage({ id, error: error instanceof Error ? error.message : String(error) });
+        }
+      });
     };
   },
 });

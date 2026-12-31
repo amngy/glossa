@@ -16,7 +16,7 @@ export { subtitleContext, type SubtitleContextOptions } from './subtitles/contex
 export { tokenize, normalizeWord, type Token } from './text/segment';
 export { glossAfter, glossChunks, settledGlossChunks, wantsSourceOrderGloss } from './text/gloss';
 export { baseLanguage, languageName, languageFromFileName, languageFromSubtitleCode, COMMON_LANGUAGES } from './text/language';
-export { noVoice, packVoiceInput, pickVoice, SPEECH_RATES, type VoiceLike } from './text/voice';
+export { noVoice, packVoiceInput, stretch, pickVoice, SPEECH_RATES, type VoiceLike } from './text/voice';
 export { findText, type TextRange } from './text/search';
 export { rubyIn, rubyParts, rubySpans, type ReadingToken, type RubyPart, type RubySpan } from './text/ruby';
 export { chineseReadings } from './text/pinyin';
@@ -127,4 +127,4 @@ export {
 export { contrast, mixColors, readableOn, strongestOn, toRgb } from './color';
 
 export { decodeRow, detectionInput, recognitionInput, textBoxes, ROW_HEIGHT, type Box, type ImageTensor, type Pixels, type ReadRow } from './picture/read';
-export { ChangeWatch, edgeMask, maskOverlap, sameLine, subtitleIn, titleIn, TITLE_HEIGHT, type FoundRow, type PictureRow, type PictureText } from './picture/subtitle';
+export { ChangeWatch, edgeMask, maskOverlap, sameLine, subtitleIn, textRows, titleIn, TITLE_HEIGHT, type FoundRow, type PictureRow, type PictureText } from './picture/subtitle';

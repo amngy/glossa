@@ -4,7 +4,8 @@ import type { WordPosition } from './state';
 /** Languages written right to left, where the next word is on the left. */
 const RIGHT_TO_LEFT = /^(ar|arc|ckb|dv|fa|he|iw|ku|ps|sd|ug|ur|yi)$/;
 
-const wordsIn = (root: Element): HTMLElement[] => [...root.querySelectorAll<HTMLElement>('.glossa-word')];
+// Not the other text of a paused picture (a `cueIndex` from PAGE_INDEX down): keys move through the lines.
+const wordsIn = (root: Element): HTMLElement[] => [...root.querySelectorAll<HTMLElement>('.glossa-word')].filter((word) => !(Number(word.dataset.cue) <= -10));
 
 export const positionOf = (word: HTMLElement): WordPosition => ({ cueIndex: Number(word.dataset.cue), start: Number(word.dataset.start) });
 

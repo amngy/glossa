@@ -33,7 +33,9 @@
   reader pack (31 MB, Settings → Videos without subtitles), pick **Text in the picture**. Glossa reads each new line
   on your computer, makes the words in the video clickable and shows the translation above them. It looks for
   subtitles in the lower part of the frame and for large titles (text at least 15 % of the frame high) anywhere; signs
-  and logos are smaller and left alone. It knows Japanese, Chinese and languages in Latin letters, not Korean. Protected streams
+  and logos are smaller and left alone. Pause
+  the video to click any other text in the frame, such as a title or a schedule. With other subtitles or a
+  transcription, the toolbar's **text in the picture** button does the same for the frame you're on. It knows Japanese, Chinese and languages in Latin letters, not Korean. Protected streams
   (Netflix, Disney+) give black frames, so there is nothing to read there.
 - **Private.** No account, server or tracking. [What is sent, and where](privacy.md#privacy).
 

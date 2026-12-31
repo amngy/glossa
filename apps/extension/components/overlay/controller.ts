@@ -43,11 +43,12 @@ import {
   type SubtitleTrack,
   type TranslationRequest,
   sameLine,
+  textRows,
   type PictureText,
   noVoice,
 } from '@glossa/core';
 import { languageOfPicture } from '@/lib/picture-language';
-import { PictureReader } from '@/lib/picture-reader';
+import { frameImage, PictureReader, pictureRect } from '@/lib/picture-reader';
 import { press } from '@/lib/overlay-root';
 import { isAsrEnvelope, type AheadPlayhead, type AsrEvent, type PageAudio } from '@/lib/asr';
 import { detectLanguage } from '@/lib/detect-language';
@@ -68,11 +69,14 @@ export const TRANSCRIPT_KEY = 'transcript';
 export const PICTURE_KEY = 'picture';
 /** After this long without a line, the toolbar says that none was found. */
 const PICTURE_NOTHING_MS = 15_000;
+const FRAME_READING = 'Reading the picture…';
 const PICTURE_LOOKING = 'Looking for subtitles in the picture…';
 /** A line read from the picture stays until the picture changes, or this long if it's never looked at again. */
 const PICTURE_LINE_SECONDS = 30;
 /** The `cueIndex` and `lineTranslations` key of the line still being recognised, which isn't in the track yet. */
 export const LIVE_INDEX = -2;
+/** A piece of text in a paused frame has this `cueIndex`, and those after it count down from it. */
+export const PAGE_INDEX = -10;
 /** How often the video's position is sampled to place recognised lines on its timeline. */
 const CLOCK_INTERVAL_MS = 250;
 /** Seconds before the end of an already heard part where listening starts again. */
@@ -192,6 +196,9 @@ export abstract class SubtitleController {
   /** The video's time when the last recognised line arrived. */
   private lineArrived = 0;
   private picture: PictureReader | null = null;
+  /** Watches the paused frame that was read on request, next to other subtitles. */
+  private frameTimer: number | undefined;
+  private frameRead = 0;
   protected transcribing = false;
   /** Transcription started without the viewer asking for this video (`autoTranscribe`). */
   protected startedByItself = false;
@@ -415,7 +422,14 @@ export abstract class SubtitleController {
     if (this.transcribing) this.stopTranscribing('');
     this.setTrack({ lang: 'und', label: 'Text in the picture', cues: [] }, { trackKey: PICTURE_KEY, languageGuessed: false, notice: PICTURE_LOOKING });
     const reader = new PictureReader(() => this.video, {
-      read: (image) => sendMessage('readPicture', { image }),
+      read: (image, all) => sendMessage('readPicture', { image, all }),
+      page: (texts) => {
+        if (texts.length === 0 && !this.store.get().picturePage) return;
+        this.takePageLanguage(texts.map((piece) => piece.text).join(' '));
+        const at = this.video ? this.time(this.video) : 0;
+        this.store.set({ picturePage: texts.length > 0 ? texts.map(({ text, rows }) => ({ start: at, end: at, text, picture: rows })) : undefined });
+        if (texts.length > 0) this.store.set({ notice: undefined });
+      },
       time: (video) => this.time(video),
       line: (time, found) => this.onPictureLine(time, found),
       rect: (pictureRect) => {
@@ -430,11 +444,94 @@ export abstract class SubtitleController {
     }, PICTURE_NOTHING_MS);
   }
 
+  /**
+   * Pauses and makes all the text in the frame clickable, whatever subtitles are shown. Only on request: the words
+   * take clicks that would otherwise reach the video. "Text in the picture" does this on every pause.
+   */
+  async readFrame(): Promise<void> {
+    const video = this.video;
+    if (!video?.videoWidth) return;
+    // Asked for, so nothing that had paused it may play it on: not leaving the toolbar, a card that's closed
+    // or lines that become ready.
+    this.stopWaiting();
+    this.stopPlaybackHold();
+    this.closeAsk(false);
+    video.pause();
+    this.pausedByHover = false;
+    this.resumeAfterCard = false;
+    this.clearFrame();
+    const request = this.frameRead;
+    const at = video.currentTime;
+    const still = () => request === this.frameRead && video === this.video && video.paused && video.currentTime === at;
+    this.store.set({ notice: FRAME_READING });
+    const notice = (text: string | undefined) => {
+      this.store.set({ notice: text });
+      if (text) this.ctx.setTimeout(() => this.store.get().notice === text && this.store.set({ notice: undefined }), 5000);
+    };
+    let image: string;
+    try {
+      image = frameImage(video);
+    } catch {
+      return notice('This site doesn’t let Glossa see the video’s picture');
+    }
+    let texts: PictureText[];
+    try {
+      texts = textRows(await sendMessage('readPicture', { image, all: true }));
+    } catch (error) {
+      return request === this.frameRead ? notice(errorMessage(error)) : undefined;
+    }
+    const lang = await this.frameLanguage(texts.map((piece) => piece.text).join(' '));
+    if (!still()) {
+      if (this.store.get().notice === FRAME_READING) notice(undefined);
+      return;
+    }
+    if (texts.length === 0) return notice('No text found in this frame');
+    const time = this.time(video);
+    this.store.set({ notice: undefined, pictureRect: pictureRect(video), picturePageLang: lang, picturePage: texts.map(({ text, rows }) => ({ start: time, end: time, text, picture: rows })) });
+    this.frameTimer = this.ctx.setInterval(() => {
+      if (!still()) return this.clearFrame();
+      const rect = pictureRect(video);
+      const old = this.store.get().pictureRect;
+      if (!old || old.left !== rect.left || old.top !== rect.top || old.width !== rect.width || old.height !== rect.height) this.store.set({ pictureRect: rect });
+    }, 150);
+  }
+
+  /** The language of a frame's text, which needn't be the subtitles' one: theirs if nothing tells. */
+  private async frameLanguage(text: string): Promise<string> {
+    const shown = this.store.get().track?.lang ?? 'und';
+    const bySigns = languageOfPicture('und', text);
+    // Chinese characters alone are Japanese too where that's what is spoken.
+    if (bySigns === 'zh' && baseLanguage(shown) === 'ja') return shown;
+    return bySigns !== 'und' ? bySigns : ((await detectLanguage(text)) ?? shown);
+  }
+
+  /** Takes away the clickable words of a frame read on request, or gives up on one still being read. */
+  private clearFrame(): void {
+    this.frameRead++;
+    if (this.store.get().notice === FRAME_READING) this.store.set({ notice: undefined });
+    if (this.frameTimer === undefined) return;
+    clearInterval(this.frameTimer);
+    this.frameTimer = undefined;
+    this.store.set({ picturePage: undefined, picturePageLang: undefined, pictureRect: undefined });
+  }
+
   private stopPicture(): void {
     if (!this.picture) return;
     this.picture.stop();
     this.picture = null;
-    this.store.set({ pictureRect: undefined, notice: undefined });
+    this.store.set({ pictureRect: undefined, picturePage: undefined, pictureLift: undefined, notice: undefined });
+  }
+
+  /** A paused frame may be the first text read: its words need a language before one can be clicked. */
+  private takePageLanguage(text: string): void {
+    const { track, settings } = this.store.get();
+    if (!text || !track || track.lang !== 'und') return;
+    let lang = languageOfPicture(track.lang, text);
+    if (lang === 'und') {
+      lang = settings.spokenLanguage || 'en';
+      void this.guessPictureLanguage(text);
+    }
+    this.setTrack({ ...track, lang }, { trackKey: PICTURE_KEY });
   }
 
   /** `found` is what the picture says from `time` on, or null if the line is gone. */
@@ -744,12 +841,15 @@ export abstract class SubtitleController {
 
   /** A cue of the track, or the line being recognised. */
   private cueAt(index: number): Cue | undefined {
+    if (index <= PAGE_INDEX) return this.store.get().picturePage?.[PAGE_INDEX - index];
     return index === LIVE_INDEX ? this.store.get().live?.cue : this.store.get().track?.cues[index];
   }
 
   /** The lines around a card's line. The line being recognised comes after all the others. */
   private contextOf({ cueIndex, sentence }: { cueIndex: number; sentence: string }): ReturnType<typeof subtitleContext> | undefined {
     const cues = this.store.get().track?.cues;
+    // Text somewhere in a picture has no lines before and after it.
+    if (cueIndex <= PAGE_INDEX) return undefined;
     if (!cues || cueIndex !== LIVE_INDEX) return cues && subtitleContext(cues, cueIndex, CARD_CONTEXT);
     const now = this.video ? this.time(this.video) : 0;
     // The sentence so far may include the last finished line.
@@ -938,6 +1038,7 @@ export abstract class SubtitleController {
     // The page says which language it is, and AI models are told so.
     if (track && !/^[\w-]{1,35}$/.test(track.lang)) track = { ...track, lang: 'und' };
     if (patch.trackKey !== undefined && patch.trackKey !== PICTURE_KEY) this.stopPicture();
+    if (patch.trackKey !== undefined && patch.trackKey !== this.store.get().trackKey) this.clearFrame();
     // Another track has other lines; more lines of the same one leave the panel as it is.
     if (patch.trackKey !== undefined && patch.trackKey !== this.store.get().trackKey) this.closeAsk();
     this.trackGeneration++;
@@ -1640,7 +1741,7 @@ export abstract class SubtitleController {
 
     this.pauseForCard();
     const id = ++this.cardSequence;
-    const lang = track.lang;
+    const lang = (cueIndex <= PAGE_INDEX ? this.store.get().picturePageLang : undefined) ?? track.lang;
     const needsTranslation = baseLanguage(lang) !== baseLanguage(settings.nativeLanguage);
     this.store.set({
       askOpen: false,
@@ -1929,6 +2030,11 @@ export abstract class SubtitleController {
     const current = this.store.get().settings.translationDisplay;
     const next = TRANSLATION_DISPLAY_ORDER[(TRANSLATION_DISPLAY_ORDER.indexOf(current) + 1) % 3]!;
     void updateSettings({ translationDisplay: next });
+  }
+
+  /** Moves the lines away from where the picture's text puts them, until the picture is no longer read. */
+  moveOverPicture(lift: number): void {
+    this.store.set({ pictureLift: lift });
   }
 
   /** Moves the subtitles while the viewer drags them; `save` stores the position once they let go. */

@@ -61,6 +61,12 @@
   pointer-events: auto;
 }
 
+/* Words all over the picture must not lie over the card or the toolbar and take their clicks. */
+.glossa-over-picture,
+.glossa-over-page {
+  z-index: 1;
+}
+
 /* The words of a line that's part of the video's picture: invisible, over the letters they stand for. */
 .glossa-picture .glossa-line {
   font-size: inherit;
