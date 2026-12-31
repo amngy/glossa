@@ -17,6 +17,7 @@ import {
 } from '@glossa/core';
 import { handleMessages } from '@/lib/messages';
 import { getSecrets, getSettings, keyFor, sealStoredSecrets, updateSecrets } from '@/lib/settings';
+import { speak } from '@/lib/speech';
 import { changeWords } from '@/lib/vocab-store';
 
 /** Fired when the overlay's settings button is pressed; the app opens its settings. */
@@ -181,8 +182,9 @@ export function startHandlers(): void {
     readPicture: async () => [],
     readings: async ({ text, lang }) => (baseLanguage(lang) === 'zh' ? chineseReadings(text) : []),
 
-    // Only the system's voices (tried before this); the extension's offline voice pack isn't here.
-    speak: async () => ({ spoken: false, pack: false }),
+    // Only the system's voices: the extension's offline voice pack isn't here. The overlay leaves them to this
+    // handler, as in Firefox's extension (see vite.config.ts).
+    speak: async ({ text, lang, slow }) => ({ spoken: await speak(text, lang, slow), pack: false }),
     keepVoice: async () => null,
 
     font: unavailable,

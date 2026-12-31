@@ -1841,9 +1841,9 @@ export abstract class SubtitleController {
       // Firefox can hide the voices from pages (LibreWolf does), but not from Glossa's background page, so that speaks there.
       if (import.meta.env.FIREFOX || !(await speakAloud(text, lang, slow))) {
         // No system voice: the offline voice pack, if the viewer installed it.
-        const { spoken, pack } = await sendMessage('speak', { text, lang, slow });
+        const { spoken, pack, offline } = await sendMessage('speak', { text, lang, slow });
         if (!spoken) speechError = noVoice(lang, pack, navigator.userAgent);
-        else if (import.meta.env.FIREFOX) this.keepVoiceLoaded();
+        else if (offline && import.meta.env.FIREFOX) this.keepVoiceLoaded();
       }
     } catch (error) {
       speechError = { message: errorMessage(error) };

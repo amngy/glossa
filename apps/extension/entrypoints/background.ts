@@ -244,7 +244,7 @@ export default defineBackground(() => {
       if (!pieces?.length) return { spoken: false, pack: false };
       if (!(await isPackInstalled(VOICE_PACK))) return { spoken: false, pack: true };
       await askOffscreen({ type: 'speak', pieces, slow });
-      return { spoken: true, pack: false };
+      return { spoken: true, pack: false, offline: true };
     },
 
     asrStart: (request) => asrStart(request),

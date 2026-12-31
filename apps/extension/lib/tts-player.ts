@@ -29,6 +29,7 @@ function onReply({ data }: MessageEvent<TtsWorkerReply>): void {
     remember(data, data.last);
     waiting?.resolve();
   } catch (error) {
+    making = undefined; // a piece is missing: don't keep the rest
     waiting?.reject(error instanceof Error ? error : new Error(String(error)));
   }
   waiting = undefined;
@@ -67,6 +68,8 @@ export function speakWithPack(pieces: string[], slow = false): Promise<void> {
   making = undefined;
   const before = heard.get(key);
   if (before) {
+    // Nothing to say, but the worker stops synthesizing what was asked before.
+    worker?.postMessage({ id, pieces: [], speed } satisfies TtsWorkerRequest);
     for (const { audio, sampleRate } of before) play(context, audio, sampleRate);
     return Promise.resolve();
   }

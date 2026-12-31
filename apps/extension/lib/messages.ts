@@ -53,9 +53,9 @@ export interface MessageMap {
   readings: { request: { text: string; lang: string }; response: ReadingToken[] };
   /**
    * Reads text with the offline voice pack; in Firefox with a system voice if there is one. `pack` says that nothing
-   * was read, but the pack would speak this language if it were installed.
+   * was read, but the pack would speak this language if it were installed, `offline` that the pack read it.
    */
-  speak: { request: { text: string; lang: string; slow?: boolean }; response: { spoken: boolean; pack: boolean } };
+  speak: { request: { text: string; lang: string; slow?: boolean }; response: { spoken: boolean; pack: boolean; offline?: boolean } };
   /** Does nothing. Firefox unloads the background page, and the offline voice with it, after half a minute without messages. */
   keepVoice: { request: Record<string, never>; response: null };
   /**
