@@ -21,7 +21,7 @@ export type WordChange =
   | { type: 'clear' }
   | { type: 'set-known'; key: string; known: boolean }
   | { type: 'clear-known' }
-  /** Adds what the list lacks. Nothing in the list is removed or replaced by something older. */
+  /** Adds what the list lacks. Nothing in the list is removed or replaced. */
   | { type: 'restore'; from: WordList };
 
 const FORMAT = 'glossa-words';
@@ -80,23 +80,57 @@ export function mergeWordLists(a: WordList, b: WordList): WordList {
   return { words: [...words.values()], removed, known };
 }
 
+/** The latest time a date can hold. A list with a later one can't be read back. */
+const LATEST = 8.64e15;
+const after = (now: number, ...times: number[]) => Math.min(LATEST, Math.max(now, ...times.map((time) => time + 1)));
+
+const isKey = (key: string) => key.includes('|');
+/** Room for the language before the word. */
+const isShortKey = (key: string) => isKey(key) && key.length <= 2 * LONGEST_WORD;
+
+/** Pages choose titles, addresses and subtitles. Without limits, one word could fill the storage that all of them share. */
+const LONGEST_WORD = 200;
+const LONGEST_TITLE = 300;
+const LONGEST_ADDRESS = 2000;
+const LONGEST_TEXT = 4000;
+
+function tidy<T extends Omit<SavedWord, 'id' | 'createdAt' | 'updatedAt'>>(word: T): T {
+  const { source } = word;
+  const cut = (text: string | undefined) => text?.slice(0, LONGEST_TEXT);
+  return {
+    ...word,
+    word: word.word.slice(0, LONGEST_WORD),
+    sentence: cut(word.sentence)!,
+    translation: cut(word.translation),
+    definition: cut(word.definition),
+    sentenceTranslation: cut(word.sentenceTranslation),
+    source: source && {
+      ...source,
+      url: source.url.length > LONGEST_ADDRESS ? '' : source.url,
+      title: source.title?.slice(0, LONGEST_TITLE),
+      time: Number.isFinite(source.time) ? source.time : undefined,
+    },
+  };
+}
+
 /** Applies something the viewer did. Later than anything known about the word, even if a clock was wrong. */
 export function changeWordList(list: WordList, change: WordChange, now = Date.now()): WordList {
   const find = (key: string) => list.words.find((word) => wordKey(word.word, word.lang) === key);
   const wordTime = (key: string) => {
     const word = find(key);
-    return Math.max(now, (word ? changedAt(word) : 0) + 1, (list.removed[key] ?? 0) + 1);
+    return after(now, word ? changedAt(word) : 0, list.removed[key] ?? 0);
   };
-  const knownTime = (key: string) => Math.max(now, (list.known[key]?.at ?? 0) + 1);
+  const knownTime = (key: string) => after(now, list.known[key]?.at ?? 0);
 
   switch (change.type) {
     case 'save': {
-      const key = wordKey(change.word.word, change.word.lang);
+      const word = tidy(change.word);
+      const key = wordKey(word.word, word.lang);
       const existing = find(key);
       const at = wordTime(key);
       const saved: SavedWord = existing
-        ? { ...existing, ...change.word, updatedAt: at }
-        : { ...change.word, id: crypto.randomUUID(), createdAt: at };
+        ? { ...existing, ...word, updatedAt: at }
+        : { ...word, id: crypto.randomUUID(), createdAt: at };
       return { ...list, words: existing ? list.words.map((word) => (word === existing ? saved : word)) : [...list.words, saved] };
     }
     case 'remove': {
@@ -112,11 +146,12 @@ export function changeWordList(list: WordList, change: WordChange, now = Date.no
       const removed = { ...list.removed };
       for (const word of list.words) {
         const key = wordKey(word.word, word.lang);
-        removed[key] = Math.max(now, changedAt(word) + 1, (removed[key] ?? 0) + 1);
+        removed[key] = after(now, changedAt(word), removed[key] ?? 0);
       }
       return { ...list, words: [], removed };
     }
     case 'set-known':
+      if (!isShortKey(change.key)) return list;
       return { ...list, known: { ...list.known, [change.key]: { known: change.known, at: knownTime(change.key) } } };
     case 'clear-known':
       return {
@@ -127,17 +162,19 @@ export function changeWordList(list: WordList, change: WordChange, now = Date.no
       };
     case 'restore': {
       const present = new Set(list.words.map((word) => wordKey(word.word, word.lang)));
-      const back = change.from.words.map((word) => {
+      const back = change.from.words.flatMap((from) => {
+        if (from.word.length > LONGEST_WORD || present.has(wordKey(from.word, from.lang))) return [];
+        // A date in the future, from a wrong clock or a doctored file, would win over what the viewer does next.
+        const word = { ...tidy(from), createdAt: Math.min(from.createdAt, now), updatedAt: from.updatedAt && Math.min(from.updatedAt, now) };
         const removedAt = list.removed[wordKey(word.word, word.lang)] ?? 0;
         // Removed after the backup was made: it counts as saved again now.
-        return !present.has(wordKey(word.word, word.lang)) && changedAt(word) <= removedAt
-          ? { ...word, updatedAt: Math.max(now, removedAt + 1) }
-          : word;
+        return changedAt(word) <= removedAt ? { ...word, updatedAt: after(now, removedAt) } : word;
       });
       const known: WordList['known'] = {};
-      for (const key of knownKeys(change.from)) {
+      for (const key of knownKeys(change.from).filter(isShortKey)) {
         const mark = list.known[key];
-        known[key] = mark && !mark.known ? { known: true, at: knownTime(key) } : change.from.known[key]!;
+        if (mark?.known) continue;
+        known[key] = { known: true, at: mark ? knownTime(key) : Math.min(change.from.known[key]!.at, now) };
       }
       return mergeWordLists(list, { words: back, removed: {}, known });
     }
@@ -161,8 +198,7 @@ export function toBackup(list: WordList): WordList {
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
-const isTime = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 8.64e15;
-const isKey = (key: string) => key.includes('|');
+const isTime = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= LATEST;
 const optionalText = (value: unknown) => value === undefined || typeof value === 'string';
 
 function readWord(value: unknown): SavedWord | null {
@@ -175,7 +211,9 @@ function readWord(value: unknown): SavedWord | null {
   const result = { ...value } as unknown as SavedWord;
   if (source !== undefined) {
     if (!isObject(source) || typeof source.url !== 'string' || !optionalText(source.title)) return null;
-    if (source.time !== undefined && typeof source.time !== 'number') return null;
+    // JSON has no Infinity, which a live stream's time can be.
+    if (source.time !== undefined && source.time !== null && typeof source.time !== 'number') return null;
+    if (source.time === null) result.source = { ...result.source!, time: undefined };
     // The address becomes a link on the settings page. The desktop app has none.
     if (!/^https?:\/\//i.test(source.url)) result.source = { ...result.source, url: '' };
   }

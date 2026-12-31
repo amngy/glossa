@@ -6,7 +6,7 @@
 //! It gives way on the graphics card: with too little memory free, or once the card gets busy with something else, it
 //! goes on with the processor. A full card makes everything on the PC stutter, the video above all.
 
-use super::engine::{describe, open_library, text};
+use super::engine::{describe, open_library, open_system_library, text};
 use super::graphics::{connect, next_request, say, to_bytes, to_samples, Answer, Link};
 use super::parakeet::{Hearing, Word};
 use libloading::Library;
@@ -85,6 +85,8 @@ impl Haas {
         let command = move |device: &str| {
             let mut command = Command::new(&program);
             command.arg(HELPER).env(LIBRARY, &library).env(MODEL, &model).env(DEVICE, device);
+            // The engine looks for parts of itself there too, which else could be the downloads folder.
+            command.current_dir(library.parent().unwrap_or(&library));
             command
         };
         Self::run(command, graphics && free_memory().is_none_or(|free| free >= NEEDED))
@@ -165,7 +167,7 @@ fn free_memory() -> Option<u64> {
     // It comes with the driver.
     static NVML: OnceLock<Option<Nvml>> = OnceLock::new();
     let nvml = NVML.get_or_init(|| unsafe {
-        let library = Library::new(if cfg!(windows) { "nvml.dll" } else { "libnvidia-ml.so.1" }).ok()?;
+        let library = open_system_library(if cfg!(windows) { "nvml.dll" } else { "libnvidia-ml.so.1" })?;
         let start = *library.get::<unsafe extern "C" fn() -> i32>(b"nvmlInit_v2\0").ok()?;
         let find = *library.get::<unsafe extern "C" fn(u32, *mut Handle) -> i32>(b"nvmlDeviceGetHandleByIndex_v2\0").ok()?;
         let memory = *library.get(b"nvmlDeviceGetMemoryInfo\0").ok()?;

@@ -9,27 +9,29 @@ import {
   type Translator,
 } from '@glossa/core';
 import { OnDeviceChatModel } from './on-device-client';
-import { getSecrets, getSettings } from './settings';
+import { getSecrets, getSettings, keyFor } from './settings';
 
 /** Kept for the worker's lifetime: it reuses sessions between requests. */
 const builtInModel = new BrowserLanguageModel();
 
 /** Builds the configured AI model, or returns null if AI is turned off. Background worker only. */
 export async function createChatModel(): Promise<ChatModel | null> {
-  const [settings, secrets] = await Promise.all([getSettings(), getSecrets()]);
-  const { provider, model, baseUrl } = settings.ai;
+  const { ai } = await getSettings();
+  const { provider, model, baseUrl } = ai;
 
   switch (provider) {
     case 'built-in':
       return builtInModel;
     case 'on-device':
-      return new OnDeviceChatModel(settings.ai.onDeviceModel);
-    case 'anthropic':
-      if (!secrets.anthropicApiKey) throw new Error('Add your Anthropic API key in Glossa’s settings.');
-      return new AnthropicChatModel({ apiKey: secrets.anthropicApiKey, model });
+      return new OnDeviceChatModel(ai.onDeviceModel);
+    case 'anthropic': {
+      const { anthropicApiKey: apiKey } = await getSecrets();
+      if (!apiKey) throw new Error('Add your Anthropic API key in Glossa’s settings.');
+      return new AnthropicChatModel({ apiKey, model });
+    }
     case 'openai-compatible':
       if (!baseUrl || !model) throw new Error('Set the server URL and model name in Glossa’s settings.');
-      return new OpenAICompatibleChatModel({ baseUrl, model, apiKey: secrets.openaiCompatibleApiKey });
+      return new OpenAICompatibleChatModel({ baseUrl, model, apiKey: keyFor('openaiCompatible', await getSecrets(), baseUrl) });
     case 'none':
       return null;
   }
@@ -46,7 +48,7 @@ export async function createTranslator(): Promise<Translator> {
     case 'libretranslate':
       return new LibreTranslateTranslator({
         url: settings.libreTranslateUrl,
-        apiKey: secrets.libreTranslateApiKey,
+        apiKey: keyFor('libreTranslate', secrets, settings.libreTranslateUrl),
       });
     case 'ai': {
       const model = await createChatModel();

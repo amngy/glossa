@@ -1,3 +1,4 @@
+import { cut } from '../subtitles/clean';
 import { glossSystemPrompt, buildGlossPrompt, tutorSystemPrompt, buildExplainPrompt, linesPrompt, takesLines, translationPrompt } from './prompts';
 import type { ChatModel, ExplainRequest, Explainer, GlossRequest, LinesRequest, TranslationRequest, Translator } from './types';
 
@@ -6,7 +7,7 @@ import type { ChatModel, ExplainRequest, Explainer, GlossRequest, LinesRequest, 
  * even when asked not to think.
  */
 export function stripThinking(text: string): string {
-  return text.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+  return cut(text, /<think>/g, /<\/think>/g).trim();
 }
 
 /** A reply's lead-in like "Translation:", "Here's the translation:" or "The translation of … is:", which small models sometimes add. */
@@ -96,7 +97,7 @@ export function parseLinesReply(reply: string, count: number): string[] | null {
   return translations.every(Boolean) ? translations : null;
 }
 
-const NUMBERED = /^\s*(\d+)\s*[.):：、]\s*(.*)$/;
+const NUMBERED = /^\s*(\d+)\s*[.):：、]\s*(.*)$/s;
 
 const GLOSS_LABEL = /^gloss(?:es)?\s*[:：]\s*/i;
 

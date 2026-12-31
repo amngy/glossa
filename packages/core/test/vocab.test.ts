@@ -25,6 +25,9 @@ describe('toCsv', () => {
   it('keeps spreadsheets from reading a field as a formula', () => {
     const row = toCsv([{ ...word, word: '-san', sentence: '=HYPERLINK("http://x","y")' }]).split('\r\n')[1]!;
     expect(row.startsWith(`'-san,es,is,,"'=HYPERLINK(""http://x"",""y"")",`)).toBe(true);
+    // Excel in German starts a new column at a semicolon, and a new row at a line break after one.
+    const semicolons = toCsv([{ ...word, sentence: 'a;=1+1; @b\n+2\n- Hello' }]);
+    expect(semicolons).toContain(`"a;'=1+1; '@b\n'+2\n'- Hello"`);
   });
 });
 

@@ -13,6 +13,7 @@ export const ASK_SYSTEM_PROMPT =
 /** What one request may hold in lines. The app's model has 2,048 tokens a request, instructions and reply included. */
 const LINE_TOKENS = 1600;
 const MAX_MOMENTS = 4;
+const LONGEST_QUESTION = 500;
 
 /** A careful guess without a tokenizer: about 3 letters of Latin script make a token, and 1 of most others. */
 function tokens(line: string): number {
@@ -84,12 +85,13 @@ export interface MomentsRequest {
 }
 
 /** The places in `cues` of the lines that may answer the question, earliest first. None if the model finds none. */
-export async function findMoments(model: ChatModel, { question, cues, now, lang, also }: MomentsRequest, signal?: AbortSignal): Promise<number[]> {
+export async function findMoments(model: ChatModel, { question: whole, cues, now, lang, also }: MomentsRequest, signal?: AbortSignal): Promise<number[]> {
+  const question = whole.trim().slice(0, LONGEST_QUESTION);
   const seen = cues.flatMap((cue, index) => (cue.start <= now ? [{ text: cue.text.replace(/\s+/g, ' '), index }] : []));
-  if (seen.length === 0 || !question.trim()) return [];
+  if (seen.length === 0 || !question) return [];
   const sent = linesForQuestion(question, seen.map((line) => line.text), lang, seen.map(({ index }) => also?.[index] ?? '')).map((i) => seen[i]!);
   const numbered = sent.map((line, i) => `${i + 1} ${line.text}`).join('\n');
-  const reply = await model.complete(ASK_SYSTEM_PROMPT, `Subtitles so far:\n${numbered}\n\nQuestion: ${question.trim()}`, {
+  const reply = await model.complete(ASK_SYSTEM_PROMPT, `Subtitles so far:\n${numbered}\n\nQuestion: ${question}`, {
     signal,
     languages: { input: [lang], output: 'en' },
     temperature: 0,

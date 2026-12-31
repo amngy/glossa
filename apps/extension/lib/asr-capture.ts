@@ -41,6 +41,10 @@ interface Waiting {
 /** The look-ahead stream number of a plain video file's audio; the YouTube tap numbers its SourceBuffers from 0. */
 const DIRECT_BUFFER = -1;
 
+const MOST_BUFFERS = 4;
+
+const MOST_FAILURES = 3;
+
 /** One SourceBuffer's look-ahead audio, decoded and cut at pauses on its media timeline. */
 interface AheadStream {
   decoder: AudioDecoder;
@@ -120,14 +124,15 @@ export class AsrSession {
    * Without `streamId`, the audio comes from the page: as it plays with `fromTab` (`hear`), else read ahead (`feed`),
    * or from the video file at `src`.
    */
-  async start({ streamId, src, fromTab, language, pack, notice }: { streamId?: string; src?: string; fromTab?: boolean; language: string; pack: string; notice?: string }): Promise<void> {
+  async start({ streamId, src, cookies, fromTab, language, pack, notice }: { streamId?: string; src?: string; cookies?: boolean; fromTab?: boolean; language: string; pack: string; notice?: string }): Promise<void> {
     this.language = language;
     this.whisper = pack.startsWith('whisper');
     this.fromPage = !streamId && !fromTab;
-    if (this.fromPage && src) this.readDirect(src);
+    if (this.fromPage && src) this.readDirect(src, cookies);
     this.emit({ kind: 'loading', message: notice ?? 'Loading the speech model…' });
     if (pack === COMPANION_HOST && streamId) this.openLive();
     if (streamId) await this.capture(streamId);
+    if (this.stopped) return;
     if (fromTab) this.emit({ kind: 'capture' });
     if (pack === COMPANION_HOST) {
       // The background worker already reached the companion, so its model is loaded.
@@ -176,6 +181,7 @@ export class AsrSession {
       audio: { mandatory: { chromeMediaSource: 'tab', chromeMediaSourceId: streamId } },
       video: false,
     } as unknown as MediaStreamConstraints);
+    if (this.stopped) return stream.getTracks().forEach((track) => track.stop());
     this.streams = stream;
     stream.getAudioTracks()[0]?.addEventListener('ended', () => this.stop());
 
@@ -184,6 +190,7 @@ export class AsrSession {
     const analysis = new AudioContext({ sampleRate: SAMPLE_RATE });
     this.contexts = [playback, analysis];
     await analysis.audioWorklet.addModule(browser.runtime.getURL('/asr-worklet.js'));
+    if (this.stopped) return;
     const capture = new AudioWorkletNode(analysis, 'glossa-capture');
     const mute = analysis.createGain();
     mute.gain.value = 0;
@@ -242,8 +249,8 @@ export class AsrSession {
   }
 
   /** Reads the audio of the video file at `src` ahead of the playhead, until the session stops. */
-  private readDirect(src: string): void {
-    const reader = new DirectAudioReader(src, (audio: DirectFrames, playhead) => {
+  private readDirect(src: string, cookies = false): void {
+    const reader = new DirectAudioReader(src, cookies, (audio: DirectFrames, playhead) => {
       if (this.stopped) return;
       this.playhead = playhead;
       const { track } = audio;
@@ -268,6 +275,12 @@ export class AsrSession {
       decoder.configure(config);
       stream = { decoder, config, lastInput: -Infinity, endpointer: this.newEndpointer(), start: 0, end: -Infinity };
       this.ahead.set(buffer, stream);
+      // The player starts a new buffer for each video or language; the old ones hold a decoder and its memory.
+      if (this.ahead.size > MOST_BUFFERS) {
+        const [oldest, { decoder: unused }] = this.ahead.entries().next().value!;
+        this.ahead.delete(oldest);
+        if (unused.state !== 'closed') unused.close();
+      }
     }
     for (const frame of frames) {
       // Chrome's decoder times its output by counting on from its first frame, so after a seek it would carry
@@ -405,6 +418,8 @@ export class AsrSession {
   }
 
   private ready = false;
+  /** Pieces in a row that the model failed at. */
+  private failed = 0;
 
   private onReply(reply: AsrWorkerReply): void {
     if (this.stopped) return;
@@ -415,16 +430,18 @@ export class AsrSession {
       return;
     }
     if (reply.type === 'error') {
-      if (reply.id === undefined) this.fail(reply.message);
+      // One piece that fails is a line less. An error would look like the end, while the tab is still listened to.
+      if (reply.id === undefined || ++this.failed === MOST_FAILURES) this.fail(reply.message);
       else {
         this.waiting.delete(reply.id);
         this.busy = false;
-        this.emit({ kind: 'error', message: reply.message });
+        console.warn('Glossa: a piece of sound wasn’t recognised.', reply.message);
         this.pump();
         this.reportCoverage();
       }
       return;
     }
+    this.failed = 0;
     const now = performance.now();
     this.roundTook = now - this.roundStart;
     // Guessing keeps the processor busy half of the time at most.

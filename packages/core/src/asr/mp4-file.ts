@@ -114,6 +114,11 @@ export function mp4AudioIndex(moov: Uint8Array): Mp4AudioResult {
   return { error: sawEncrypted ? 'encrypted' : sawAudio ? 'codec' : 'no-audio' };
 }
 
+/** About 30 hours of AAC. */
+const MAX_SAMPLES = 5_000_000;
+/** An AAC frame has 768 bytes per channel at most. */
+const MAX_SAMPLE_BYTES = 64 * 1024;
+
 function sampleTable(
   moov: Uint8Array,
   view: DataView,
@@ -127,10 +132,13 @@ function sampleTable(
   const stts = find(trak, 'stts');
   if (!stsz || !stco || !stsc || !stts) return null;
   const count = view.getUint32(stsz.body + 8);
-  if (count === 0) return null;
+  if (count === 0 || count > MAX_SAMPLES) return null;
   const fixed = view.getUint32(stsz.body + 4);
   const sizes = new Uint32Array(count);
-  for (let i = 0; i < count; i++) sizes[i] = fixed || view.getUint32(stsz.body + 12 + i * 4);
+  for (let i = 0; i < count; i++) {
+    sizes[i] = fixed || view.getUint32(stsz.body + 12 + i * 4);
+    if (sizes[i]! > MAX_SAMPLE_BYTES) return null;
+  }
 
   const chunks = view.getUint32(stco.body + 4);
   const wide = stco.type === 'co64';
@@ -143,6 +151,7 @@ function sampleTable(
     const first = view.getUint32(stsc.body + 8 + r * 12) - 1;
     const perChunk = view.getUint32(stsc.body + 12 + r * 12);
     const last = r + 1 < runs ? view.getUint32(stsc.body + 8 + (r + 1) * 12) - 1 : chunks;
+    if (last < first) return null;
     for (let chunk = first; chunk < last && chunk < chunks && sample < count; chunk++) {
       let offset = chunkOffset(chunk);
       for (let k = 0; k < perChunk && sample < count; k++) {

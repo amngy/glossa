@@ -1,4 +1,4 @@
-import { decodeEntities, stripTags } from '../subtitles/clean';
+import { cut, decodeEntities, stripTags } from '../subtitles/clean';
 import { baseLanguage } from '../text/language';
 import { firstWord } from '../text/segment';
 import { ProviderError, type Dictionary, type DictionaryEntry } from './types';
@@ -27,15 +27,21 @@ interface RawSection {
 }
 
 /** Comments, style sheets, scripts and footnote numbers: what's inside them isn't part of a definition. */
-const NOT_TEXT = /<!--[\s\S]*?-->|<(style|script)\b[^>]*>[\s\S]*?<\/\1\s*>|<sup\b[^>]*\bclass="[^"]*\breference\b[^>]*>[\s\S]*?<\/sup>/gi;
+const NOT_TEXT = [
+  [/<!--/g, /-->/g],
+  [/<style\b/gi, /<\/style\s*>/gi],
+  [/<script\b/gi, /<\/script\s*>/gi],
+  [/<sup\b[^<>]*\bclass="[^"<>]*\breference\b/gi, /<\/sup>/gi],
+] as const;
 
 function htmlToText(html: string): string {
-  return decodeEntities(stripTags(html.replace(NOT_TEXT, ''))).replace(/\s+/g, ' ').trim();
+  return decodeEntities(stripTags(NOT_TEXT.reduce((rest, [open, close]) => cut(rest, open, close), html))).replace(/\s+/g, ' ').trim();
 }
 
 /** The base word of a definition that only says which form this is; undefined if it also gives a meaning. */
 function baseWord(html: string): string | undefined {
-  const link = /form-of-definition-link.*?href="\/wiki\/([^"#]+)/s.exec(html)?.[1];
+  const at = html.indexOf('form-of-definition-link');
+  const link = at < 0 ? undefined : /href="\/wiki\/([^"#]+)/.exec(html.slice(at))?.[1];
   if (!link || htmlToText(html.slice(html.lastIndexOf('</span>'))) !== '') return undefined;
   try {
     return decodeURIComponent(decodeEntities(link)).replaceAll('_', ' ');

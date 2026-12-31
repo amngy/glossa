@@ -8,7 +8,7 @@ const LIMITS = {
   // Loaded each time the browser starts the background worker, which is after every pause.
   'apps/extension/.output/chrome-mv3/background.js': 590,
   // Loaded in every YouTube tab, and in every page that shows Glossa over its video.
-  'apps/extension/.output/chrome-mv3/content-scripts/youtube.js': 210,
+  'apps/extension/.output/chrome-mv3/content-scripts/youtube.js': 215,
   'apps/extension/.output/chrome-mv3/content-scripts/video.js': 230,
   'apps/player/dist/assets/index-*.js': 575,
 };

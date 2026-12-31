@@ -20,9 +20,10 @@ export interface SavedWord {
 }
 
 function csvField(value: string | number | undefined): string {
-  // A leading quote stops spreadsheets from reading "- Hello" or "=…" as a formula.
-  const text = typeof value === 'string' && /^[=+\-@\t\r]/.test(value) ? `'${value}` : String(value ?? '');
-  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  // A leading quote stops spreadsheets from reading "- Hello" or "=…" as a formula. Where Excel separates columns with
+  // semicolons, as in German, it also starts a new one at every ";", tab or line break inside the text.
+  const text = typeof value === 'string' ? value.replace(/^(?=[=+\-@\t\r])|(?=[=+\-@])(?<=[;\t\r\n][\s"]*)/g, "'") : String(value ?? '');
+  return /[",;\t\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 export function toCsv(words: readonly SavedWord[]): string {
@@ -43,8 +44,9 @@ export function toCsv(words: readonly SavedWord[]): string {
   return [header.join(','), ...rows].join('\r\n') + '\r\n';
 }
 
+/** For Anki, which also reads "[sound:…]" and "[latex]" as commands. */
 function escapeHtml(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/\[/g, '&#91;');
 }
 
 function escapeRegExp(text: string): string {
@@ -75,7 +77,7 @@ export function toAnkiTsv(words: readonly SavedWord[]): string {
     ]
       .filter(Boolean)
       .join('<br><br>');
-    const tags = `glossa glossa::${w.lang.replace(/\s+/g, '_')}`;
+    const tags = `glossa glossa::${w.lang.replace(/[^\w-]+/g, '_')}`;
     lines.push([front, back, tags].map(ankiField).join('\t'));
   }
   return lines.join('\n') + '\n';

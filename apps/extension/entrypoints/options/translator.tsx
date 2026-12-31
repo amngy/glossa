@@ -3,7 +3,8 @@ import { useEffect, useState } from 'preact/hooks';
 import { languageOptions } from '@/lib/languages';
 import { requestOrigins } from '@/lib/permissions';
 import { downloadedModels, downloadTranslator, removeModel, TRANSLATION_MODEL_ORIGINS, translationModelsFor, translatorStatus, type TranslatorStatus } from '@/lib/translation-models';
-import { forgetError, startDownload, stopDownload, useDownload } from './downloads';
+import { releaseOrigins } from '@/lib/site-list';
+import { forgetError, isLastDownload, startDownload, stopDownload, useDownload } from './downloads';
 import { readAhead, useKept } from './kept';
 
 const megabytes = (bytes: number) => `${Math.max(1, Math.round(bytes / 1e6))} MB`;
@@ -61,6 +62,7 @@ export function LocalTranslatorSetup({ from: initial, to }: { from: string; to: 
           throw new Error('Glossa needs access to GitHub for this download. Press Download again and choose Allow.');
         }
         await downloadTranslator(...pair, signal, onProgress);
+        if (isLastDownload()) await releaseOrigins(TRANSLATION_MODEL_ORIGINS);
       },
       { what: from, describe: (reason) => (reason instanceof TypeError ? 'Couldn’t reach GitHub. Check your internet connection and try again.' : errorText(reason)) },
     );

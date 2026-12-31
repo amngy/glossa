@@ -64,7 +64,7 @@ def tap_through(label, rounds=12):
 def finger_tap(driver, find_js, label):
     """Taps the middle of an element with adb. find_js is a JS expression for the element, looked up right before the tap."""
     box = driver.execute_script(
-        "const root = document.querySelector('glossa-overlay')?.shadowRoot; const el = " + find_js + ";"
+        "const root = document.querySelector('[data-glossa]')?.shadowRoot; const el = " + find_js + ";"
         "if (!el) return null; const r = el.getBoundingClientRect();"
         "return [r.left + r.width / 2 + (window.mozInnerScreenX || 0), r.top + r.height / 2 + (window.mozInnerScreenY || 0), devicePixelRatio, r.left, r.right, window.mozInnerScreenY];"
     )
@@ -73,7 +73,7 @@ def finger_tap(driver, find_js, label):
         return
     # What a finger at that point would land on (the overlay, or a page layer above it).
     stack = driver.execute_script(
-        "const root = document.querySelector('glossa-overlay')?.shadowRoot; const el = " + find_js + ";"
+        "const root = document.querySelector('[data-glossa]')?.shadowRoot; const el = " + find_js + ";"
         "if (!el) return null; const r = el.getBoundingClientRect(); const x = r.left + r.width / 2, y = r.top + r.height / 2;"
         "const name = (e) => e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\\s+/).slice(0, 3).join('.') : '') + ' z=' + getComputedStyle(e).zIndex;"
         "return { page: document.elementsFromPoint(x, y).slice(0, 6).map(name), overlay: root ? root.elementsFromPoint(x, y).slice(0, 3).map(name) : null };"
@@ -85,7 +85,7 @@ def finger_tap(driver, find_js, label):
     time.sleep(0.5)
     shot(driver, f'just-after-tap-{label.split(",")[0].replace(" ", "-").lower()}')
     step(f'after tap {label}', driver.execute_script(
-        "const p = document.getElementById('movie_player'); const root = document.querySelector('glossa-overlay')?.shadowRoot;"
+        "const p = document.getElementById('movie_player'); const root = document.querySelector('[data-glossa]')?.shadowRoot;"
         "const t = root?.querySelector('.glossa-toolbar');"
         "return { playerClass: p?.className, paused: document.querySelector('video')?.paused, card: !!root?.querySelector('.glossa-card'), toolbar: t ? getComputedStyle(t).visibility : null };"
     ))
@@ -108,7 +108,7 @@ def push_subtitles():
 
 
 STATE_JS = r"""
-const host = document.querySelector('glossa-overlay');
+const host = document.querySelector('[data-glossa]');
 const root = host && host.shadowRoot;
 const video = document.querySelector('#movie_player video') || document.querySelector('video');
 const box = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; };
@@ -254,7 +254,7 @@ setTimeout(() => done(log), 4000);
 """)
         step('page hook messages', bridge)
         overlay_text = driver.execute_script("""
-const root = document.querySelector('glossa-overlay')?.shadowRoot;
+const root = document.querySelector('[data-glossa]')?.shadowRoot;
 if (!root) return null;
 const clone = root.querySelector('.glossa-root')?.cloneNode(true);
 if (!clone) return null;
@@ -264,10 +264,10 @@ return { text: clone.textContent.slice(0, 500), selects: [...root.querySelectorA
         step('overlay text', overlay_text)
 
         # YouTube sends empty caption files to an automated browser, so load a subtitle file with Glossa's file button.
-        if not driver.execute_script("return document.querySelector('glossa-overlay')?.shadowRoot?.querySelectorAll('.glossa-word').length || 0"):
+        if not driver.execute_script("return document.querySelector('[data-glossa]')?.shadowRoot?.querySelectorAll('.glossa-word').length || 0"):
             device_path = push_subtitles()
             try:
-                file_input = driver.find_element(By.CSS_SELECTOR, 'glossa-overlay').shadow_root.find_element(By.CSS_SELECTOR, 'input[type=file]')
+                file_input = driver.find_element(By.CSS_SELECTOR, '[data-glossa]').shadow_root.find_element(By.CSS_SELECTOR, 'input[type=file]')
                 file_input.send_keys(device_path)
                 time.sleep(4)
                 step('loaded subtitle file', device_path)
@@ -324,7 +324,7 @@ setTimeout(() => {
 
         # Tap a word.
         try:
-            host = driver.find_element(By.CSS_SELECTOR, 'glossa-overlay')
+            host = driver.find_element(By.CSS_SELECTOR, '[data-glossa]')
             root = host.shadow_root
             words = root.find_elements(By.CSS_SELECTOR, '.glossa-word')
             step('words found', len(words))
@@ -347,7 +347,7 @@ window.__glossaEventsDump = () => saved.map((e) => e.type + (e.defaultPrevented 
                 finger_tap(driver, "root.querySelector('.glossa-card button[aria-label=Close]')", 'close button of the card')
                 step('events of the close tap', driver.execute_script("return window.__glossaEventsDump()"))
                 # The emulator sometimes drops a tap (no touch event reaches the page at all); try once more.
-                if driver.execute_script("return !!document.querySelector('glossa-overlay').shadowRoot.querySelector('.glossa-card')"):
+                if driver.execute_script("return !!document.querySelector('[data-glossa]').shadowRoot.querySelector('.glossa-card')"):
                     finger_tap(driver, "root.querySelector('.glossa-card button[aria-label=Close]')", 'close button again')
                     step('events of the second close tap', driver.execute_script("return window.__glossaEventsDump()"))
                 time.sleep(2)

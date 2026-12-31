@@ -85,12 +85,12 @@ export class PictureReader {
     let since: number | null;
     try {
       const width = MASK_WIDTH;
-      const height = Math.max(8, Math.round((width * video.videoHeight * this.strip.height) / video.videoWidth));
+      const height = Math.min(4 * MASK_WIDTH, Math.max(8, Math.round((width * video.videoHeight * this.strip.height) / video.videoWidth)));
       const context = this.draw(this.mask, video, width, height);
       since = this.watch.look(edgeMask(context.getImageData(0, 0, width, height)), at);
       if (since === null) return;
       const readWidth = Math.min(READ_WIDTH, video.videoWidth);
-      this.draw(this.crop, video, readWidth, Math.max(32, Math.round((readWidth * video.videoHeight * this.strip.height) / video.videoWidth)));
+      this.draw(this.crop, video, readWidth, Math.min(2 * READ_WIDTH, Math.max(32, Math.round((readWidth * video.videoHeight * this.strip.height) / video.videoWidth))));
     } catch {
       this.sink.problem('This site doesn’t let Glossa see the video’s picture.');
       this.stop();

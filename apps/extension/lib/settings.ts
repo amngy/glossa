@@ -1,5 +1,6 @@
 import { storage } from '#imports';
 import { baseLanguage } from '@glossa/core';
+import { isSealed, seal, unseal, type Sealed } from './key-box';
 import { DEFAULT_ON_DEVICE_MODEL } from './on-device-models';
 
 /** Where translations of words and lines come from. */
@@ -92,13 +93,36 @@ export interface Settings {
 /**
  * API keys are stored apart from preferences so code that only needs
  * preferences (like the in-page overlay) never loads them. Only the
- * background worker and the settings page (to show them for editing) read this.
+ * background worker reads this; the extension's settings page asks it for them, to show them for editing.
+ * They're encrypted (key-box.ts), except in the desktop app, where the system's credential store does that.
  */
 export interface Secrets {
   anthropicApiKey: string;
   openaiCompatibleApiKey: string;
   deeplApiKey: string;
   libreTranslateApiKey: string;
+  /**
+   * The servers that the keys above were typed for ("https://example.com", or '' if there was no address yet).
+   * The addresses are among the settings, which web pages' processes can change; a key only goes to its own server.
+   */
+  openaiCompatibleServer?: string;
+  libreTranslateServer?: string;
+}
+
+/** The keys for servers whose address the viewer types. */
+export type ServerKey = 'openaiCompatible' | 'libreTranslate';
+
+const serverOf = (url: string): string => (/^https?:/i.test(url) && URL.canParse(url) ? new URL(url).origin : '');
+
+/** The key to send to `url`: none if it was typed for another server. */
+export function keyFor(which: ServerKey, secrets: Secrets, url: string): string {
+  const server = serverOf(url);
+  return server && secrets[`${which}Server`] === server ? secrets[`${which}ApiKey`] : '';
+}
+
+/** What to store for a key that's typed while `url` is the server's address. */
+export function typedKey(which: ServerKey, key: string, url: string): Partial<Secrets> {
+  return { [`${which}ApiKey`]: key, [`${which}Server`]: serverOf(url) };
 }
 
 function defaultNativeLanguage(): string {
@@ -146,7 +170,7 @@ const EMPTY_SECRETS: Secrets = {
 };
 
 const settingsItem = storage.defineItem<Partial<Settings>>('local:settings', { fallback: {} });
-const secretsItem = storage.defineItem<Partial<Secrets>>('local:secrets', { fallback: {} });
+const secretsItem = storage.defineItem<Partial<Secrets> | Sealed>('local:secrets', { fallback: {} });
 
 /** Fills in fields added in newer versions so stored settings never miss a key. */
 function withDefaults(stored: Partial<Settings> | null): Settings {
@@ -172,9 +196,33 @@ export function watchSettings(callback: (settings: Settings) => void): () => voi
 }
 
 export async function getSecrets(): Promise<Secrets> {
-  return { ...EMPTY_SECRETS, ...(await secretsItem.getValue()) };
+  const stored = await secretsItem.getValue();
+  const secrets = { ...EMPTY_SECRETS, ...(isSealed(stored) ? await unseal<Partial<Secrets>>(stored) : stored) };
+  // Stored by an earlier version, which sent a key to whatever address was set.
+  const { openaiCompatibleServer, libreTranslateServer } = secrets;
+  if (openaiCompatibleServer !== undefined && libreTranslateServer !== undefined) return secrets;
+  const settings = await getSettings();
+  return {
+    ...secrets,
+    openaiCompatibleServer: openaiCompatibleServer ?? serverOf(settings.ai.baseUrl),
+    libreTranslateServer: libreTranslateServer ?? serverOf(settings.libreTranslateUrl),
+  };
 }
 
-export async function updateSecrets(patch: Partial<Secrets>): Promise<void> {
-  await secretsItem.setValue({ ...(await getSecrets()), ...patch });
+let lastChange: Promise<void> = Promise.resolve();
+
+/** One after another: each change starts from what the one before stored. */
+export function updateSecrets(patch: Partial<Secrets>): Promise<void> {
+  lastChange = lastChange.catch(() => {}).then(async () => {
+    const secrets = { ...(await getSecrets()), ...patch };
+    await secretsItem.setValue((import.meta.env.DESKTOP ? null : await seal(secrets)) ?? secrets);
+  });
+  return lastChange;
+}
+
+/** Encrypts keys that an earlier version stored as they were, and notes which servers they're for. When Glossa starts. */
+export async function sealStoredSecrets(): Promise<void> {
+  const stored = await secretsItem.getValue();
+  if (isSealed(stored) || !Object.values(stored).some(Boolean)) return;
+  if (!import.meta.env.DESKTOP || stored.openaiCompatibleServer === undefined) await updateSecrets({});
 }

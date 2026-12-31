@@ -38,6 +38,10 @@ let saved: { key: string; spoken: readonly Cue[] } | null = null;
 let waiting: { key: string; transcript: SavedTranscript } | null = null;
 let saving: Promise<void> | null = null;
 
+/** The browser keeps one storage for private windows and others, so what's heard in a private one isn't stored. */
+const inPrivateWindow = (): boolean =>
+  !!(globalThis as { chrome?: { extension?: { inIncognitoContext?: boolean } } }).chrome?.extension?.inIncognitoContext;
+
 /** Reads a transcript's own item. Up to version 0.5 it held the lines too. */
 const readHead = (key: string) => storage.getItem<TranscriptHead | SavedTranscript>(itemKey(key));
 
@@ -50,6 +54,7 @@ export async function loadTranscript(key: string): Promise<SavedTranscript | nul
 
 /** Saves a video's lines. `spoken` must be a new array on each call, with the lines that didn't change kept as the same objects. */
 export function saveTranscript(key: string, transcript: SavedTranscript): Promise<void> {
+  if (inPrivateWindow()) return Promise.resolve();
   // Another video's last lines mustn't be dropped for this one's.
   if (waiting && waiting.key !== key && saving) return saving.catch(() => {}).then(() => saveTranscript(key, transcript));
   waiting = { key, transcript };

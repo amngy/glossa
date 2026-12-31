@@ -98,6 +98,9 @@ export function startDownload(
   });
 }
 
+/** Whether no other download runs, so that one that has just finished can give back its access to the server. */
+export const isLastDownload = (): boolean => running.size <= 1;
+
 /** Stops a download that can be stopped, also one of another tab. */
 export function stopDownload(key: string): void {
   const abort = own.get(key);

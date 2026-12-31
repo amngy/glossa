@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import { Logo } from '@/components/Logo';
 import { languageOptions, likelyLanguages, type LanguageOption } from '@/lib/languages';
 import { downloadPage } from '@/lib/local-translator';
+import { press } from '@/lib/overlay-root';
 import { MAX_SUBTITLE_POSITION, SCREEN_EDGE_POSITION } from '@/lib/settings';
 import { useStore, type Store } from '@/lib/store';
 import { vocabKey } from '@/lib/vocab-store';
@@ -591,7 +592,7 @@ function Toolbar({
             title="Load a subtitle file (.srt, .vtt, .ass or .ttml)"
             aria-label="Load a subtitle file"
             onMouseDown={keepFocus}
-            onClick={() => fileInput.current?.click()}
+            onClick={() => press(fileInput.current)}
           >
             <FileIcon />
           </button>

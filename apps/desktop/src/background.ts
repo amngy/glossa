@@ -20,7 +20,7 @@ import {
   findMoments,
 } from '@glossa/core';
 import { handleMessages } from '@/lib/messages';
-import { getSecrets as readSecrets, getSettings, type Secrets } from '@/lib/settings';
+import { getSecrets as readSecrets, getSettings, keyFor, sealStoredSecrets, updateSecrets, type Secrets } from '@/lib/settings';
 import { changeWords } from '@/lib/vocab-store';
 import { gemma, gemmaOrBuiltIn, quickGemma } from './gemma';
 import { sharingError, syncSharedWords } from './shared-words';
@@ -50,7 +50,7 @@ export async function createChatModel(): Promise<ChatModel | null> {
       return new AnthropicChatModel({ apiKey: secrets.anthropicApiKey, model });
     case 'openai-compatible':
       if (!baseUrl || !model) throw new Error('Set the server URL and model name in Glossa’s settings.');
-      return new OpenAICompatibleChatModel({ baseUrl, model, apiKey: secrets.openaiCompatibleApiKey });
+      return new OpenAICompatibleChatModel({ baseUrl, model, apiKey: keyFor('openaiCompatible', secrets, baseUrl) });
     case 'on-device':
       return gemma();
     case 'built-in':
@@ -68,7 +68,7 @@ export async function createTranslator(request: TranslationRequest): Promise<Tra
       if (!secrets.deeplApiKey) throw new Error('Add your DeepL API key in Glossa’s settings.');
       return new DeepLTranslator(secrets.deeplApiKey);
     case 'libretranslate':
-      return new LibreTranslateTranslator({ url: settings.libreTranslateUrl, apiKey: secrets.libreTranslateApiKey });
+      return new LibreTranslateTranslator({ url: settings.libreTranslateUrl, apiKey: keyFor('libreTranslate', secrets, settings.libreTranslateUrl) });
     case 'ai': {
       if (settings.ai.provider === 'on-device') return gemmaOrBuiltIn(request, (model) => new LlmTranslator(model));
       const model = await createChatModel();
@@ -89,6 +89,8 @@ function describeError(error: unknown): Error {
 }
 
 export function startBackground(): void {
+  // Without a credential store there's nothing to do.
+  void sealStoredSecrets().catch(() => {});
   const dictionary = new WiktionaryDictionary();
   const cache = new LruCache<string, Promise<unknown>>(1000);
   const cached = <T>(key: string, load: () => Promise<T>): Promise<T> => {
@@ -173,6 +175,8 @@ export function startBackground(): void {
       void syncSharedWords();
       return null;
     },
+    getSecrets: readSecrets,
+    updateSecrets: async (patch) => (await updateSecrets(patch), null),
     async syncWords() {
       await syncSharedWords();
       return { on: true, error: sharingError };

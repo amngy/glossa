@@ -219,6 +219,8 @@ fn start(files: &Files, graphics: bool) -> Result<Server, String> {
     let key: String = random.iter().map(|byte| format!("{byte:02x}")).collect();
     let mut command = Command::new(&files.program);
     command
+        // It looks for parts of itself where it's started, which else is where Glossa was started, e.g. in the downloads folder.
+        .current_dir(files.program.parent().unwrap_or(&files.folder))
         .arg("--model")
         .arg(files.model())
         .args(["--host", "127.0.0.1", "--port", &port.to_string()])

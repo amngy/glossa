@@ -7,16 +7,20 @@ on:
 permissions:
   contents: write
 
+# Any run on main can fill the caches and nothing checks what comes out of them, so a release builds without them.
+cache-mode: none
+
 jobs:
   release:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: pnpm
       # The extension's and the app's versions come from their own files, so the tag must match them.
       - run: |
           for file in apps/extension/package.json apps/desktop/package.json apps/desktop/src-tauri/tauri.conf.json; do
@@ -27,11 +31,6 @@ jobs:
           for file in encoder.int8.onnx decoder.int8.onnx joiner.int8.onnx tokens.txt; do
             curl -sSfIL -o /dev/null "https://github.com/$GITHUB_REPOSITORY/releases/download/parakeet-ultra/$file"
           done
-      # The on-device models' code; its download server fails now and then. The build checks the files' hashes.
-      - uses: actions/cache@v5
-        with:
-          path: apps/extension/public/webllm
-          key: webllm-${{ hashFiles('apps/extension/scripts/fetch-model-libs.mjs') }}
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
       - run: pnpm typecheck
@@ -56,13 +55,14 @@ jobs:
         run: echo "::notice::No Mozilla keys in this repository's secrets, so there is no signed extension for Firefox."
       - if: env.HAS_KEYS == 'true'
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - if: env.HAS_KEYS == 'true'
-        uses: pnpm/action-setup@v6
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - if: env.HAS_KEYS == 'true'
         uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: pnpm
       - if: env.HAS_KEYS == 'true'
         run: pnpm install --frozen-lockfile && pnpm --filter @glossa/extension build:firefox
       # Mozilla asks for the source of bundled code. The README says how to build it.
@@ -92,23 +92,12 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: pnpm
-      # Filled by desktop.yml's runs on main.
-      - uses: actions/cache/restore@v5
-        with:
-          path: |
-            ~/.cargo/registry
-            apps/desktop/src-tauri/target
-          key: desktop-build-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}
-      # The on-device models' code; its download server fails now and then. The build checks the files' hashes.
-      - uses: actions/cache@v5
-        with:
-          path: apps/extension/public/webllm
-          key: webllm-${{ hashFiles('apps/extension/scripts/fetch-model-libs.mjs') }}
       - run: pnpm install --frozen-lockfile
       - run: gh release download "$GITHUB_REF_NAME" --pattern '*-firefox.xpi' --dir apps/extension/.output || echo "No signed extension for this version; the app leaves Firefox out."
         shell: bash

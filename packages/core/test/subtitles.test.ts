@@ -147,6 +147,13 @@ describe('cleanCueText', () => {
     expect(cleanCueText('a &#99999999; &#x110000; &#233;')).toBe('a &#99999999; &#x110000; é');
   });
 
+  it('stays quick and short whatever a file holds', () => {
+    const started = performance.now();
+    for (const character of ['[', '<', '(', ' ']) cleanCueText(character.repeat(200_000));
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(cleanCueText('word '.repeat(5000))).toHaveLength(1000);
+  });
+
   it('removes bracketed sound cues, whole-line parenthetical cues and music notes', () => {
     expect(cleanCueText('[Music]')).toBe('');
     expect(cleanCueText('(door slams)')).toBe('');

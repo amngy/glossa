@@ -38,7 +38,18 @@ fn quit(app: AppHandle) {
     app.exit(0);
 }
 
+/// The app runs from wherever it was downloaded to. Libraries that it, its engines or the system's parts in it open by
+/// name alone come from the system's folder or an engine's, never from the one the app is in.
+fn only_known_folders() {
+    #[cfg(windows)]
+    unsafe {
+        use windows::Win32::System::LibraryLoader::{SetDefaultDllDirectories, LOAD_LIBRARY_SEARCH_SYSTEM32, LOAD_LIBRARY_SEARCH_USER_DIRS};
+        let _ = SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32 | LOAD_LIBRARY_SEARCH_USER_DIRS);
+    }
+}
+
 pub fn run() {
+    only_known_folders();
     if std::env::args().nth(1).is_some_and(|argument| argument == speech::HELPER) {
         return speech::run_helper();
     }

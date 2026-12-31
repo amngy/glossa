@@ -46,6 +46,7 @@ import {
 } from '@glossa/core';
 import { languageOfPicture } from '@/lib/picture-language';
 import { PictureReader } from '@/lib/picture-reader';
+import { press } from '@/lib/overlay-root';
 import { isAsrEnvelope, type AheadPlayhead, type AsrEvent, type PageAudio } from '@/lib/asr';
 import { detectLanguage } from '@/lib/detect-language';
 import { downloadPage, downloadsInSettings } from '@/lib/local-translator';
@@ -234,6 +235,12 @@ export abstract class SubtitleController {
   private frame = 0;
   private hiddenTimer: number | undefined;
 
+  /**
+   * The root the overlay is in, if it has one. It's closed on web pages, so from outside, events and
+   * `document.activeElement` only name its host.
+   */
+  root: ShadowRoot | null = null;
+
   constructor(
     protected readonly ctx: ContentScriptContext,
     readonly store: Store<OverlayState>,
@@ -271,6 +278,7 @@ export abstract class SubtitleController {
       unwatchTranscripts();
       unsubscribe();
       clearTimeout(this.restTimer);
+      this.hearing?.abort();
       browser.runtime.onMessage.removeListener(onAsr);
     });
     // Captured, as events of videos don't bubble. Those inside a shadow root stay there (VideoController).
@@ -299,6 +307,12 @@ export abstract class SubtitleController {
     // Installed in the settings, in another tab.
     this.ctx.addEventListener(document, 'visibilitychange', () => !document.hidden && lookForReader());
     this.ctx.onInvalidated(() => this.stopPicture());
+    // The background may not see that the tab leaves, and would listen to the next site.
+    this.ctx.addEventListener(window, 'pagehide', () => {
+      if (!this.transcribing || window !== window.top) return;
+      void sendMessage('asrStop', null).catch(() => {});
+      this.onAsrEvent({ kind: 'stopped', taken: true });
+    });
     this.onStart();
     this.nextFrame();
   }
@@ -683,7 +697,7 @@ export abstract class SubtitleController {
 
   private async translateLive(text: string, clicked = false): Promise<unknown> {
     const { track, settings } = this.store.get();
-    if (!track || !this.hasTranslator() || settings.translationDisplay === 'hide' || baseLanguage(track.lang) === baseLanguage(settings.nativeLanguage)) {
+    if (!track || !settings.enabled || !this.hasTranslator() || settings.translationDisplay === 'hide' || baseLanguage(track.lang) === baseLanguage(settings.nativeLanguage)) {
       return;
     }
     const generation = this.liveGeneration;
@@ -892,6 +906,8 @@ export abstract class SubtitleController {
 
   /** Shows a new track (or none), starting over with its translations. */
   protected setTrack(track: SubtitleTrack | undefined, patch: Partial<OverlayState> = {}): void {
+    // The page says which language it is, and AI models are told so.
+    if (track && !/^[\w-]{1,35}$/.test(track.lang)) track = { ...track, lang: 'und' };
     if (patch.trackKey !== undefined && patch.trackKey !== PICTURE_KEY) this.stopPicture();
     // Another track has other lines; more lines of the same one leave the panel as it is.
     if (patch.trackKey !== undefined && patch.trackKey !== this.store.get().trackKey) this.closeAsk();
@@ -1748,11 +1764,15 @@ export abstract class SubtitleController {
     this.giveFocusBack(before, '.glossa-root');
   }
 
+  /** `element`, or what has the focus in the overlay if that's where `element` is. The desktop app has no root around it. */
+  private focusInside(element: EventTarget | null): EventTarget | null {
+    return this.root && element === this.root.host ? (this.root.activeElement ?? element) : element;
+  }
+
   /** Moves the focus from this part of the overlay to what had it before. */
   private giveFocusBack(before: Element | null, from: string): void {
     const focused = document.activeElement;
-    // The desktop app's overlay has no shadow root around it.
-    const inOverlay = focused?.shadowRoot?.activeElement ?? focused;
+    const inOverlay = this.focusInside(focused);
     if (!(inOverlay instanceof HTMLElement) || !inOverlay.closest(from)) return; // the viewer moved it elsewhere
     // The site's player had it, usually: its shortcuts work on.
     if (before instanceof HTMLElement && before !== focused && before !== document.body) before.focus({ preventScroll: true });
@@ -1830,10 +1850,8 @@ export abstract class SubtitleController {
     const link = document.createElement('a');
     link.href = url;
     link.download = `${title}.${track.lang}.vtt`;
-    link.style.display = 'none';
-    document.body.append(link);
+    // Not in the page, whose scripts have no business with it.
     link.click();
-    link.remove();
     this.ctx.setTimeout(() => URL.revokeObjectURL(url), 10_000);
   }
 
@@ -1924,7 +1942,7 @@ export abstract class SubtitleController {
     const word = target.closest<HTMLElement>('.glossa-word');
     if (word) {
       if (key === 'Enter' || key === ' ') {
-        if (!event.repeat) word.click();
+        if (!event.repeat) press(word);
         return take();
       }
       const next = wordForKey(root, word, key, track.lang);
@@ -1957,11 +1975,14 @@ export abstract class SubtitleController {
   }
 
   private onKeyDown(event: KeyboardEvent): void {
+    // Made up by the page's script.
+    if (!event.isTrusted) return;
     this.heldKeys.delete(event.code);
     const { settings, track, active, card, picking } = this.store.get();
     if (!settings.enabled || !track || !active) return;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
-    const target = event.composedPath()[0];
+    // A key goes to what has the focus.
+    const target = this.focusInside(event.composedPath()[0] ?? null);
     if (target instanceof Element && target.closest('.glossa-list') && this.onListKey?.(event, target)) {
       this.heldKeys.add(event.code);
       event.preventDefault();

@@ -10,13 +10,17 @@ import { findOnDeviceModel } from './on-device-models';
 const OFFSCREEN_PATH = '/offscreen.html';
 let creating: Promise<void> | undefined;
 
-async function ensureOffscreen(): Promise<void> {
-  if (!browser.offscreen) throw new Error('Glossa’s on-device model needs Chrome or Edge for now.');
+async function isOpen(): Promise<boolean> {
   const contexts = await browser.runtime.getContexts({
     contextTypes: ['OFFSCREEN_DOCUMENT' as Browser.runtime.ContextType],
     documentUrls: [browser.runtime.getURL(OFFSCREEN_PATH)],
   });
-  if (contexts.length > 0) return;
+  return contexts.length > 0;
+}
+
+async function ensureOffscreen(): Promise<void> {
+  if (!browser.offscreen) throw new Error('Glossa’s on-device model needs Chrome or Edge for now.');
+  if (await isOpen()) return;
   creating ??= browser.offscreen
     .createDocument({
       url: OFFSCREEN_PATH,
@@ -48,9 +52,13 @@ async function send(request: OffscreenMessage): Promise<OffscreenReply | undefin
 let tell: (message: AsrEnvelope) => void = () => {};
 export const onSpeech = (listener: typeof tell): void => void (tell = listener);
 
+/** If the document isn't open, nothing is listening. */
+const NOTHING_TO_DO: ReadonlySet<OffscreenMessage['type']> = new Set<OffscreenMessage['type']>(['asr-stop', 'asr-hold', 'asr-status']);
+
 export async function askOffscreen<T>(request: OffscreenMessage): Promise<T> {
   // Firefox's background is a page already.
   if (import.meta.env.FIREFOX) return (await runOnDevice(request, tell)) as T;
+  if (NOTHING_TO_DO.has(request.type) && !creating && !(await isOpen())) return null as T;
   await ensureOffscreen();
   const reply = await send(request);
   if (!reply) throw new Error('Glossa’s on-device model didn’t respond. Try again.');

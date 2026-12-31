@@ -6,6 +6,8 @@ export function originPattern(url: string): string | null {
   try {
     const { protocol, hostname } = new URL(url);
     if (protocol !== 'http:' && protocol !== 'https:') return null;
+    // A "*" in an address would ask for more than one site.
+    if (hostname.includes('*')) return null;
     // Match patterns ignore ports, so this covers e.g. localhost:11434 too.
     return `${protocol}//${hostname}/*`;
   } catch {

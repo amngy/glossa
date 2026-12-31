@@ -1,9 +1,11 @@
 import { browser, defineBackground } from '#imports';
 import { baseLanguage, chineseReadings, COMPANION_HOST, decodePcm, listOpenAIModels, LlmDictionary, LlmExplainer, LlmGlosser, LlmTranslator, LruCache, packVoiceInput, ProviderError, WiktionaryDictionary, findMoments } from '@glossa/core';
 import { COMPANION_STREAM, CompanionSpeechModel, type CompanionStreamMessage } from '@/lib/companion';
+import { spend } from '@/lib/budget';
 import { applyUpdate, updateWaiting } from '@/lib/app-update';
 import { isAsrEnvelope, type AsrEnvelope } from '@/lib/asr';
-import { handleMessages, type MessageMap } from '@/lib/messages';
+import { getConsent, watchConsent } from '@/lib/consent';
+import { fromWebPage, handleMessages, withoutFolders, type MessageMap } from '@/lib/messages';
 import { hearTab } from '@/lib/on-device-host';
 import { askOffscreen, onSpeech } from '@/lib/on-device-client';
 import { installedSpeechPack, isPackInstalled, PICTURE_READER, VOICE_PACK } from '@/lib/packs';
@@ -12,27 +14,29 @@ import { createChatModel, createTranslator, describeNetworkError } from '@/lib/p
 import { sharingStatus, startSharingWords, syncSharedWords } from '@/lib/shared-words';
 import { speak } from '@/lib/speech';
 import { syncServerRules } from '@/lib/server-rules';
-import { getSettings, updateSettings, watchSettings } from '@/lib/settings';
+import { getSecrets, getSettings, sealStoredSecrets, updateSecrets, updateSettings, watchSettings } from '@/lib/settings';
 import { originPattern } from '@/lib/permissions';
 import { spokenLanguageFor } from '@/lib/spoken-language';
-import { findDirectVideo, isYouTube, startByItself, startTranscribing, TAB_CAPTURE, usesLookAhead, youTubeVideo } from '@/lib/transcribe';
+import { findDirectVideo, isYouTube, startByItself, startTranscribing, TAB_CAPTURE, usesLookAhead, WHICH_VIDEO, youTubeVideo } from '@/lib/transcribe';
 import { syncVideoSites, watchVideoSites } from '@/lib/video-sites';
 import { translatorStatus } from '@/lib/translation-models';
 import { changeWords } from '@/lib/vocab-store';
 
 export default defineBackground(() => {
-  /** The tab whose audio is being transcribed. Lost if the browser restarts this worker; the popup then offers Start again. */
-  let asrTab: number | null = null;
-  /** The YouTube video transcribed there, if it's one. */
-  let asrVideo: string | null = null;
+  // Asked where the listening is done, since the browser may restart this worker meanwhile.
+  const listeningTab = () => askOffscreen<number | null>({ type: 'asr-status' });
+  /** Any tab without `tabId`. Not one that is still on `video`. */
+  const stopListening = (tabId?: number, video?: string | null) => void askOffscreen({ type: 'asr-stop', tabId, video }).catch(() => {});
   const companion = new CompanionSpeechModel();
   const dictionary = new WiktionaryDictionary();
   // Best effort: the browser may stop this worker when idle, which clears the cache.
   const cache = new LruCache<string, Promise<unknown>>(1000);
 
-  function cached<T>(key: string, load: () => Promise<T>): Promise<T> {
+  /** `characters`: how much text the answer costs, where a page's own subtitles are sent without a click. */
+  function cached<T>(key: string, load: () => Promise<T>, characters?: number): Promise<T> {
     const hit = cache.get(key) as Promise<T> | undefined;
     if (hit) return hit;
+    if (characters !== undefined) spend(characters);
     const pending = load().catch((error: unknown) => {
       cache.delete(key); // don't cache failures
       throw describeNetworkError(error);
@@ -41,8 +45,12 @@ export default defineBackground(() => {
     return pending;
   }
 
+  void sealStoredSecrets();
   void getSettings().then(syncServerRules);
-  watchSettings((settings) => void syncServerRules(settings));
+  watchSettings((settings) => {
+    void syncServerRules(settings);
+    if (!settings.enabled) stopListening();
+  });
 
   // Sites where subtitles for any video start on their own. Also re-checked when the
   // browser starts, and when the viewer grants or revokes a site in the browser's own settings.
@@ -68,7 +76,7 @@ export default defineBackground(() => {
     await browser.runtime.openOptionsPage();
   });
 
-  async function asrStart({ tabId, streamId, src, fromTab, language, pack, phrases }: MessageMap['asrStart']['request']): Promise<null> {
+  async function asrStart({ tabId, streamId, src, fromTab, language, pack, phrases }: MessageMap['asrStart']['request'], address?: string): Promise<null> {
     let notice: string | undefined;
     // Audio goes to the companion if it answers (tab audio only if it has a live engine); otherwise to the pack.
     if ((await getSettings()).companion) {
@@ -81,8 +89,10 @@ export default defineBackground(() => {
         notice = 'The desktop companion can’t take this audio, so the speech pack is used. Loading it…';
       }
     }
-    asrVideo = youTubeVideo((await browser.tabs.get(tabId).catch(() => undefined))?.url);
-    await askOffscreen({ type: 'asr-start', tabId, streamId, src, fromTab, language, pack, notice, phrases });
+    const tab = await browser.tabs.get(tabId).catch(() => undefined);
+    // These requests carry the normal windows' cookies, so never for a private window.
+    const cookies = !!src && !!tab?.url && !tab.incognito && new URL(src).origin === new URL(tab.url).origin;
+    await askOffscreen({ type: 'asr-start', tabId, streamId, src, cookies, fromTab, language, pack, notice, phrases, video: youTubeVideo(address ?? tab?.url) });
     return null;
   }
 
@@ -94,14 +104,14 @@ export default defineBackground(() => {
       const context = usesContext ? `|${JSON.stringify([request.sentence ?? '', request.context ?? null])}` : '';
       const aiModel = settings.ai.provider === 'on-device' ? settings.ai.onDeviceModel : settings.ai.model;
       const key = `t|${settings.translator}|${settings.ai.provider}:${aiModel}|${request.from}>${request.to}|${request.text}${context}`;
-      return cached(key, async () => (await createTranslator()).translate(request));
+      return cached(key, async () => (await createTranslator()).translate(request), request.text.length);
     },
 
     async translateLines(request) {
       const [model, settings] = await Promise.all([createChatModel(), getSettings()]);
       if (!model) throw new Error('Choose an AI provider in Glossa’s settings to translate with AI.');
       const aiModel = settings.ai.provider === 'on-device' ? settings.ai.onDeviceModel : settings.ai.model;
-      return cached(`tl|${settings.ai.provider}:${aiModel}|${JSON.stringify(request)}`, () => new LlmTranslator(model).translateLines(request));
+      return cached(`tl|${settings.ai.provider}:${aiModel}|${JSON.stringify(request)}`, () => new LlmTranslator(model).translateLines(request), request.lines.join('').length);
     },
 
     lookup({ word, lang, to }) {
@@ -118,7 +128,7 @@ export default defineBackground(() => {
       const [model, settings] = await Promise.all([createChatModel(), getSettings()]);
       if (!model) throw new Error('Choose an AI provider in Glossa’s settings.');
       const key = `da|${model.name}|${settings.nativeLanguage}|${lang}|${word}`;
-      return cached(key, () => new LlmDictionary(model).lookup(word, lang, settings.nativeLanguage));
+      return cached(key, () => new LlmDictionary(model).lookup(word, lang, settings.nativeLanguage), word.length);
     },
 
     async findMoments(request) {
@@ -130,7 +140,7 @@ export default defineBackground(() => {
       const model = await createChatModel();
       if (!model) throw new Error('Choose an AI provider in Glossa’s settings to get explanations.');
       const key = `e|${model.name}|${JSON.stringify(request)}`;
-      return cached(key, () => new LlmExplainer(model).explain(request));
+      return cached(key, () => new LlmExplainer(model).explain(request), JSON.stringify(request).length);
     },
 
     async gloss(request) {
@@ -138,7 +148,7 @@ export default defineBackground(() => {
       if (!model) throw new Error('Choose an AI provider in Glossa’s settings.');
       const aiModel = settings.ai.provider === 'on-device' ? settings.ai.onDeviceModel : settings.ai.model;
       const key = `g|${settings.ai.provider}:${aiModel}|${request.from}>${request.to}|${JSON.stringify([request.before ?? '', request.chunks])}`;
-      return cached(key, () => new LlmGlosser(model).gloss(request));
+      return cached(key, () => new LlmGlosser(model).gloss(request), request.chunks.join('').length);
     },
 
     async testAi() {
@@ -179,6 +189,8 @@ export default defineBackground(() => {
       void syncSharedWords();
       return null;
     },
+    getSecrets,
+    updateSecrets: async (patch) => (await updateSecrets(patch), null),
     async syncWords() {
       await syncSharedWords();
       return sharingStatus();
@@ -189,7 +201,7 @@ export default defineBackground(() => {
       import.meta.env.FIREFOX ? translatorStatus(from, to) : { availability: 'unavailable', missingBytes: 0 },
     async translatorTranslate(request) {
       if (!import.meta.env.FIREFOX) throw new Error('Glossa’s own translator needs Firefox.');
-      return cached(`l|${request.from}>${request.to}|${JSON.stringify([request.text, request.sentence])}`, () => translateLocally(request));
+      return cached(`l|${request.from}>${request.to}|${JSON.stringify([request.text, request.sentence])}`, () => translateLocally(request), request.text.length);
     },
 
     async font({ name }) {
@@ -213,11 +225,17 @@ export default defineBackground(() => {
 
     // Pinyin's dictionary is bundled and small enough for this worker; Japanese needs kuromoji in the offscreen document.
     pictureReady: () => isPackInstalled(PICTURE_READER),
-    readPicture: ({ image }) => askOffscreen({ type: 'read-picture', image }),
+    async readPicture({ image }) {
+      // The reader opens what it's given like an address, so nothing but a picture.
+      if (!image.startsWith('data:image/png;base64,')) throw new Error('Not a picture.');
+      return askOffscreen({ type: 'read-picture', image });
+    },
     readings: async ({ text, lang }) =>
       baseLanguage(lang) === 'zh' ? chineseReadings(text) : cached(`r|${text}`, () => askOffscreen({ type: 'readings', text })),
 
-    async speak({ text, lang }) {
+    async speak({ text: whole, lang }) {
+      // A line is far shorter; more would go on talking after its tab is closed.
+      const text = whole.slice(0, 1000);
       // Firefox: this is a page, with the system's voices.
       if (import.meta.env.FIREFOX && (await speak(text, lang))) return { spoken: true, pack: false };
       const pieces = packVoiceInput(text, lang);
@@ -227,42 +245,43 @@ export default defineBackground(() => {
       return { spoken: true, pack: false };
     },
 
-    asrStart,
+    asrStart: (request) => asrStart(request),
     async asrAuto({ language, title, url }, tabId) {
       const settings = await getSettings();
       if (!settings.enabled || !settings.autoTranscribe || tabId === undefined) return 'off';
       // Not away from a video that's still playing in another tab.
-      if (asrTab !== null && asrTab !== tabId && (await browser.tabs.get(asrTab).catch(() => null))?.audible) return 'busy';
+      const other = await listeningTab();
+      if (other !== null && other !== tabId && (await browser.tabs.get(other).catch(() => null))?.audible) return 'busy';
       const spoken = language ?? (await spokenLanguageFor('https://www.youtube.com/', settings));
-      if (!(await startByItself({ tabId, title }, settings, spoken, asrStart))) return 'no-speech-pack';
       // Without a click on Glossa in the tab, the browser doesn't tell `asrStart` its address.
-      asrVideo = youTubeVideo(url);
-      return 'started';
+      const start = (request: MessageMap['asrStart']['request']) => asrStart(request, url);
+      return (await startByItself({ tabId, title }, settings, spoken, start)) ? 'started' : 'no-speech-pack';
     },
-    async asrHold({ hold }) {
-      await askOffscreen({ type: 'asr-hold', hold });
+    async asrHold({ hold }, tabId) {
+      await askOffscreen({ type: 'asr-hold', hold, tabId });
       return null;
     },
-    async asrStop() {
-      await askOffscreen({ type: 'asr-stop' });
+    async asrStop(_, tabId) {
+      await askOffscreen({ type: 'asr-stop', tabId });
       return null;
     },
     companionPing: () => companion.ping(),
     // Native messaging is only open to extension pages and this worker, not the offscreen document.
     companionTranscribe: ({ pcm, language }) => companion.transcribe(decodePcm(pcm), { language }),
-    asrStatus: async () => ({ tabId: asrTab }),
+    asrStatus: async () => ({ tabId: await listeningTab() }),
     async reopenTab({ tabId }) {
       // A copy first, so that closing the only tab doesn't close the window.
       await browser.tabs.duplicate(tabId);
       await browser.tabs.remove(tabId);
       return null;
     },
-  });
+  }, async () => (await getConsent()) === 'agreed');
 
   // The shortcut starts or stops transcribing the current tab, like the popup's button.
   browser.commands?.onCommand.addListener(async (command, tab) => {
     if (command !== 'transcribe' || tab?.id === undefined) return;
-    if (asrTab === tab.id) return void askOffscreen({ type: 'asr-stop' }).catch(() => {});
+    if ((await getConsent()) !== 'agreed') return void browser.runtime.openOptionsPage();
+    if ((await listeningTab()) === tab.id) return stopListening();
     const settings = await getSettings();
     // A video file is read ahead only if its server was granted before (from the popup); a shortcut can't ask.
     let directSrc = settings.lookAhead ? await findDirectVideo(tab) : null;
@@ -280,19 +299,22 @@ export default defineBackground(() => {
   });
 
   // The stream follows the tab to its next page, so stop listening when the tab leaves the video.
-  const stopIfListening = (tabId: number) => {
-    if (tabId === asrTab) void askOffscreen({ type: 'asr-stop' }).catch(() => {});
-  };
-  browser.tabs.onUpdated.addListener((tabId, change) => {
-    // YouTube rewrites a video's address while it plays, e.g. just after a click on it.
-    if (change.url && !(asrVideo && youTubeVideo(change.url) === asrVideo)) stopIfListening(tabId);
+  // YouTube rewrites a video's address while it plays, e.g. just after a click on it.
+  browser.tabs.onUpdated.addListener(async (tabId, change, tab) => {
+    if (change.url) return stopListening(tabId, youTubeVideo(change.url));
+    // The browser names no address where Glossa wasn't clicked and has no access. Glossa answers only on YouTube then.
+    if (!change.status || tab.url || (await listeningTab()) !== tabId) return;
+    stopListening(tabId, await browser.tabs.sendMessage(tabId, WHICH_VIDEO, { frameId: 0 }).catch(() => null));
   });
-  browser.tabs.onRemoved.addListener(stopIfListening);
+  browser.tabs.onRemoved.addListener((tabId) => stopListening(tabId));
+  watchConsent((now) => {
+    if (now !== 'agreed') stopListening();
+  });
 
   // Live tab audio from the offscreen document, which can't use native messaging: the first message
   // names the language, the rest carry audio. Closing the port ends the stream.
   browser.runtime.onConnect.addListener((port) => {
-    if (port.name !== COMPANION_STREAM || port.sender?.id !== browser.runtime.id) return;
+    if (port.name !== COMPANION_STREAM || port.sender?.id !== browser.runtime.id || fromWebPage(port.sender)) return;
     let stream: ReturnType<CompanionSpeechModel['stream']> | null = null;
     port.onMessage.addListener((message: CompanionStreamMessage) => {
       if ('language' in message) stream ??= companion.stream(message.language, (reply) => port.postMessage(reply));
@@ -303,15 +325,15 @@ export default defineBackground(() => {
 
   // Recognised lines belong to the tab that was listened to.
   const passToTab = (message: AsrEnvelope) => {
-    if (message.event.kind === 'loading') asrTab = message.tabId;
-    else if (message.event.kind === 'stopped' || message.event.kind === 'error') asrTab = null;
-    void browser.tabs.sendMessage(message.tabId, message).catch(() => {});
+    const { event } = message;
+    const safe = event.kind === 'error' ? { ...message, event: { ...event, message: withoutFolders(event.message) } } : message;
+    void browser.tabs.sendMessage(message.tabId, safe).catch(() => {});
   };
   if (import.meta.env.FIREFOX) onSpeech(passToTab);
   browser.runtime.onMessage.addListener((message: unknown, sender) => {
     if (sender.id !== browser.runtime.id) return;
     // Chrome's offscreen document hears the tab itself, and sends the lines here.
     if (import.meta.env.FIREFOX) hearTab(message, sender.tab?.id);
-    else if (isAsrEnvelope(message)) passToTab(message);
+    else if (isAsrEnvelope(message) && !fromWebPage(sender)) passToTab(message);
   });
 });

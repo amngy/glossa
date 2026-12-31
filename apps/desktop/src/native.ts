@@ -163,6 +163,14 @@ export function isExternal(url: string, origin: string): boolean {
   return target.origin !== origin && target.hostname !== 'ipc.localhost';
 }
 
+const LOOPBACK = 'localhost,127.0.0.0/8,::1';
+const isLoopback = (url: string) => /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(new URL(url).hostname);
+/**
+ * Keeps a request to this PC on this PC. The Rust side would send it to a proxy that's set in Windows, unlike
+ * browsers. It can't be told "no proxy", only another one; this one is never asked.
+ */
+const NO_PROXY = { all: { url: 'http://127.0.0.1:9', noProxy: LOOPBACK } };
+
 /**
  * Sends the page's requests to other servers (translators, AI models, Wiktionary) through the Rust side.
  * The app's own pages have an origin no server expects, so browsers' cross-origin rules would block most
@@ -179,7 +187,7 @@ export function routeFetchThroughApp(): void {
     const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
     // An empty one takes it out (Cargo feature `unsafe-headers` of tauri-plugin-http).
     headers.set('Origin', '');
-    return tauriFetch(input, { ...init, headers });
+    return tauriFetch(input, { ...init, headers, ...(isLoopback(url) && { proxy: NO_PROXY }) });
   };
 }
 

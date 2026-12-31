@@ -2,12 +2,14 @@ import { DEFAULT_ANTHROPIC_MODEL, normalizeOpenAIBaseUrl, toAnkiTsv, toCsv, type
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { OPENAI_PRESETS } from '@/lib/ai-presets';
+import { KeyNote } from '@/components/KeyNote';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import { StylePicker } from '@/components/StylePicker';
 import { sendMessage } from '@/lib/messages';
 import {
   getSecrets,
   getSettings,
+  typedKey,
   updateSecrets,
   updateSettings,
   watchSettings,
@@ -152,9 +154,10 @@ function AiSettings({ settings, secrets, setSecrets }: { settings: SettingsValue
               type="password"
               autocomplete="off"
               value={secrets.openaiCompatibleApiKey}
-              onChange={(event) => setSecrets({ openaiCompatibleApiKey: event.currentTarget.value.trim() })}
+              onChange={(event) => setSecrets(typedKey('openaiCompatible', event.currentTarget.value.trim(), ai.baseUrl))}
             />
           </Field>
+          <KeyNote which="openaiCompatible" secrets={secrets} url={ai.baseUrl} change={setSecrets} />
         </>
       )}
       {ai.provider === 'anthropic' && (
@@ -279,9 +282,10 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
                 type="password"
                 autocomplete="off"
                 value={secrets.libreTranslateApiKey}
-                onChange={(event) => setSecrets({ libreTranslateApiKey: event.currentTarget.value.trim() })}
+                onChange={(event) => setSecrets(typedKey('libreTranslate', event.currentTarget.value.trim(), settings.libreTranslateUrl))}
               />
             </Field>
+            <KeyNote which="libreTranslate" secrets={secrets} url={settings.libreTranslateUrl} change={setSecrets} />
           </>
         )}
         {settings.translator !== 'browser' && <TestButton type="testTranslator" />}
