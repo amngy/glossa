@@ -31,8 +31,17 @@ export interface PictureSink {
   problem(message: string): void;
 }
 
+/** The frame the video shows, whole, as the reader takes it for all of its text. */
+export function frameImage(video: HTMLVideoElement): string {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.min(PAGE_WIDTH, video.videoWidth);
+  canvas.height = Math.round((canvas.width * video.videoHeight) / video.videoWidth);
+  canvas.getContext('2d')!.drawImage(video, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/png');
+}
+
 /** Where the video's picture is drawn: the element's box, less the bars `object-fit: contain` leaves. */
-function pictureRect(video: HTMLVideoElement): VideoBox {
+export function pictureRect(video: HTMLVideoElement): VideoBox {
   const box = video.getBoundingClientRect();
   const scale = Math.min(box.width / video.videoWidth, box.height / video.videoHeight);
   const width = video.videoWidth * scale;
@@ -144,12 +153,10 @@ export class PictureReader {
   private async readPage(video: HTMLVideoElement): Promise<void> {
     const at = video.currentTime;
     this.pageAt = at;
-    const width = Math.min(PAGE_WIDTH, video.videoWidth);
-    this.draw(this.crop, video, { top: 0, height: 1 }, width, Math.round((width * video.videoHeight) / video.videoWidth));
     // Apart from `reading`: the video may play on before this is done, and its lines mustn't wait.
     this.paging = true;
     try {
-      const rows = await this.sink.read(this.crop.toDataURL('image/png'), true);
+      const rows = await this.sink.read(frameImage(video), true);
       if (!this.stopped && video.paused && video.currentTime === at) this.sink.page(textRows(rows));
     } catch (error) {
       if (!this.stopped) this.sink.problem(error instanceof Error ? error.message : String(error));
