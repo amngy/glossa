@@ -1,5 +1,7 @@
 import type { Cue } from '../subtitles/types';
 import { stripThinking } from './llm';
+import { DEFAULT_ANTHROPIC_MODEL } from './defaults';
+import { normalizeOpenAIBaseUrl } from './openai-compatible';
 import type { ChatModel } from './types';
 
 /**
@@ -97,4 +99,19 @@ export async function findMoments(model: ChatModel, { question: whole, cues, now
     temperature: 0,
   });
   return parseLineNumbers(reply, sent.length).map((n) => sent[n - 1]!.index);
+}
+
+/**
+ * Where a question and its lines go: a name to show, '' if they stay on this computer, or null if the settings don't
+ * say where. Nothing can be asked then.
+ */
+export function askDestination({ provider, model, baseUrl }: { provider: string; model: string; baseUrl: string }): string | null {
+  if (provider === 'anthropic') return `Claude at Anthropic (${model || DEFAULT_ANTHROPIC_MODEL})`;
+  if (provider === 'built-in' || provider === 'on-device') return '';
+  if (provider !== 'openai-compatible' || !model) return null;
+  const url = normalizeOpenAIBaseUrl(baseUrl);
+  // Without "http://" an address doesn't say which server it means.
+  if (!/^https?:/i.test(url) || !URL.canParse(url)) return null;
+  // Ollama passes the lines of its cloud models on to its own servers.
+  return `${new URL(url).host} (${model})${/[:-]cloud$/.test(model) ? ', which sends them on to Ollama’s servers' : ''}`;
 }

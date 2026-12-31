@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findMoments, linesForQuestion, parseLineNumbers } from './ask';
+import { askDestination, findMoments, linesForQuestion, parseLineNumbers } from './ask';
 import type { ChatModel } from './types';
 
 const filler = Array.from({ length: 300 }, (_, i) => `Nothing much happens on this quiet day number ${i}.`);
@@ -44,5 +44,25 @@ describe('findMoments', () => {
     const model: ChatModel = { name: 'test', complete: async (_system, prompt) => ((asked = prompt), '2, 3') };
     await expect(findMoments(model, { question: 'Who is Ines?', cues, now: 12, lang: 'en' })).resolves.toEqual([1]);
     expect(asked).not.toContain('mother');
+  });
+});
+
+describe('askDestination', () => {
+  const ai = { provider: 'openai-compatible', model: 'gemma4:e4b', baseUrl: 'http://localhost:11434/v1' };
+
+  it('names Claude and its default model when no model was typed', () => {
+    expect(askDestination({ ...ai, provider: 'anthropic', model: '' })).toBe('Claude at Anthropic (claude-sonnet-5-6)');
+  });
+  it('names the server as well as the model', () => {
+    expect(askDestination(ai)).toBe('localhost:11434 (gemma4:e4b)');
+    expect(askDestination({ ...ai, model: 'gpt-oss:120b-cloud' })).toContain('Ollama’s servers');
+  });
+  it('is empty for models on this computer', () => {
+    expect(askDestination({ ...ai, provider: 'on-device' })).toBe('');
+    expect(askDestination({ ...ai, provider: 'built-in' })).toBe('');
+  });
+  it('is null when there is nowhere to name', () => {
+    for (const settings of [{ provider: 'none' }, { model: '' }, { baseUrl: '' }, { baseUrl: 'localhost:11434/v1' }, { baseUrl: 'example.com/v1' }])
+      expect(askDestination({ ...ai, ...settings })).toBeNull();
   });
 });

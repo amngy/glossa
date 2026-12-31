@@ -1,4 +1,4 @@
-import { linesForQuestion, type Cue } from '@glossa/core';
+import { askDestination, linesForQuestion, type Cue } from '@glossa/core';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { sendMessage } from '@/lib/messages';
 import type { Settings } from '@/lib/settings';
@@ -65,6 +65,7 @@ export function AskPanel({
   /** Only the newest question is answered. */
   const asked = useRef(0);
   const { provider } = settings.ai;
+  const destination = askDestination(settings.ai);
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
     if (autoFocus) (form.current?.querySelector('input') ?? form.current?.querySelector('button'))?.focus({ preventScroll: true });
@@ -72,7 +73,7 @@ export function AskPanel({
 
   const ask = (event: Event) => {
     event.preventDefault();
-    if (!question.trim()) return;
+    if (!question.trim() || destination === null) return;
     const id = ++asked.current;
     setAnswer({ state: 'loading' });
     const until = now();
@@ -97,7 +98,7 @@ export function AskPanel({
         <button type="button" class="glossa-ask-button glossa-ask-missed" onClick={showMissed}>
           What did I miss?
         </button>
-        {provider !== 'none' && (
+        {destination !== null && (
           <>
             <input
               class="glossa-ask-input"
@@ -114,11 +115,11 @@ export function AskPanel({
           </>
         )}
       </form>
-      {provider === 'none' && (
+      {destination === null && (
         <p class="glossa-ask-note">
           To ask your own questions,{' '}
           <button type="button" class="glossa-link" onClick={onOpenSettings}>
-            choose an AI model
+            {provider === 'none' ? 'choose an AI model' : 'finish setting up your AI model'}
           </button>
           .
         </p>
@@ -157,7 +158,8 @@ export function AskPanel({
       </div>
       <p class="glossa-ask-foot">
         From the lines up to where you are.
-        {(provider === 'anthropic' || provider === 'openai-compatible') && ` Your question and lines go to ${settings.ai.model}.`}
+        {destination && ` Your question and lines go to ${destination}.`}
+        {destination === '' && ' Your question and lines stay on this computer.'}
       </p>
     </>
   );
