@@ -35,8 +35,8 @@ pnpm sizes
 - **Privacy first.** Don't add analytics, remote logging, or network requests the user didn't choose.
   A new provider must be opt-in. Ask for its host permission at runtime (see `lib/permissions.ts`), not in
   the manifest.
-- **API keys** are read only by the background script and the settings page (`lib/settings.ts` → `getSecrets`). Content scripts
-  must never see them.
+- **API keys** are read only by the background script (`lib/settings.ts` → `getSecrets`), which gives them to the settings
+  page and to nobody else. Content scripts must never see them. Use `keyFor` for a server whose address the viewer types.
 - **Keep the default path free.** Glossa must stay useful with no keys and no paid services.
 - **Small, focused pull requests** are easiest to review. For larger changes, open an issue first to
   discuss the approach.
