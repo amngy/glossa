@@ -35,6 +35,10 @@ while Glossa was installed or updated is reloaded once before it starts.
   **Pause after every line**.
 - A line is about two rows at most. When someone talks on without a pause, it's cut at a full stop or comma, or else
   before a word such as "and" or "but".
+- Japanese lines are shorter (40 characters at most). The Japanese model hears no commas and writes a full stop only
+  where the sound pauses, so Glossa sets them itself, from the words and the pause after them: です and a breath end a
+  sentence, 普通じゃない only with a pause of half a second (it may go on with 人), and から gets a comma. In 382 acted
+  lines from games, 17 % of the sentence ends are in the middle of a line, 26 % without this.
 - It makes mistakes. Use the pack made for your language if there is one.
 - It runs on your computer. Nothing is sent anywhere and the sound isn't saved. A slow computer may fall behind
   and skip parts.

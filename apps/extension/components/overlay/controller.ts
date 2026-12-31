@@ -3,10 +3,10 @@ import {
   addTranscribedCues,
   encodePcm,
   BrowserTranslator,
-  endsSentence,
+  unfinished,
   HeardSpans,
   joinRows,
-  joinSentences,
+  joinSpokenLines,
   joinText,
   lineLength,
   splitCue,
@@ -481,7 +481,7 @@ export abstract class SubtitleController {
     if (!saved || this.transcript || this.transcriptCacheKey() !== key) return false;
     // Lines saved by an older Glossa can be far longer than a line now gets.
     this.spoken = saved.spoken.flatMap((cue) => splitCue(cue, saved.lang));
-    this.transcript = { lang: saved.lang, label: 'Transcribed audio', cues: joinSentences(saved.spoken) };
+    this.transcript = { lang: saved.lang, label: 'Transcribed audio', cues: joinSpokenLines(this.spoken, saved.lang, false) };
     // Speech between saved lines was recognised too (or was silence); only stretches never heard are waited for.
     let from = saved.spoken[0]?.start;
     saved.spoken.forEach((cue, i) => {
@@ -662,8 +662,9 @@ export abstract class SubtitleController {
   private openSentence(): string {
     const last = this.transcript?.cues.at(-1);
     const time = this.video ? this.time(this.video) : undefined;
-    if (!last || time === undefined || endsSentence(last.text) || lineLength(last.text) > lineLimits(this.liveLineLang()).start(last.text) || time - last.end > SENTENCE_GAP) return '';
-    return last.text;
+    const text = last && unfinished(last.text);
+    if (!text || time === undefined || lineLength(text) > lineLimits(this.liveLineLang()).start(text) || time - last.end > SENTENCE_GAP) return '';
+    return text;
   }
 
   /**
@@ -672,8 +673,7 @@ export abstract class SubtitleController {
    * sentence. Shorter ones go on in place, so that not every pause starts a new line.
    */
   private joinSpoken(lang: string): Cue[] {
-    const { start, line } = lineLimits(lang);
-    return joinSentences(this.spoken, this.store.get().wordByWord ? { maxFirst: start, maxLength: line, maxSeconds: 30 } : {});
+    return joinSpokenLines(this.spoken, lang, !!this.store.get().wordByWord);
   }
 
   /** Whether there's a translator to ask at all: some browsers have none built in. */

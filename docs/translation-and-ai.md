@@ -17,6 +17,9 @@ Used for word cards and for lines.
 | [LibreTranslate](https://libretranslate.com) | Free if you host it | `docker run -p 5000:5000 libretranslate/libretranslate` |
 | AI model | Depends | The model you set up below. Best with slang and context. |
 
+Mozilla's Japanese model is rough: it lost the meaning of 25 of 46 spoken sentences, `gemma4:e4b` of 3. The settings say so
+when the videos are in Japanese, and offer the AI model that's set up for explanations instead.
+
 YouTube's own translation is used where there is one, unless you pick DeepL or an AI model.
 
 Lines are translated as you watch, so Glossa takes a break when a page has far more text than a video needs (about 12,000
