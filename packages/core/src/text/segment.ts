@@ -77,5 +77,6 @@ export function normalizeWord(word: string, lang: string): string {
   } catch {
     lower = word.normalize('NFC').toLowerCase();
   }
-  return lower.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+  // From the first letter or number to the last. Cutting the ends off with a pattern takes ages for a long "!!!…".
+  return /[\p{L}\p{N}](?:.*[\p{L}\p{N}])?/su.exec(lower)?.[0] ?? '';
 }
