@@ -7,7 +7,7 @@ import { initialState } from '@/components/overlay/state';
 import { agreed } from '@/lib/consent-prompt';
 import { provideTranslator } from '@/lib/local-translator';
 import { loadOverlayFontFor, loadStyleFont } from '@/lib/overlay-font';
-import { OVERLAY_MODE } from '@/lib/overlay-root';
+import { onlyFromViewer, OVERLAY_MODE, OVERLAY_NAME } from '@/lib/overlay-root';
 import { getSettings } from '@/lib/settings';
 import { createStore } from '@/lib/store';
 import { PING } from '@/lib/transcribe';
@@ -35,7 +35,7 @@ export default defineContentScript({
     const controller = new YouTubeController(ctx, store);
 
     const ui = await createShadowRootUi(ctx, {
-      name: 'glossa-overlay',
+      name: OVERLAY_NAME,
       position: 'inline',
       mode: OVERLAY_MODE,
       anchor,
@@ -49,7 +49,8 @@ export default defineContentScript({
         if (container) render(null, container);
       },
     });
-    controller.root = ui.shadow;
+    controller.root = onlyFromViewer(ui.shadow);
+    ui.shadowHost.dataset.glossa = 'overlay';
     // By itself, WXT would mount it again with the next player.
     ctx.onInvalidated(() => ui.remove());
     // The player element is created and replaced as YouTube navigates.

@@ -73,7 +73,8 @@ pnpm --filter @glossa/extension build:firefox   # output: apps/extension/.output
 The build adds Rust's WebAssembly target and downloads a few files from raw.githubusercontent.com, checked by SHA-256.
 Third-party libraries are unmodified npm releases, pinned in `pnpm-lock.yaml`.
 
-The overlay is in a closed shadow root, so that web pages can't read or press anything in it. Test scripts can't either,
+The overlay is a `<div data-glossa>` with a closed shadow root, so that web pages can't press anything in it (an element
+with a name of its own could be defined by the page, which then gets the root). Test scripts can't either,
 unless the extension was built with `WXT_OPEN_OVERLAY=1`; never publish such a build. Nothing starts until
 `chrome.storage.local` holds `consent: { agreed: true, version: 1 }`, which the settings page's **Agree and start** sets.
 

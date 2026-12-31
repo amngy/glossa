@@ -46,6 +46,7 @@ import {
 } from '@glossa/core';
 import { languageOfPicture } from '@/lib/picture-language';
 import { PictureReader } from '@/lib/picture-reader';
+import { press } from '@/lib/overlay-root';
 import { isAsrEnvelope, type AheadPlayhead, type AsrEvent, type PageAudio } from '@/lib/asr';
 import { detectLanguage } from '@/lib/detect-language';
 import { downloadPage, downloadsInSettings } from '@/lib/local-translator';
@@ -899,6 +900,8 @@ export abstract class SubtitleController {
 
   /** Shows a new track (or none), starting over with its translations. */
   protected setTrack(track: SubtitleTrack | undefined, patch: Partial<OverlayState> = {}): void {
+    // The page says which language it is, and AI models are told so.
+    if (track && !/^[\w-]{1,35}$/.test(track.lang)) track = { ...track, lang: 'und' };
     if (patch.trackKey !== undefined && patch.trackKey !== PICTURE_KEY) this.stopPicture();
     // Another track has other lines; more lines of the same one leave the panel as it is.
     if (patch.trackKey !== undefined && patch.trackKey !== this.store.get().trackKey) this.closeAsk();
@@ -1841,10 +1844,8 @@ export abstract class SubtitleController {
     const link = document.createElement('a');
     link.href = url;
     link.download = `${title}.${track.lang}.vtt`;
-    link.style.display = 'none';
-    document.body.append(link);
+    // Not in the page, whose scripts have no business with it.
     link.click();
-    link.remove();
     this.ctx.setTimeout(() => URL.revokeObjectURL(url), 10_000);
   }
 
@@ -1935,7 +1936,7 @@ export abstract class SubtitleController {
     const word = target.closest<HTMLElement>('.glossa-word');
     if (word) {
       if (key === 'Enter' || key === ' ') {
-        if (!event.repeat) word.click();
+        if (!event.repeat) press(word);
         return take();
       }
       const next = wordForKey(root, word, key, track.lang);

@@ -1,10 +1,11 @@
 import { createShadowRootUi, type ContentScriptContext } from '#imports';
 import { getConsent, watchConsent } from './consent';
 import { sendMessage } from './messages';
+import { OVERLAY_NAME } from './overlay-root';
 
 const CSS = `
-/* By name, to go before the overlay's own rule for :host, which comes along with its stylesheet. */
-:host(glossa-start) { position: absolute !important; inset: 12px 12px auto auto !important; z-index: 60 !important; pointer-events: auto !important; }
+/* With the element's name, to go before the overlay's own rule for :host, which comes along with its stylesheet. */
+:host(div) { position: absolute !important; inset: 12px 12px auto auto !important; z-index: 60 !important; pointer-events: auto !important; }
 .bar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 10px; background: #1b1b1f; color: #fff; font: 14px/1.4 system-ui, sans-serif; }
 button { padding: 5px 12px; border: 0; border-radius: 7px; background: #fff; color: #1b1b1f; font: inherit; cursor: pointer; }
 button.close { padding: 5px 8px; background: none; color: inherit; }`;
@@ -43,7 +44,7 @@ export async function agreed(ctx: ContentScriptContext, anchor: () => string, ag
 
 function promptUi(ctx: ContentScriptContext, anchor: () => string) {
   return createShadowRootUi(ctx, {
-    name: 'glossa-start',
+    name: OVERLAY_NAME,
     mode: 'closed',
     position: 'inline',
     anchor,

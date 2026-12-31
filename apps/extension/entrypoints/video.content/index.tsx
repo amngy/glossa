@@ -8,7 +8,7 @@ import { getConsent } from '@/lib/consent';
 import { agreed } from '@/lib/consent-prompt';
 import { provideTranslator } from '@/lib/local-translator';
 import { loadOverlayFontFor, loadStyleFont } from '@/lib/overlay-font';
-import { OVERLAY_MODE } from '@/lib/overlay-root';
+import { onlyFromViewer, OVERLAY_MODE, OVERLAY_NAME } from '@/lib/overlay-root';
 import { getSettings } from '@/lib/settings';
 import { createStore } from '@/lib/store';
 import { VideoController } from './controller';
@@ -49,7 +49,7 @@ export default defineContentScript({
     const controller = new VideoController(ctx, store);
 
     const ui = await createShadowRootUi(ctx, {
-      name: 'glossa-video-overlay',
+      name: OVERLAY_NAME,
       mode: OVERLAY_MODE,
       position: 'inline',
       anchor: overlayParent,
@@ -63,7 +63,8 @@ export default defineContentScript({
         if (container) render(null, container);
       },
     });
-    controller.root = ui.shadow;
+    controller.root = onlyFromViewer(ui.shadow);
+    ui.shadowHost.dataset.glossa = 'overlay';
     ui.mount();
     ctx.addEventListener(document, 'fullscreenchange', () => {
       ui.remove();
