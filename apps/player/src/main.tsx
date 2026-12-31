@@ -36,6 +36,7 @@ function mountOverlay(): void {
   style.textContent = `${overlayCss}\n${HOST_CSS}`;
   const container = document.createElement('div');
   shadow.append(style, container);
+  controller.root = shadow;
   render(<Overlay store={store} controller={controller} />, container);
   const place = () => (document.fullscreenElement ?? document.body).append(host);
   place();

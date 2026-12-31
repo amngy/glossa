@@ -2,13 +2,14 @@ import { browser } from '#imports';
 import type { DictionaryEntry, ExplainRequest, FoundRow, GlossRequest, LinesRequest, MomentsRequest, ReadingToken, SpeechSegment, TranslationRequest, WordChange } from '@glossa/core';
 import type { AsrStatus } from './asr';
 import type { OnDeviceStatus } from './on-device';
+import type { Secrets } from './settings';
 import type { TranslatorStatus } from './translation-models';
 import type { SharingStatus } from './word-sync';
 
 /** The typefaces of the overlay, by file name in assets/fonts. */
 export type OverlayFont = 'commissioner' | 'literata';
 
-/** Requests that pages and content scripts send to the background worker. */
+/** Requests that pages and content scripts send to the background worker. Those a content script may send are in `FOR_WEB_PAGES`. */
 export interface MessageMap {
   translate: { request: TranslationRequest; response: string };
   /** Lines that follow each other, in one request to the AI model. Null if it can't do that; then ask line by line. */
@@ -68,6 +69,9 @@ export interface MessageMap {
    */
   asrAuto: { request: { language?: string; title: string; url: string }; response: 'started' | 'no-speech-pack' | 'busy' | 'off' };
   asrStop: { request: null; response: null };
+  /** For the settings page. Only the background opens and closes the box that the keys are in (lib/key-box.ts). */
+  getSecrets: { request: null; response: Secrets };
+  updateSecrets: { request: Partial<Secrets>; response: null };
   /** Pauses recognition while the viewer replays a part that was already transcribed, or an ad plays. */
   asrHold: { request: { hold: boolean }; response: null };
   /** Starts the desktop companion if needed and returns its engines' names. Needs the nativeMessaging permission. */
@@ -80,6 +84,23 @@ export interface MessageMap {
 }
 
 export type MessageType = keyof MessageMap;
+
+/** What the overlay asks for. It runs in a web page's process, so everything else is only for Glossa's own pages. */
+const FOR_WEB_PAGES: ReadonlySet<MessageType> = new Set<MessageType>([
+  'translate', 'translateLines', 'lookup', 'lookupAi', 'explain', 'findMoments', 'gloss', 'changeWords', 'translatorStatus',
+  'translatorTranslate', 'font', 'openOptions', 'pictureReady', 'readPicture', 'readings', 'speak', 'asrAuto', 'asrStop', 'asrHold', 'asrStatus',
+]);
+/** The overlay's own changes to the saved words; clearing them all or restoring a backup is up to the settings page. */
+const isPageRequest = (type: MessageType, payload: unknown): boolean =>
+  FOR_WEB_PAGES.has(type) && (type !== 'changeWords' || ['save', 'remove', 'set-known'].includes((payload as WordChange).type));
+/** What works before the viewer has agreed to anything: the way to the question. */
+const BEFORE_CONSENT: ReadonlySet<MessageType> = new Set<MessageType>(['openOptions']);
+
+/** Whether a message comes from a content script instead of one of Glossa's own pages. The browser fills in the sender. */
+export function fromWebPage(sender: unknown): boolean {
+  const { tab, url } = sender as { tab?: unknown; url?: string };
+  return !!tab && !url?.startsWith(`${location.origin}/`);
+}
 
 interface Envelope {
   glossa: true;
@@ -110,12 +131,19 @@ export type MessageHandlers = {
   [T in MessageType]: (payload: MessageMap[T]['request'], tabId?: number) => Promise<MessageMap[T]['response']>;
 };
 
-export function handleMessages(handlers: MessageHandlers): void {
+/** `mayServePages` says whether web pages get answers at all yet. */
+export function handleMessages(handlers: MessageHandlers, mayServePages: () => Promise<boolean> = async () => true): void {
   browser.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
     if (sender.id !== browser.runtime.id || !isEnvelope(message)) return;
     const handler = handlers[message.type] as ((payload: unknown, tabId?: number) => Promise<unknown>) | undefined;
     if (!handler) return;
-    handler(message.payload, (sender as { tab?: { id?: number } }).tab?.id).then(
+    const forPage = fromWebPage(sender);
+    if (forPage && !isPageRequest(message.type, message.payload)) return;
+    const allowed = forPage && !BEFORE_CONSENT.has(message.type) ? mayServePages() : Promise.resolve(true);
+    allowed.then((yes) => {
+      if (!yes) throw new Error('Glossa hasn’t started yet. Open its settings.');
+      return handler(message.payload, (sender as { tab?: { id?: number } }).tab?.id);
+    }).then(
       (data) => sendResponse({ ok: true, data } satisfies Reply),
       (error: unknown) =>
         sendResponse({ ok: false, error: error instanceof Error ? error.message : String(error) } satisfies Reply),

@@ -3,7 +3,8 @@ import { baseLanguage, chineseReadings, COMPANION_HOST, decodePcm, listOpenAIMod
 import { COMPANION_STREAM, CompanionSpeechModel, type CompanionStreamMessage } from '@/lib/companion';
 import { applyUpdate, updateWaiting } from '@/lib/app-update';
 import { isAsrEnvelope, type AsrEnvelope } from '@/lib/asr';
-import { handleMessages, type MessageMap } from '@/lib/messages';
+import { getConsent, watchConsent } from '@/lib/consent';
+import { fromWebPage, handleMessages, type MessageMap } from '@/lib/messages';
 import { hearTab } from '@/lib/on-device-host';
 import { askOffscreen, onSpeech } from '@/lib/on-device-client';
 import { installedSpeechPack, isPackInstalled, PICTURE_READER, VOICE_PACK } from '@/lib/packs';
@@ -12,7 +13,7 @@ import { createChatModel, createTranslator, describeNetworkError } from '@/lib/p
 import { sharingStatus, startSharingWords, syncSharedWords } from '@/lib/shared-words';
 import { speak } from '@/lib/speech';
 import { syncServerRules } from '@/lib/server-rules';
-import { getSettings, updateSettings, watchSettings } from '@/lib/settings';
+import { getSecrets, getSettings, sealStoredSecrets, updateSecrets, updateSettings, watchSettings } from '@/lib/settings';
 import { originPattern } from '@/lib/permissions';
 import { spokenLanguageFor } from '@/lib/spoken-language';
 import { findDirectVideo, isYouTube, startByItself, startTranscribing, TAB_CAPTURE, usesLookAhead, youTubeVideo } from '@/lib/transcribe';
@@ -41,6 +42,7 @@ export default defineBackground(() => {
     return pending;
   }
 
+  void sealStoredSecrets();
   void getSettings().then(syncServerRules);
   watchSettings((settings) => void syncServerRules(settings));
 
@@ -179,6 +181,8 @@ export default defineBackground(() => {
       void syncSharedWords();
       return null;
     },
+    getSecrets,
+    updateSecrets: async (patch) => (await updateSecrets(patch), null),
     async syncWords() {
       await syncSharedWords();
       return sharingStatus();
@@ -213,7 +217,11 @@ export default defineBackground(() => {
 
     // Pinyin's dictionary is bundled and small enough for this worker; Japanese needs kuromoji in the offscreen document.
     pictureReady: () => isPackInstalled(PICTURE_READER),
-    readPicture: ({ image }) => askOffscreen({ type: 'read-picture', image }),
+    async readPicture({ image }) {
+      // The reader opens what it's given like an address, so nothing but a picture.
+      if (!image.startsWith('data:image/png;base64,')) throw new Error('Not a picture.');
+      return askOffscreen({ type: 'read-picture', image });
+    },
     readings: async ({ text, lang }) =>
       baseLanguage(lang) === 'zh' ? chineseReadings(text) : cached(`r|${text}`, () => askOffscreen({ type: 'readings', text })),
 
@@ -257,11 +265,12 @@ export default defineBackground(() => {
       await browser.tabs.remove(tabId);
       return null;
     },
-  });
+  }, async () => (await getConsent()) === 'agreed');
 
   // The shortcut starts or stops transcribing the current tab, like the popup's button.
   browser.commands?.onCommand.addListener(async (command, tab) => {
     if (command !== 'transcribe' || tab?.id === undefined) return;
+    if ((await getConsent()) !== 'agreed') return void browser.runtime.openOptionsPage();
     if (asrTab === tab.id) return void askOffscreen({ type: 'asr-stop' }).catch(() => {});
     const settings = await getSettings();
     // A video file is read ahead only if its server was granted before (from the popup); a shortcut can't ask.
@@ -288,11 +297,14 @@ export default defineBackground(() => {
     if (change.url && !(asrVideo && youTubeVideo(change.url) === asrVideo)) stopIfListening(tabId);
   });
   browser.tabs.onRemoved.addListener(stopIfListening);
+  watchConsent((now) => {
+    if (now !== 'agreed') void askOffscreen({ type: 'asr-stop' }).catch(() => {});
+  });
 
   // Live tab audio from the offscreen document, which can't use native messaging: the first message
   // names the language, the rest carry audio. Closing the port ends the stream.
   browser.runtime.onConnect.addListener((port) => {
-    if (port.name !== COMPANION_STREAM || port.sender?.id !== browser.runtime.id) return;
+    if (port.name !== COMPANION_STREAM || port.sender?.id !== browser.runtime.id || fromWebPage(port.sender)) return;
     let stream: ReturnType<CompanionSpeechModel['stream']> | null = null;
     port.onMessage.addListener((message: CompanionStreamMessage) => {
       if ('language' in message) stream ??= companion.stream(message.language, (reply) => port.postMessage(reply));
@@ -312,6 +324,6 @@ export default defineBackground(() => {
     if (sender.id !== browser.runtime.id) return;
     // Chrome's offscreen document hears the tab itself, and sends the lines here.
     if (import.meta.env.FIREFOX) hearTab(message, sender.tab?.id);
-    else if (isAsrEnvelope(message)) passToTab(message);
+    else if (isAsrEnvelope(message) && !fromWebPage(sender)) passToTab(message);
   });
 });

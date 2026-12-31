@@ -234,6 +234,12 @@ export abstract class SubtitleController {
   private frame = 0;
   private hiddenTimer: number | undefined;
 
+  /**
+   * The root the overlay is in, if it has one. It's closed on web pages, so from outside, events and
+   * `document.activeElement` only name its host.
+   */
+  root: ShadowRoot | null = null;
+
   constructor(
     protected readonly ctx: ContentScriptContext,
     readonly store: Store<OverlayState>,
@@ -271,6 +277,7 @@ export abstract class SubtitleController {
       unwatchTranscripts();
       unsubscribe();
       clearTimeout(this.restTimer);
+      this.hearing?.abort();
       browser.runtime.onMessage.removeListener(onAsr);
     });
     // Captured, as events of videos don't bubble. Those inside a shadow root stay there (VideoController).
@@ -1748,11 +1755,15 @@ export abstract class SubtitleController {
     this.giveFocusBack(before, '.glossa-root');
   }
 
+  /** `element`, or what has the focus in the overlay if that's where `element` is. The desktop app has no root around it. */
+  private focusInside(element: EventTarget | null): EventTarget | null {
+    return this.root && element === this.root.host ? (this.root.activeElement ?? element) : element;
+  }
+
   /** Moves the focus from this part of the overlay to what had it before. */
   private giveFocusBack(before: Element | null, from: string): void {
     const focused = document.activeElement;
-    // The desktop app's overlay has no shadow root around it.
-    const inOverlay = focused?.shadowRoot?.activeElement ?? focused;
+    const inOverlay = this.focusInside(focused);
     if (!(inOverlay instanceof HTMLElement) || !inOverlay.closest(from)) return; // the viewer moved it elsewhere
     // The site's player had it, usually: its shortcuts work on.
     if (before instanceof HTMLElement && before !== focused && before !== document.body) before.focus({ preventScroll: true });
@@ -1957,11 +1968,14 @@ export abstract class SubtitleController {
   }
 
   private onKeyDown(event: KeyboardEvent): void {
+    // Made up by the page's script.
+    if (!event.isTrusted) return;
     this.heldKeys.delete(event.code);
     const { settings, track, active, card, picking } = this.store.get();
     if (!settings.enabled || !track || !active) return;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
-    const target = event.composedPath()[0];
+    // A key goes to what has the focus.
+    const target = this.focusInside(event.composedPath()[0] ?? null);
     if (target instanceof Element && target.closest('.glossa-list') && this.onListKey?.(event, target)) {
       this.heldKeys.add(event.code);
       event.preventDefault();

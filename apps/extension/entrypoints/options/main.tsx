@@ -3,11 +3,13 @@ import './style.css';
 import { browser } from '#imports';
 import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { ConsentStatus } from '@/components/Consent';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import { PageHeader } from '@/components/Logo';
 import { provideTranslator } from '@/lib/local-translator';
+import { sendMessage } from '@/lib/messages';
 import { JAPANESE_READINGS, VOICE_PACK } from '@/lib/packs';
-import { getSecrets, getSettings, updateSecrets, updateSettings, watchSettings, type Secrets, type Settings } from '@/lib/settings';
+import { getSettings, updateSettings, watchSettings, type Secrets, type Settings } from '@/lib/settings';
 import { watchTranscriptCount } from '@/lib/transcript-store';
 import { getVideoSites } from '@/lib/video-sites';
 import { getKnown, getVocab } from '@/lib/vocab-store';
@@ -15,11 +17,11 @@ import { Field, More, Section, Segments, Switch } from './field';
 import { readAhead } from './kept';
 import { LookPage } from './look';
 import { PackRow, readPacksAhead } from './packs';
+import { PrivacyNotice } from './privacy-notice';
 import { VideoSites } from './sites';
 import { SpeechPage } from './speech';
 import { TranslationAiPage } from './translation-ai';
 import { readTranslatorAhead } from './translator';
-import { PrivacyNotice } from './privacy-notice';
 import { SavedWords } from './words';
 
 // The ids double as URL hashes: the popup and the overlay link to #watching, #speech, #translation and #words.
@@ -136,7 +138,7 @@ function Options() {
   const waiting = useRef(0);
 
   useEffect(() => {
-    void Promise.all([getSettings(), getSecrets(), ...readPagesAhead()]).then(async ([loadedSettings, loadedSecrets]) => {
+    void Promise.all([getSettings(), sendMessage('getSecrets', null), ...readPagesAhead()]).then(async ([loadedSettings, loadedSecrets]) => {
       if (import.meta.env.FIREFOX) await readTranslatorAhead(languageFromHash() || loadedSettings.spokenLanguage, loadedSettings.nativeLanguage);
       setSettings(loadedSettings);
       setSecrets(loadedSecrets);
@@ -174,7 +176,7 @@ function Options() {
   };
   const changeSecret = (patch: Partial<Secrets>) => {
     setSecrets((current) => current && { ...current, ...patch });
-    store(() => updateSecrets(patch));
+    store(() => sendMessage('updateSecrets', patch));
   };
 
   return (
@@ -191,7 +193,7 @@ function Options() {
         </nav>
 
         <main class="pages">
-          {!import.meta.env.DESKTOP && <PrivacyNotice />}
+          {import.meta.env.FIREFOX ? <PrivacyNotice /> : <ConsentStatus />}
           {error && (
             <p class="error" role="alert">
               Your last change wasn’t saved: {error} Reload this page and try again.

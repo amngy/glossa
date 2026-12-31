@@ -7,6 +7,8 @@ import { StylePicker } from '@/components/StylePicker';
 import { sendMessage } from '@/lib/messages';
 import {
   getSecrets,
+  typedAddress,
+  typedKey,
   getSettings,
   updateSecrets,
   updateSettings,
@@ -142,7 +144,15 @@ function AiSettings({ settings, secrets, setSecrets }: { settings: SettingsValue
             </select>
           </Field>
           <Field label="Server address" hint="The server has to allow requests from this player’s address. For Ollama, set OLLAMA_ORIGINS (see the README).">
-            <input type="url" value={ai.baseUrl} onChange={(event) => setAi({ baseUrl: event.currentTarget.value.trim() })} />
+            <input
+              type="url"
+              value={ai.baseUrl}
+              onChange={(event) => {
+                const baseUrl = event.currentTarget.value.trim();
+                setSecrets(typedAddress('openaiCompatible', secrets, baseUrl));
+                setAi({ baseUrl });
+              }}
+            />
           </Field>
           <Field label="Model">
             <input type="text" value={ai.model} placeholder="gemma4:e4b" onChange={(event) => setAi({ model: event.currentTarget.value.trim() })} />
@@ -152,7 +162,7 @@ function AiSettings({ settings, secrets, setSecrets }: { settings: SettingsValue
               type="password"
               autocomplete="off"
               value={secrets.openaiCompatibleApiKey}
-              onChange={(event) => setSecrets({ openaiCompatibleApiKey: event.currentTarget.value.trim() })}
+              onChange={(event) => setSecrets(typedKey('openaiCompatible', event.currentTarget.value.trim(), ai.baseUrl))}
             />
           </Field>
         </>
@@ -272,14 +282,22 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
         {settings.translator === 'libretranslate' && (
           <>
             <Field label="Server address">
-              <input type="url" value={settings.libreTranslateUrl} onChange={(event) => set({ libreTranslateUrl: event.currentTarget.value.trim() })} />
+              <input
+                type="url"
+                value={settings.libreTranslateUrl}
+                onChange={(event) => {
+                  const libreTranslateUrl = event.currentTarget.value.trim();
+                  setSecrets(typedAddress('libreTranslate', secrets, libreTranslateUrl));
+                  set({ libreTranslateUrl });
+                }}
+              />
             </Field>
             <Field label="API key (if the server needs one)">
               <input
                 type="password"
                 autocomplete="off"
                 value={secrets.libreTranslateApiKey}
-                onChange={(event) => setSecrets({ libreTranslateApiKey: event.currentTarget.value.trim() })}
+                onChange={(event) => setSecrets(typedKey('libreTranslate', event.currentTarget.value.trim(), settings.libreTranslateUrl))}
               />
             </Field>
           </>

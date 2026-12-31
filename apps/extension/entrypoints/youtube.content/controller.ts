@@ -150,6 +150,7 @@ export class YouTubeController extends SubtitleController {
       this.onAsrEvent({ kind: 'stopped', taken: true });
     });
 
+    this.ctx.onInvalidated(() => this.postToPage({ type: 'audio-tap', on: false }));
     this.injectPageStyles();
     this.onNavigate();
     this.postToPage({ type: 'replay' });

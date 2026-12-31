@@ -9,7 +9,7 @@ import {
   type Translator,
 } from '@glossa/core';
 import { OnDeviceChatModel } from './on-device-client';
-import { getSecrets, getSettings } from './settings';
+import { getSecrets, getSettings, keyFor } from './settings';
 
 /** Kept for the worker's lifetime: it reuses sessions between requests. */
 const builtInModel = new BrowserLanguageModel();
@@ -29,7 +29,7 @@ export async function createChatModel(): Promise<ChatModel | null> {
       return new AnthropicChatModel({ apiKey: secrets.anthropicApiKey, model });
     case 'openai-compatible':
       if (!baseUrl || !model) throw new Error('Set the server URL and model name in Glossa’s settings.');
-      return new OpenAICompatibleChatModel({ baseUrl, model, apiKey: secrets.openaiCompatibleApiKey });
+      return new OpenAICompatibleChatModel({ baseUrl, model, apiKey: keyFor('openaiCompatible', secrets, baseUrl) });
     case 'none':
       return null;
   }
@@ -46,7 +46,7 @@ export async function createTranslator(): Promise<Translator> {
     case 'libretranslate':
       return new LibreTranslateTranslator({
         url: settings.libreTranslateUrl,
-        apiKey: secrets.libreTranslateApiKey,
+        apiKey: keyFor('libreTranslate', secrets, settings.libreTranslateUrl),
       });
     case 'ai': {
       const model = await createChatModel();

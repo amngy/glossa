@@ -26,6 +26,8 @@ export const FIRST_SERVICE = { baseUrl: SERVICES[0]!.baseUrl, model: SERVICES[0]
 interface SetupProps {
   ai: Settings['ai'];
   apiKey: string;
+  /** The key, unless it's for another server than `ai` has now. */
+  usableKey: string;
   changeAi: (patch: Partial<Settings['ai']>) => void;
   changeApiKey: (apiKey: string) => void;
 }
@@ -111,6 +113,7 @@ function ModelField({ ai, changeAi, models, hint }: { ai: Settings['ai']; change
 export function AiServiceSetup({
   ai,
   apiKey,
+  usableKey,
   changeAi,
   changeApiKey,
   anthropicKey,
@@ -118,7 +121,7 @@ export function AiServiceSetup({
 }: SetupProps & { anthropicKey: string; changeAnthropicKey: (apiKey: string) => void }) {
   const claude = ai.provider === 'anthropic';
   const preset = presetFor(ai.baseUrl) ?? SERVICES[0]!;
-  const { models, find } = useModels(claude ? '' : ai.baseUrl, apiKey, !!apiKey);
+  const { models, find } = useModels(claude ? '' : ai.baseUrl, usableKey, !!usableKey);
   const keyUrl = claude ? 'https://console.anthropic.com/' : preset.keyUrl;
 
   const chooseService = (id: string) => {
@@ -213,11 +216,12 @@ function NotFound({ preset, status }: { preset: OpenAIPreset | undefined; status
 }
 
 /** Ollama, LM Studio or another server: finds what's running and lists its models. */
-export function LocalServerSetup(props: SetupProps) {
-  const { ai, apiKey, changeAi, changeApiKey } = props;
+/** `addressTyped` is told the address once it's complete, not at every letter. */
+export function LocalServerSetup(props: SetupProps & { addressTyped: (baseUrl: string) => void }) {
+  const { ai, apiKey, usableKey, changeAi, changeApiKey, addressTyped } = props;
   // Set once: the page shows this anew for another program, not while an address is typed.
   const [preset] = useState(() => presetFor(ai.baseUrl));
-  const { models, find } = useModels(ai.baseUrl, apiKey, true);
+  const { models, find } = useModels(ai.baseUrl, usableKey, true);
 
   // The first model there, if the one that's set isn't.
   useEffect(() => {
@@ -237,7 +241,12 @@ export function LocalServerSetup(props: SetupProps) {
               value={ai.baseUrl}
               placeholder="http://192.168.1.20:11434/v1"
               onInput={(event) => changeAi({ baseUrl: event.currentTarget.value.trim() })}
-              onBlur={(event) => event.currentTarget.value && changeAi({ baseUrl: normalizeOpenAIBaseUrl(event.currentTarget.value) })}
+              onBlur={(event) => {
+                if (!event.currentTarget.value) return;
+                const baseUrl = normalizeOpenAIBaseUrl(event.currentTarget.value);
+                changeAi({ baseUrl });
+                addressTyped(baseUrl);
+              }}
             />
           </Field>
           <Field label="API key (if the server needs one)">

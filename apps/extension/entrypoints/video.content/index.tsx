@@ -4,8 +4,11 @@ import { createShadowRootUi, defineContentScript } from '#imports';
 import { render } from 'preact';
 import { Overlay } from '@/components/overlay/Overlay';
 import { initialState } from '@/components/overlay/state';
+import { getConsent } from '@/lib/consent';
+import { agreed } from '@/lib/consent-prompt';
 import { provideTranslator } from '@/lib/local-translator';
 import { loadOverlayFontFor, loadStyleFont } from '@/lib/overlay-font';
+import { OVERLAY_MODE } from '@/lib/overlay-root';
 import { getSettings } from '@/lib/settings';
 import { createStore } from '@/lib/store';
 import { VideoController } from './controller';
@@ -36,6 +39,9 @@ export default defineContentScript({
     // YouTube has its own integration.
     if (/(^|\.)youtube\.com$/.test(location.hostname)) return { videos: 0 };
 
+    // The popup asks before it starts this; a site that's "Always on" waits until the viewer has agreed again.
+    if ((await getConsent()) !== 'agreed') return { videos: 0 };
+    await agreed(ctx, () => 'body');
     provideTranslator();
     const store = createStore(initialState(await getSettings()));
     loadOverlayFontFor(store);
@@ -44,6 +50,7 @@ export default defineContentScript({
 
     const ui = await createShadowRootUi(ctx, {
       name: 'glossa-video-overlay',
+      mode: OVERLAY_MODE,
       position: 'inline',
       anchor: overlayParent,
       append: 'last',
@@ -56,6 +63,7 @@ export default defineContentScript({
         if (container) render(null, container);
       },
     });
+    controller.root = ui.shadow;
     ui.mount();
     ctx.addEventListener(document, 'fullscreenchange', () => {
       ui.remove();

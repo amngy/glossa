@@ -48,6 +48,8 @@ export default defineContentScript({
     const post = (message: PageMessageBody) =>
       window.postMessage({ source: FROM_PAGE, ...message }, location.origin);
 
+    /** Until Glossa's content script asks for something, what's caught stays here: the viewer may not have agreed yet. */
+    let asked = false;
     const isTimedText = (url: string) => url.includes('/api/timedtext');
 
     function forward(rawUrl: string, body: string) {
@@ -55,7 +57,7 @@ export default defineContentScript({
       const url = new URL(rawUrl, location.href).href;
       captured.push({ url, body });
       if (captured.length > MAX_REMEMBERED) captured.shift();
-      post({ type: 'timedtext', url, body });
+      if (asked) post({ type: 'timedtext', url, body });
     }
 
     const originalFetch = window.fetch;
@@ -217,6 +219,7 @@ export default defineContentScript({
 
     window.addEventListener('message', (event: MessageEvent<ExtensionMessage>) => {
       if (event.source !== window || event.data?.source !== TO_PAGE) return;
+      asked = true;
       switch (event.data.type) {
         case 'get-tracks':
           listTracks();

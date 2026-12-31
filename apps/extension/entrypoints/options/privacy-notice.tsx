@@ -5,8 +5,8 @@ import { useEffect, useState } from 'preact/hooks';
 const seenItem = storage.defineItem<boolean>('local:privacyNoticeSeen', { fallback: false });
 
 /**
- * What leaves the computer, said once inside the extension, as the browser stores ask. The settings page
- * opens when Glossa is installed, so it's the first thing a new viewer sees.
+ * What leaves the computer, said once inside the extension. In Firefox only, which asks for the viewer's
+ * agreement itself when Glossa is added; elsewhere Glossa asks (components/Consent.tsx).
  */
 export function PrivacyNotice() {
   const [seen, setSeen] = useState(true);

@@ -16,7 +16,7 @@ import {
   findMoments,
 } from '@glossa/core';
 import { handleMessages } from '@/lib/messages';
-import { getSecrets, getSettings } from '@/lib/settings';
+import { getSecrets, getSettings, keyFor, updateSecrets } from '@/lib/settings';
 import { changeWords } from '@/lib/vocab-store';
 
 /** Fired when the overlay's settings button is pressed; the app opens its settings. */
@@ -40,7 +40,7 @@ export async function createChatModel(): Promise<ChatModel | null> {
       return new AnthropicChatModel({ apiKey: secrets.anthropicApiKey, model });
     case 'openai-compatible':
       if (!baseUrl || !model) throw new Error('Set the server URL and model name in settings.');
-      return new OpenAICompatibleChatModel({ baseUrl, model, apiKey: secrets.openaiCompatibleApiKey });
+      return new OpenAICompatibleChatModel({ baseUrl, model, apiKey: keyFor('openaiCompatible', secrets, baseUrl) });
     case 'none':
       return null;
   }
@@ -54,7 +54,7 @@ export async function createTranslator(): Promise<Translator> {
       // DeepL's API doesn't allow requests from web pages (no CORS); the extension isn't a web page.
       throw new Error('DeepL doesn’t accept requests from web pages. Choose another translator in settings.');
     case 'libretranslate':
-      return new LibreTranslateTranslator({ url: settings.libreTranslateUrl, apiKey: secrets.libreTranslateApiKey });
+      return new LibreTranslateTranslator({ url: settings.libreTranslateUrl, apiKey: keyFor('libreTranslate', secrets, settings.libreTranslateUrl) });
     case 'ai': {
       const model = await createChatModel();
       if (!model) throw new Error('Choose an AI model in settings to translate with AI.');
@@ -166,6 +166,8 @@ export function startHandlers(): void {
     changeWords,
     // The player's words aren't shared with the desktop app.
     syncWords: async () => ({ on: false }),
+    getSecrets,
+    updateSecrets: async (patch) => (await updateSecrets(patch), null),
 
     async openOptions() {
       window.dispatchEvent(new Event(OPEN_SETTINGS_EVENT));

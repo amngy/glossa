@@ -4,7 +4,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { sendMessage } from '@/lib/messages';
 import { requestOrigins, requiredOrigins } from '@/lib/permissions';
-import type { Secrets, Settings, TranslatorChoice } from '@/lib/settings';
+import { keyFor, typedAddress, typedKey, type Secrets, type Settings, type TranslatorChoice } from '@/lib/settings';
 import { BuiltInModelSetup, OnDeviceModelSetup } from './ai-models';
 import { AiServiceSetup, FIRST_SERVICE, isHostedService, LOCAL, LocalServerSetup, presetFor } from './ai-server';
 import { Choice, Field, Section } from './field';
@@ -134,9 +134,14 @@ export function TranslationSection({ settings, secrets, change, changeSecret, sa
           {settings.translator === 'libretranslate' && (
             <>
               <Field label="Server address" hint="On this computer it’s usually http://localhost:5000.">
-                <input type="url" value={settings.libreTranslateUrl} onInput={(event) => change({ libreTranslateUrl: event.currentTarget.value.trim() })} />
+                <input
+                  type="url"
+                  value={settings.libreTranslateUrl}
+                  onInput={(event) => change({ libreTranslateUrl: event.currentTarget.value.trim() })}
+                  onBlur={(event) => changeSecret(typedAddress('libreTranslate', secrets, event.currentTarget.value.trim()))}
+                />
               </Field>
-              <KeyField label="API key (if the server needs one)" value={secrets.libreTranslateApiKey} onChange={(libreTranslateApiKey) => changeSecret({ libreTranslateApiKey })} />
+              <KeyField label="API key (if the server needs one)" value={secrets.libreTranslateApiKey} onChange={(key) => changeSecret(typedKey('libreTranslate', key, settings.libreTranslateUrl))} />
             </>
           )}
         </Choice>
@@ -153,7 +158,8 @@ export function TranslationSection({ settings, secrets, change, changeSecret, sa
 export function AiSection({ settings, secrets, change, changeSecret, saved, gemma }: SetupPageProps & { gemma?: ComponentChildren }) {
   const { ai } = settings;
   const changeAi = (patch: Partial<Settings['ai']>) => change({ ai: { ...ai, ...patch } });
-  const changeKey = (openaiCompatibleApiKey: string) => changeSecret({ openaiCompatibleApiKey });
+  const changeKey = (key: string) => changeSecret(typedKey('openaiCompatible', key, ai.baseUrl));
+  const usableKey = keyFor('openaiCompatible', secrets, ai.baseUrl);
   // Remembered, so that typing an address Glossa knows doesn't switch to that program meanwhile.
   const [other, setOther] = useState(ai.provider === 'openai-compatible' && !presetFor(ai.baseUrl));
   const service = ai.provider === 'anthropic' || (ai.provider === 'openai-compatible' && !other && isHostedService(ai.baseUrl));
@@ -194,7 +200,17 @@ export function AiSection({ settings, secrets, change, changeSecret, saved, gemm
           {import.meta.env.DESKTOP && (program === 'built-in' || (program === 'on-device' && !gemma)) && <p class="error">The desktop app can’t run this one. Choose another.</p>}
           {!import.meta.env.DESKTOP && program === 'built-in' && <BuiltInModelSetup language={settings.nativeLanguage} />}
           {!import.meta.env.DESKTOP && program === 'on-device' && <OnDeviceModelSetup value={ai.onDeviceModel} onChange={(onDeviceModel) => changeAi({ onDeviceModel })} />}
-          {ai.provider === 'openai-compatible' && <LocalServerSetup key={program} ai={ai} apiKey={secrets.openaiCompatibleApiKey} changeAi={changeAi} changeApiKey={changeKey} />}
+          {ai.provider === 'openai-compatible' && (
+            <LocalServerSetup
+              key={program}
+              ai={ai}
+              apiKey={secrets.openaiCompatibleApiKey}
+              usableKey={usableKey}
+              changeAi={changeAi}
+              changeApiKey={changeKey}
+              addressTyped={(baseUrl) => changeSecret(typedAddress('openaiCompatible', secrets, baseUrl))}
+            />
+          )}
           {import.meta.env.DESKTOP && program !== 'on-device' && (
             <p class="muted small">
               The model shares your graphics card with speech recognition. If the video stutters, choose a smaller model.
@@ -216,6 +232,7 @@ export function AiSection({ settings, secrets, change, changeSecret, saved, gemm
           <AiServiceSetup
             ai={ai}
             apiKey={secrets.openaiCompatibleApiKey}
+            usableKey={usableKey}
             changeAi={changeAi}
             changeApiKey={changeKey}
             anthropicKey={secrets.anthropicApiKey}

@@ -29,6 +29,9 @@ jobs:
           key: webllm-${{ hashFiles('apps/extension/scripts/fetch-model-libs.mjs') }}
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @glossa/extension zip:firefox && cp apps/extension/.output/*-firefox.zip glossa-firefox.zip
+        env:
+          # check.py looks into the overlay, which is closed to scripts otherwise.
+          WXT_OPEN_OVERLAY: '1'
       - name: Download the current Firefox for Android (x86_64)
         run: |
           base=https://archive.mozilla.org/pub/fenix/releases

@@ -1,0 +1,40 @@
+.consent {
+  margin-bottom: 24px;
+  padding: 16px 20px;
+  border: 1px solid currentColor;
+  border-radius: 10px;
+}
+
+.consent h2 {
+  margin: 0 0 8px;
+}
+
+.consent p,
+.consent ul {
+  margin: 0 0 10px;
+}
+
+.consent ul {
+  padding-left: 20px;
+}
+
+.consent li {
+  margin-bottom: 4px;
+}
+
+.consent-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.consent-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

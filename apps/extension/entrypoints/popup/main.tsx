@@ -7,6 +7,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { OPENAI_PRESETS } from '@/lib/ai-presets';
 import { applyUpdate, updateWaiting } from '@/lib/app-update';
 import { Logo } from '@/components/Logo';
+import { ConsentQuestion, useConsent } from '@/components/Consent';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import { sendMessage } from '@/lib/messages';
 import { CHROME_SPEECH } from '@/lib/chrome-speech';
@@ -246,6 +247,7 @@ function Popup() {
   const [tab, setTab] = useState<Browser.tabs.Tab | null>(null);
   const [update, setUpdate] = useState(false);
   const [language, setLanguage] = useState<string | null>(null);
+  const consent = useConsent();
 
   useEffect(() => {
     void updateWaiting().then(setUpdate);
@@ -266,7 +268,14 @@ function Popup() {
     if (settings && tab && language === null) void spokenLanguageFor(tab.url, settings).then(setLanguage);
   }, [settings, tab]);
 
-  if (!settings) return null;
+  if (!settings || consent === null) return null;
+  if (consent !== 'agreed') {
+    return (
+      <main class="popup">
+        <ConsentQuestion onAnswer={(agreed) => !agreed && window.close()} />
+      </main>
+    );
+  }
 
   const spoken = tab && language !== null && {
     language,

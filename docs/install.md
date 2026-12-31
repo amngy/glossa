@@ -46,7 +46,7 @@ Glossa isn't in the browser extension stores.
   choose the zip. Firefox removes it when it closes, so load it again after a restart. Your settings and downloads
   are kept.
 
-**Then:** pick your language on the settings page that opens, and open a YouTube video with subtitles. In Firefox,
+**Then:** on the settings page that opens, press **Agree and start** (not in Firefox) and pick your language, and open a YouTube video with subtitles. In Firefox,
 also download your languages under **Settings → Translation and AI**.
 
 **Updating** (unless the Windows app does it): replace the folder's contents with the new zip's and press the
