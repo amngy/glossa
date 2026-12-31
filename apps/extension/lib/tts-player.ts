@@ -14,7 +14,7 @@ import type { TtsWorkerReply, TtsWorkerRequest } from './tts';
 interface Line {
   key: string;
   /** In order. */
-  pieces: { audio: Float32Array; sampleRate: number }[];
+  pieces: { audio: Float32Array; sampleRate: number; slow?: Float32Array }[];
 }
 
 const heard = new Map<string, Line>();
@@ -41,7 +41,14 @@ function playReady(): void {
   context ??= new AudioContext();
   try {
     for (let piece; (piece = playing.line.pieces[playing.next]); playing.next++) {
-      const audio = playing.slow ? stretch(piece.audio, piece.sampleRate, SPEECH_RATES.pack.slowPlayback) : piece.audio;
+      if (playing.slow && !piece.slow) {
+        piece.slow = stretch(piece.audio, piece.sampleRate, SPEECH_RATES.pack.slowPlayback);
+        // Scheduled in a task of its own: Firefox's audio clock stands still during one, so a piece started
+        // after this work would be late, and the next one would overlap it.
+        setTimeout(playReady);
+        return;
+      }
+      const audio = playing.slow ? piece.slow! : piece.audio;
       const buffer = context.createBuffer(1, audio.length, piece.sampleRate);
       buffer.getChannelData(0).set(audio);
       const source = context.createBufferSource();
@@ -54,6 +61,9 @@ function playReady(): void {
       answer();
     }
   } catch (error) {
+    // Don't keep a line that can't be played.
+    heard.delete(playing.line.key);
+    if (making === playing.line) making = undefined;
     answer(error);
   }
 }
@@ -107,8 +117,9 @@ export function speakWithPack(pieces: string[], slow = false): Promise<void> {
   // The one being synthesized counts too: Slow pressed right after Listen waits for the same sound.
   let line = heard.get(key) ?? (making?.key === key ? making : undefined);
   if (!line) {
-    line = making = { key, pieces: [] };
+    line = { key, pieces: [] };
     synthesize(pieces);
+    making = line; // once it's on its way, so that a press never waits for a worker that didn't start
   } else if (making && making !== line) {
     making = undefined;
     synthesize([]);
