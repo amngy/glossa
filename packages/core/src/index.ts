@@ -10,7 +10,7 @@ export { disneyMainSegments, disneyPlaylistUrl } from './subtitles/disney-plus';
 export { parseYouTubeJson3 } from './subtitles/parse-youtube';
 export { formatWebVtt } from './subtitles/write-vtt';
 export { mergeOverlappingCues } from './subtitles/overlaps';
-export { findActiveCueIndex, findBestOverlap, findCueIndexAtOrBefore, nextCueChange } from './subtitles/cue-index';
+export { findActiveCueIndex, findBestOverlap, findCueIndexAtOrBefore, nextCueChange, overlappingText } from './subtitles/cue-index';
 export { subtitleContext, type SubtitleContextOptions } from './subtitles/context';
 
 export { tokenize, normalizeWord, type Token } from './text/segment';
@@ -62,7 +62,7 @@ export {
 } from './asr/companion';
 
 export * from './providers/types';
-export { ASK_SYSTEM_PROMPT, findMoments, linesForQuestion, parseLineNumbers, type MomentsRequest } from './providers/ask';
+export { ASK_SYSTEM_PROMPT, answerRoom, askDestination, askVideo, findMoments, linesForQuestion, parseLineNumbers, type AnswerRequest, type MomentsRequest, type VideoAnswer } from './providers/ask';
 export { WiktionaryDictionary, parseWiktionaryResponse } from './providers/wiktionary';
 export { parseWiktionaryPage, wiktionaryEdition } from './providers/wiktionary-editions';
 export { LlmDictionary, parseDictionaryReply } from './providers/llm-dictionary';

@@ -42,7 +42,7 @@ export class AnthropicChatModel implements ChatModel {
     this.model = config.model?.trim() || DEFAULT_ANTHROPIC_MODEL;
   }
 
-  async complete(system: string, prompt: string, { signal }: ChatOptions = {}): Promise<string> {
+  async complete(system: string, prompt: string, { signal, cacheUpTo }: ChatOptions = {}): Promise<string> {
     const fallback = FALLBACK_MODELS.has(this.model);
     const request: RequestInit = {
       method: 'POST',
@@ -60,7 +60,17 @@ export class AnthropicChatModel implements ChatModel {
         model: this.model,
         max_tokens: 8000,
         system,
-        messages: [{ role: 'user', content: prompt }],
+        messages: [
+          {
+            role: 'user',
+            content: cacheUpTo
+              ? [
+                  { type: 'text', text: prompt.slice(0, cacheUpTo), cache_control: { type: 'ephemeral' } },
+                  { type: 'text', text: prompt.slice(cacheUpTo) },
+                ]
+              : prompt,
+          },
+        ],
         // Word lookups are simple; low effort keeps answers quick and cheap.
         ...(EFFORT_MODELS.test(this.model) ? { output_config: { effort: 'low' } } : {}),
         // On a safety decline, let the API retry on Anthropic's recommended fallback model.

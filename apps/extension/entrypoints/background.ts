@@ -1,5 +1,5 @@
 import { browser, defineBackground } from '#imports';
-import { baseLanguage, chineseReadings, COMPANION_HOST, decodePcm, listOpenAIModels, LlmDictionary, LlmExplainer, LlmGlosser, LlmTranslator, LruCache, packVoiceInput, ProviderError, WiktionaryDictionary, findMoments } from '@glossa/core';
+import { baseLanguage, chineseReadings, COMPANION_HOST, decodePcm, listOpenAIModels, LlmDictionary, LlmExplainer, LlmGlosser, LlmTranslator, LruCache, packVoiceInput, ProviderError, WiktionaryDictionary, answerRoom, askVideo } from '@glossa/core';
 import { COMPANION_STREAM, CompanionSpeechModel, type CompanionStreamMessage } from '@/lib/companion';
 import { spend } from '@/lib/budget';
 import { applyUpdate, updateWaiting } from '@/lib/app-update';
@@ -131,10 +131,11 @@ export default defineBackground(() => {
       return cached(key, () => new LlmDictionary(model).lookup(word, lang, settings.nativeLanguage), word.length);
     },
 
-    async findMoments(request) {
-      const model = await createChatModel();
+    async askVideo(request) {
+      const [model, settings] = await Promise.all([createChatModel(), getSettings()]);
       if (!model) throw new Error('Choose an AI model in Glossa’s settings to ask questions.');
-      return findMoments(model, request).catch((error: unknown) => Promise.reject(describeNetworkError(error)));
+      const asked = { ...request, answerIn: settings.nativeLanguage };
+      return askVideo(model, asked, answerRoom(settings.ai)).catch((error: unknown) => Promise.reject(describeNetworkError(error)));
     },
     async explain(request) {
       const model = await createChatModel();

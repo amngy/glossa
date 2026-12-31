@@ -281,6 +281,7 @@ export class YouTubeController extends SubtitleController {
     this.tracksKnown = true;
     this.originalLanguage = original;
     this.store.set({ tracks: this.trackOptions() });
+    this.showWrittenTranslation();
     if (tracks.length === 0) {
       if (!this.fileTrack && !this.transcript) this.store.set({ status: 'no-subtitles' });
       return;
@@ -414,6 +415,23 @@ export class YouTubeController extends SubtitleController {
       this.requestedTrackKey = null;
     }
     super.showTranscript();
+    this.showWrittenTranslation();
+  }
+
+  /**
+   * Subtitles someone wrote in the viewer's language stay as the translation of the transcribed lines, e.g. English
+   * ones under Japanese speech. The player is asked for them if it hasn't downloaded them yet.
+   */
+  private showWrittenTranslation(): void {
+    const { trackKey: shown, track, settings, translationTrack } = this.store.get();
+    const native = baseLanguage(settings.nativeLanguage);
+    if (shown !== TRANSCRIPT_KEY || translationTrack || !track || baseLanguage(track.lang) === native) return;
+    const written = this.captionTracks.find((t) => t.kind !== 'asr' && baseLanguage(t.languageCode) === native);
+    if (!written) return;
+    const downloaded = this.captionBodies.get(trackKey(written));
+    if (!downloaded) return this.postToPage({ type: 'load-track', track: written });
+    const cues = parseCaptionBody(downloaded.body, false);
+    if (cues?.length) this.store.set({ translationTrack: { lang: downloaded.lang, cues } });
   }
 
   protected override onPictureReady(): void {
@@ -479,7 +497,7 @@ export class YouTubeController extends SubtitleController {
     if (!tlang) this.captionBodies.set(key, { url, lang, kind, body });
     // Captions the player fetched on its own don't replace a file or the transcript; they stay in the menu.
     const shown = this.store.get().trackKey;
-    if ((shown === FILE_KEY || shown === TRANSCRIPT_KEY) && key !== this.requestedTrackKey) return;
+    if ((shown === FILE_KEY || shown === TRANSCRIPT_KEY) && key !== this.requestedTrackKey) return this.showWrittenTranslation();
 
     if (tlang) {
       // The viewer chose YouTube's auto-translate: keep the original language as the main line.
@@ -557,7 +575,10 @@ export class YouTubeController extends SubtitleController {
   }
 
   protected override onNativeLanguageChanged(): void {
-    void this.loadTranslationTrack();
+    if (this.store.get().trackKey !== TRANSCRIPT_KEY) return void this.loadTranslationTrack();
+    // YouTube's translation is of its captions, not of the transcribed lines.
+    this.store.set({ translationTrack: undefined });
+    this.showWrittenTranslation();
   }
 
   protected override onEnabledChanged(enabled: boolean): void {

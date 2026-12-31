@@ -28,7 +28,7 @@ export function ConsentQuestion({ onAnswer }: { onAnswer?: (agreed: boolean) => 
           <b>YouTube</b> is asked for its own translation of a video’s subtitles while you watch there, with your YouTube sign-in.
         </li>
         <li>
-          <b>A translator or AI model</b> gets subtitle lines, but only if you choose an online one. The built-in translator sends nothing.
+          <b>A translator or AI model</b> gets subtitle lines (and, for a question about a video, its title), but only if you choose an online one. The built-in translator sends nothing.
         </li>
       </ul>
       <p>Glossa has no server and collects nothing itself. You can change your mind in the settings at any time.</p>
