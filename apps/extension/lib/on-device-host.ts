@@ -99,7 +99,7 @@ export async function runOnDevice(request: OffscreenMessage, tell: (message: Asr
     case 'read-picture':
       return readPicture(request.image);
     case 'speak':
-      return speakWithPack(request.pieces);
+      return speakWithPack(request.pieces, request.slow);
     case 'asr-start':
       // The tab sends its audio once it has the answer, so the session has to exist by then.
       await startAsr(request, tell);

@@ -32,7 +32,7 @@ export default defineUnlistedScript({
 
     let latest = 0;
 
-    scope.onmessage = async ({ data: { id, pieces } }) => {
+    scope.onmessage = async ({ data: { id, pieces, speed } }) => {
       latest = id;
       try {
         model ??= load();
@@ -42,7 +42,7 @@ export default defineUnlistedScript({
         });
         for (const [i, piece] of pieces.entries()) {
           if (id !== latest) return; // replaced: don't synthesize what nobody will hear
-          const { audio, sampling_rate } = await synthesize(piece, { speaker_embeddings: voice, num_inference_steps: 5, speed: 1 });
+          const { audio, sampling_rate } = await synthesize(piece, { speaker_embeddings: voice, num_inference_steps: 5, speed });
           scope.postMessage({ id, audio, sampleRate: sampling_rate, last: i === pieces.length - 1 });
         }
       } catch (error) {

@@ -1,4 +1,5 @@
 import { browser } from '#imports';
+import { SPEECH_RATES } from '@glossa/core';
 import type { TtsWorkerReply, TtsWorkerRequest } from './tts';
 
 /**
@@ -40,7 +41,7 @@ function play(context: AudioContext, audio: Float32Array, sampleRate: number): v
   sources.push(source);
 }
 
-export function speakWithPack(pieces: string[]): Promise<void> {
+export function speakWithPack(pieces: string[], slow = false): Promise<void> {
   waiting?.resolve(); // replaced, not failed
   for (const source of sources) source.stop();
   sources = [];
@@ -59,6 +60,6 @@ export function speakWithPack(pieces: string[]): Promise<void> {
   const id = ++current;
   return new Promise((resolve, reject) => {
     waiting = { resolve, reject };
-    worker!.postMessage({ id, pieces } satisfies TtsWorkerRequest);
+    worker!.postMessage({ id, pieces, speed: SPEECH_RATES.pack[slow ? 'slow' : 'normal'] } satisfies TtsWorkerRequest);
   });
 }

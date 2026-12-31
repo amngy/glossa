@@ -162,6 +162,7 @@ export function WordCard({ card, state, controller }: { card: CardState; state: 
   };
 
   const isWord = card.kind === 'word';
+  const spoken = isWord ? card.word : card.sentence;
   const saved = isWord && state.savedKeys.has(vocabKey(card.word, card.lang));
   const known = isWord && state.knownKeys.has(vocabKey(card.word, card.lang));
   const sameLanguage = baseLanguage(card.lang) === baseLanguage(state.settings.nativeLanguage);
@@ -181,13 +182,22 @@ export function WordCard({ card, state, controller }: { card: CardState; state: 
         <span class="glossa-card-lang">{languageName(card.lang)}</span>
         <span class="glossa-spacer" />
         <button
-          class="glossa-icon-button"
+          class={`glossa-icon-button${card.speaking === 'normal' ? ' glossa-busy' : ''}`}
           title="Listen"
           aria-label="Listen"
           onMouseDown={keepFocus}
-          onClick={() => void controller.speak(isWord ? card.word : card.sentence, card.lang)}
+          onClick={() => void controller.speak(spoken, card.lang)}
         >
           <SpeakIcon />
+        </button>
+        <button
+          class={`glossa-icon-button glossa-slow${card.speaking === 'slow' ? ' glossa-busy' : ''}`}
+          title="Listen slowly"
+          aria-label="Listen slowly"
+          onMouseDown={keepFocus}
+          onClick={() => void controller.speak(spoken, card.lang, true)}
+        >
+          Slow
         </button>
         {isWord && (
           <button
@@ -223,6 +233,11 @@ export function WordCard({ card, state, controller }: { card: CardState; state: 
           <CloseIcon />
         </button>
       </header>
+
+      {/* Fades in after a moment, so that a voice that starts at once doesn't make it flash. */}
+      <div role="status">
+        {card.speaking && <p class="glossa-muted glossa-preparing">Getting the voice ready… The first time can take a while.</p>}
+      </div>
 
       {card.speechError && (
         <p role="alert">

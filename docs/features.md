@@ -6,8 +6,9 @@
 
 - **Subtitles you can click.** On YouTube and [other video sites](sites.md), using the video's own subtitles or a
   subtitle file you load.
-- **Word cards.** Click a word for its translation and dictionary entry (from Wiktionary), and to hear it. Voices
-  that send text to an online service are never used.
+- **Word cards.** Click a word for its translation and dictionary entry (from Wiktionary), and to hear it, at
+  normal speed or with **Slow** (a whole line too, from **Explain this line**). Voices that send text to an online
+  service are never used.
 - **AI explanations (optional).** What a word or a whole line means right here: grammar, idioms, who "he" is. The
   model can [run on your own computer](translation-and-ai.md).
 - **Translated lines** under each subtitle. Show them, blur them until you hover, or hide them (<kbd>Q</kbd>).

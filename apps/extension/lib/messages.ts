@@ -55,7 +55,7 @@ export interface MessageMap {
    * Reads text with the offline voice pack; in Firefox with a system voice if there is one. `pack` says that nothing
    * was read, but the pack would speak this language if it were installed.
    */
-  speak: { request: { text: string; lang: string }; response: { spoken: boolean; pack: boolean } };
+  speak: { request: { text: string; lang: string; slow?: boolean }; response: { spoken: boolean; pack: boolean } };
   /**
    * Starts recognising the speech in a tab's audio. `streamId` comes from tabCapture.getMediaStreamId;
    * without it, the YouTube page sends the audio its player has buffered (look-ahead), or, with `src`,

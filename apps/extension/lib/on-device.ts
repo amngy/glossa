@@ -32,6 +32,7 @@ export interface ReadingsRequest {
 export interface SpeakRequest {
   type: 'speak';
   pieces: string[];
+      slow?: boolean;
 }
 
 /** Speech recognition also runs in the offscreen document (see lib/asr.ts). */
