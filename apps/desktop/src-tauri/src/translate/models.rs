@@ -105,12 +105,12 @@ impl Folder {
             }
             let packed = to.with_extension("gz");
             let step = |done| progress(before + done);
-            if let Err(error) = fetch_file(&format!("{COPIES}{}", model.copy(part)), sha256, &packed, cancel, step).await {
+            if let Err(error) = fetch_file(&format!("{COPIES}{}", model.copy(part)), sha256, *bytes, &packed, cancel, step).await {
                 if cancel.load(Ordering::Relaxed) {
                     return Err(error);
                 }
                 eprintln!("{} {part} from Mozilla instead of Glossa's copy: {error}", model.name);
-                fetch_file(&format!("{}{path}", list().base), sha256, &packed, cancel, step).await?;
+                fetch_file(&format!("{}{path}", list().base), sha256, *bytes, &packed, cancel, step).await?;
             }
             // Under another name until it's whole.
             let unpacked = to.with_extension("unpacking");

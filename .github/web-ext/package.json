@@ -1,0 +1,8 @@
+{
+  "name": "glossa-firefox-signing",
+  "private": true,
+  "description": "Only for release.yml: web-ext and everything under it at the versions in pnpm-lock.yaml, as it holds Mozilla keys.",
+  "dependencies": {
+    "web-ext": "10.10.0"
+  }
+}

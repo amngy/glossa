@@ -65,12 +65,15 @@ jobs:
           node-version: 24
       - if: env.HAS_KEYS == 'true'
         run: pnpm install --frozen-lockfile && pnpm --filter @glossa/extension build:firefox
+      # Not `pnpm dlx`, which pins web-ext but not what it depends on, and all of that sees the keys.
+      - if: env.HAS_KEYS == 'true'
+        run: pnpm --dir .github/web-ext --ignore-workspace install --frozen-lockfile
       # Mozilla asks for the source of bundled code. The README says how to build it.
       - if: env.HAS_KEYS == 'true'
         run: git archive --format=zip --output="$RUNNER_TEMP/source.zip" HEAD
       - if: env.HAS_KEYS == 'true'
         run: >
-          pnpm dlx web-ext@10.10.0 sign --channel unlisted --source-dir apps/extension/.output/firefox-mv3
+          .github/web-ext/node_modules/.bin/web-ext sign --channel unlisted --source-dir apps/extension/.output/firefox-mv3
           --upload-source-code "$RUNNER_TEMP/source.zip" --artifacts-dir "$RUNNER_TEMP/signed" --approval-timeout 1800000
         env:
           WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}

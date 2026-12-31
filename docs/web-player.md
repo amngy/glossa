@@ -8,8 +8,13 @@ copy: you build it and serve it, which needs some technical know-how.
 ```bash
 pnpm install
 pnpm --filter @glossa/player build     # static files in apps/player/dist
-pnpm --filter @glossa/player preview   # http://localhost:4173
+pnpm --filter @glossa/player preview   # http://localhost:47173
 ```
+
+Words and keys are kept by the browser for that address, and whatever else is served there can read them, so give
+the player an address of its own. Until 0.7.0 it was `http://localhost:4173`, which other projects use too. Words
+and keys saved there stay there: run `preview --port 4173` to get at them, export your words, and delete the API keys
+in the settings.
 
 Press **Open files** and pick a video together with its subtitle files. Name them like `movie.ja.srt` so Glossa
 knows the language. A file in your own language becomes the translation.

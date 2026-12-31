@@ -175,7 +175,7 @@ impl Files {
         if self.second_missing() == 0 {
             return Ok(());
         }
-        fetch_file(SECOND.url, SECOND.sha256, &self.second_model(), cancel, |done| progress(done, SECOND.bytes)).await
+        fetch_file(SECOND.url, SECOND.sha256, SECOND.bytes, &self.second_model(), cancel, |done| progress(done, SECOND.bytes)).await
     }
 
     pub fn japanese_model(&self) -> PathBuf {
@@ -198,7 +198,7 @@ impl Files {
         let mut before = 0;
         if !self.japanese_library().is_file() {
             let archive = self.0.join(format!("{JAPANESE_ENGINE_NAME}.zip"));
-            fetch_file(JAPANESE_ENGINE.url, JAPANESE_ENGINE.sha256, &archive, cancel, |done| progress(done, total)).await?;
+            fetch_file(JAPANESE_ENGINE.url, JAPANESE_ENGINE.sha256, JAPANESE_ENGINE.bytes, &archive, cancel, |done| progress(done, total)).await?;
             unpack(&archive, &self.0, JAPANESE_ENGINE_NAME)?;
             if !self.japanese_library().is_file() {
                 return Err("The speech engine’s archive doesn’t hold what Glossa expects.".into());
@@ -206,7 +206,7 @@ impl Files {
             before = JAPANESE_ENGINE.bytes;
         }
         if !self.japanese_model().is_file() {
-            fetch_file(JAPANESE.url, JAPANESE.sha256, &self.japanese_model(), cancel, |done| progress(before + done, total)).await?;
+            fetch_file(JAPANESE.url, JAPANESE.sha256, JAPANESE.bytes, &self.japanese_model(), cancel, |done| progress(before + done, total)).await?;
         }
         Ok(())
     }
@@ -224,7 +224,7 @@ impl Files {
         if self.cleaner_missing() == 0 {
             return Ok(());
         }
-        fetch_file(CLEANER.url, CLEANER.sha256, &self.cleaner(), cancel, |done| progress(done, CLEANER.bytes)).await
+        fetch_file(CLEANER.url, CLEANER.sha256, CLEANER.bytes, &self.cleaner(), cancel, |done| progress(done, CLEANER.bytes)).await
     }
 
     pub fn speaker_model(&self) -> PathBuf {
@@ -240,7 +240,7 @@ impl Files {
         if self.speakers_missing() == 0 {
             return Ok(());
         }
-        fetch_file(SPEAKERS.url, SPEAKERS.sha256, &self.speaker_model(), cancel, |done| progress(done, SPEAKERS.bytes)).await
+        fetch_file(SPEAKERS.url, SPEAKERS.sha256, SPEAKERS.bytes, &self.speaker_model(), cancel, |done| progress(done, SPEAKERS.bytes)).await
     }
 
     /// Downloads what's missing. `progress` hears the bytes done and the total.
@@ -252,7 +252,7 @@ impl Files {
         for engine in engines {
             let download = engine.download();
             let archive = self.0.join(format!("{}.zip", engine.name()));
-            fetch_file(download.url, download.sha256, &archive, cancel, |done| progress(before + done, total)).await?;
+            fetch_file(download.url, download.sha256, download.bytes, &archive, cancel, |done| progress(before + done, total)).await?;
             unpack(&archive, &self.0, engine.name())?;
             if !self.library(engine).is_file() {
                 return Err("The speech engine’s archive doesn’t hold what Glossa expects.".into());
@@ -260,7 +260,7 @@ impl Files {
             before += download.bytes;
         }
         if model {
-            fetch_file(MODEL.url, MODEL.sha256, &self.model(), cancel, |done| progress(before + done, total)).await?;
+            fetch_file(MODEL.url, MODEL.sha256, MODEL.bytes, &self.model(), cancel, |done| progress(before + done, total)).await?;
         }
         Ok(())
     }
@@ -339,9 +339,15 @@ fn cards(_any: bool) -> Result<Vec<Card>, String> {
 }
 
 /// Downloads under another name until it's checked, so a broken download is never taken as done. One that
-/// was interrupted goes on where it stopped.
-pub async fn fetch_file(url: &str, sha256: &str, to: &Path, cancel: &AtomicBool, progress: impl Fn(u64)) -> Result<(), String> {
-    fetch_with(&PATIENCE, url, sha256, to, cancel, progress).await
+/// was interrupted goes on where it stopped. `bytes` is the size the file should have, give or take rounding:
+/// a server that sends far more is cut off before it fills the disk.
+pub async fn fetch_file(url: &str, sha256: &str, bytes: u64, to: &Path, cancel: &AtomicBool, progress: impl Fn(u64)) -> Result<(), String> {
+    fetch_with(&PATIENCE, url, sha256, limit(bytes), to, cancel, progress).await
+}
+
+/// Room for the sizes above that are rounded.
+fn limit(bytes: u64) -> u64 {
+    bytes + bytes / 8 + 1_000_000
 }
 
 struct Patience {
@@ -359,13 +365,13 @@ const PATIENCE: Patience = Patience {
 
 const STOPPED: &str = "The download was stopped. Start it again to go on.";
 
-async fn fetch_with(patience: &Patience, url: &str, sha256: &str, to: &Path, cancel: &AtomicBool, progress: impl Fn(u64)) -> Result<(), String> {
+async fn fetch_with(patience: &Patience, url: &str, sha256: &str, most: u64, to: &Path, cancel: &AtomicBool, progress: impl Fn(u64)) -> Result<(), String> {
     let client = reqwest::Client::builder().connect_timeout(patience.stalled).read_timeout(patience.stalled).build().map_err(|e| e.to_string())?;
     let size = || fs::metadata(to.with_extension("part")).map_or(0, |part| part.len());
     let mut waits = patience.waits.iter();
     loop {
         let before = size();
-        let error = match fetch_once(&client, url, sha256, to, cancel, &progress).await {
+        let error = match fetch_once(&client, url, sha256, most, to, cancel, &progress).await {
             Err(Broken::Connection(error)) => error,
             Err(Broken::Other(message)) => return Err(message),
             Ok(()) => return Ok(()),
@@ -406,7 +412,7 @@ enum Broken {
     Other(String),
 }
 
-async fn fetch_once(client: &reqwest::Client, url: &str, sha256: &str, to: &Path, cancel: &AtomicBool, progress: &impl Fn(u64)) -> Result<(), Broken> {
+async fn fetch_once(client: &reqwest::Client, url: &str, sha256: &str, most: u64, to: &Path, cancel: &AtomicBool, progress: &impl Fn(u64)) -> Result<(), Broken> {
     let offline = Broken::Connection;
     let disk = |e: std::io::Error| Broken::Other(format!("Couldn’t save the download: {e}"));
     let part = to.with_extension("part");
@@ -441,9 +447,14 @@ async fn fetch_once(client: &reqwest::Client, url: &str, sha256: &str, to: &Path
             if cancel.load(Ordering::Relaxed) {
                 return Err(Broken::Other(STOPPED.into()));
             }
+            done += bytes.len() as u64;
+            if done > most {
+                drop(file);
+                let _ = fs::remove_file(&part);
+                return Err(Broken::Other("The download was far bigger than it should be, so it was deleted. Try again.".into()));
+            }
             file.write_all(&bytes).map_err(disk)?;
             hash.update(&bytes);
-            done += bytes.len() as u64;
             progress(done);
         }
         file.flush().map_err(disk)?;
@@ -505,11 +516,22 @@ mod tests {
     fn fetch(url: &str, name: &str, content: &[u8]) -> Result<Vec<u8>, String> {
         let to = std::env::temp_dir().join(format!("glossa-fetch-{}-{name}", std::process::id()));
         let sha256: String = Sha256::digest(content).iter().map(|byte| format!("{byte:02x}")).collect();
-        let done = tauri::async_runtime::block_on(fetch_with(&HURRY, url, &sha256, &to, &AtomicBool::new(false), |_| {}));
+        let done = tauri::async_runtime::block_on(fetch_with(&HURRY, url, &sha256, limit(content.len() as u64), &to, &AtomicBool::new(false), |_| {}));
         let file = fs::read(&to);
         let _ = fs::remove_file(&to);
         let _ = fs::remove_file(to.with_extension("part"));
         done.map(|()| file.unwrap())
+    }
+
+    #[test]
+    fn a_download_that_is_far_too_big_is_cut_off() {
+        let url = server(|connection, _| {
+            use std::io::Write;
+            let _ = connection.write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n");
+            // Never ends by itself.
+            while connection.write_all(&[0; 65_536]).is_ok() {}
+        });
+        assert!(fetch(&url, "endless", b"small").unwrap_err().contains("far bigger"));
     }
 
     #[test]

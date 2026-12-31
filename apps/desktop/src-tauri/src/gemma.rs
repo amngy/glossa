@@ -158,7 +158,7 @@ impl Files {
         let mut before = 0;
         if !self.program.is_file() {
             let archive = self.folder.join(format!("{ENGINE}.zip"));
-            fetch_file(ENGINE_URL, ENGINE_SHA256, &archive, cancel, |done| progress(done, total)).await?;
+            fetch_file(ENGINE_URL, ENGINE_SHA256, ENGINE_BYTES, &archive, cancel, |done| progress(done, total)).await?;
             unpack(&archive, &self.folder, ENGINE)?;
             if !self.program.is_file() {
                 return Err("The engine’s archive doesn’t hold what Glossa expects.".into());
@@ -166,7 +166,7 @@ impl Files {
             before = ENGINE_BYTES;
         }
         if !self.model().is_file() {
-            fetch_file(MODEL_URL, MODEL_SHA256, &self.model(), cancel, |done| progress(before + done, total)).await?;
+            fetch_file(MODEL_URL, MODEL_SHA256, MODEL_BYTES, &self.model(), cancel, |done| progress(before + done, total)).await?;
         }
         Ok(())
     }

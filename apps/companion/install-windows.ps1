@@ -11,7 +11,7 @@ $extensionIds = 'ifjnjihdpegigjmpamidpemajjhabbme', 'klnibggdamnhabbedfiflkcnnef
 # Browsers start the host with their own PATH, which may predate the uv install: write uv's full path.
 $uv = (Get-Command uv -ErrorAction Stop).Source
 # --offline: after the first run uv must not contact PyPI each time the browser starts the companion.
-Set-Content "$here\glossa-companion.cmd" "@echo off`r`n`"$uv`" run --offline --quiet --script `"%~dp0glossa_companion.py`"" -Encoding ascii
+Set-Content "$here\glossa-companion.cmd" "@echo off`r`n`"$uv`" run --frozen --offline --quiet --script `"%~dp0glossa_companion.py`"" -Encoding ascii
 
 $manifest = @{
   name = 'com.glossa.companion'
@@ -29,7 +29,9 @@ foreach ($key in 'Google\Chrome', 'Microsoft\Edge', 'BraveSoftware\Brave-Browser
 }
 
 if ($Download) {
-  & $uv run --script "$here\glossa_companion.py" --download
+  # --locked: the Python packages of glossa_companion.py.lock, each checked against its SHA-256.
+  & $uv run --locked --script "$here\glossa_companion.py" --download
+  if ($LASTEXITCODE) { throw 'Installing the Python packages or models failed. Run this again.' }
   # Pinned versions, checked against their published SHA-256 (the release's .sha256 file, Hugging Face's LFS hash).
   $nemotron = "$here\nemotron"
   $runtime = 'nemo-speech-0.2.0-windows-x86_64-cuda'

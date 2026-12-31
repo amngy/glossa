@@ -1,7 +1,10 @@
 # /// script
 # requires-python = ">=3.10,<3.14"
-# dependencies = ["faster-whisper==1.2.1", "numpy", "nvidia-cublas-cu12", "nvidia-cudnn-cu12==9.*"]
+# dependencies = ["faster-whisper==1.2.1", "numpy", "nvidia-cublas-cu12==12.9.2.10", "nvidia-cudnn-cu12==9.9.0.52", "onnxruntime<1.24; python_version < '3.11'"]
 # ///
+# The exact versions are in glossa_companion.py.lock. After a change above: uv lock --script glossa_companion.py
+# (NVIDIA's two are pinned above, as their newest releases have no files for Windows.
+# onnxruntime 1.24 has none there for Python 3.10.)
 """Glossa desktop companion: speech recognition on your own GPU, for the Glossa browser extension.
 
 Speaks Chrome native messaging on stdin/stdout (4-byte length + JSON). Nothing here uses the network,
