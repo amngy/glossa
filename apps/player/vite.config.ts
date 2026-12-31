@@ -22,6 +22,9 @@ export default defineConfig({
     // voice pack. The player lacks it too, so it shouldn't suggest installing that pack.
     'import.meta.env.FIREFOX': 'true',
   },
+  // Not Vite's usual 4173: whatever is served at the same address can read the player's words and API keys, and
+  // every other Vite project is previewed there. Fails rather than move, as words stay with the address.
+  preview: { port: 47173, strictPort: true },
   build: {
     target: 'es2022',
     outDir: 'dist',

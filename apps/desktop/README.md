@@ -89,6 +89,17 @@ address and the folder for you.
 - **To remove it:** remove Glossa on the extensions page, quit the app and delete
   `%LOCALAPPDATA%\org.glossa.desktop\browser-extension`.
 
+## Removing the app
+
+The app has no installer, so there is no uninstaller. Deleting only the `.exe` leaves the browsers still pointing at
+the place where it was.
+To remove it, **Back up** your words first if you want to keep them. Then quit the app and delete:
+
+- the `.exe`
+- the folder `%LOCALAPPDATA%\org.glossa.desktop`. It also holds the extension that the app set up, so if you're keeping
+  the extension, install it [from a release](../../docs/install.md#browser-extension) instead.
+- your API keys, if you added any: in Windows **Credential Manager → Windows Credentials**, the entry for Glossa.
+
 ## Saved words
 
 The app and the extension share one list of words. If the app didn't set up your extension, turn on **Share words

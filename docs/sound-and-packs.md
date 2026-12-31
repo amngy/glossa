@@ -102,5 +102,7 @@ Chrome, Edge or Brave.
 2. Restart the browser.
 3. Under **Settings → Videos without subtitles** → **More options**, turn on **Use the desktop companion for speech recognition**.
 
+After updating Glossa's folder, run the same command again: each version brings its own list of exact Python packages.
+
 It only runs while the browser has it open, only Glossa can talk to it, and after step 1 it never goes online. If it
 doesn't answer, Glossa says so and uses your speech pack.
