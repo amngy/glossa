@@ -73,6 +73,8 @@ const PICTURE_LOOKING = 'Looking for subtitles in the picture…';
 const PICTURE_LINE_SECONDS = 30;
 /** The `cueIndex` and `lineTranslations` key of the line still being recognised, which isn't in the track yet. */
 export const LIVE_INDEX = -2;
+/** A piece of text in a paused frame has this `cueIndex`, and those after it count down from it. */
+export const PAGE_INDEX = -10;
 /** How often the video's position is sampled to place recognised lines on its timeline. */
 const CLOCK_INTERVAL_MS = 250;
 /** Seconds before the end of an already heard part where listening starts again. */
@@ -415,7 +417,13 @@ export abstract class SubtitleController {
     if (this.transcribing) this.stopTranscribing('');
     this.setTrack({ lang: 'und', label: 'Text in the picture', cues: [] }, { trackKey: PICTURE_KEY, languageGuessed: false, notice: PICTURE_LOOKING });
     const reader = new PictureReader(() => this.video, {
-      read: (image) => sendMessage('readPicture', { image }),
+      read: (image, all) => sendMessage('readPicture', { image, all }),
+      page: (texts) => {
+        if (texts.length === 0 && !this.store.get().picturePage) return;
+        const at = this.video ? this.time(this.video) : 0;
+        this.store.set({ picturePage: texts.length > 0 ? texts.map(({ text, rows }) => ({ start: at, end: at, text, picture: rows })) : undefined });
+        if (texts.length > 0) this.store.set({ notice: undefined });
+      },
       time: (video) => this.time(video),
       line: (time, found) => this.onPictureLine(time, found),
       rect: (pictureRect) => {
@@ -434,7 +442,7 @@ export abstract class SubtitleController {
     if (!this.picture) return;
     this.picture.stop();
     this.picture = null;
-    this.store.set({ pictureRect: undefined, notice: undefined });
+    this.store.set({ pictureRect: undefined, picturePage: undefined, pictureLift: undefined, notice: undefined });
   }
 
   /** `found` is what the picture says from `time` on, or null if the line is gone. */
@@ -744,12 +752,15 @@ export abstract class SubtitleController {
 
   /** A cue of the track, or the line being recognised. */
   private cueAt(index: number): Cue | undefined {
+    if (index <= PAGE_INDEX) return this.store.get().picturePage?.[PAGE_INDEX - index];
     return index === LIVE_INDEX ? this.store.get().live?.cue : this.store.get().track?.cues[index];
   }
 
   /** The lines around a card's line. The line being recognised comes after all the others. */
   private contextOf({ cueIndex, sentence }: { cueIndex: number; sentence: string }): ReturnType<typeof subtitleContext> | undefined {
     const cues = this.store.get().track?.cues;
+    // Text somewhere in a picture has no lines before and after it.
+    if (cueIndex <= PAGE_INDEX) return undefined;
     if (!cues || cueIndex !== LIVE_INDEX) return cues && subtitleContext(cues, cueIndex, CARD_CONTEXT);
     const now = this.video ? this.time(this.video) : 0;
     // The sentence so far may include the last finished line.
@@ -1932,6 +1943,10 @@ export abstract class SubtitleController {
   }
 
   /** Moves the subtitles while the viewer drags them; `save` stores the position once they let go. */
+  moveOverPicture(lift: number): void {
+    this.store.set({ pictureLift: lift });
+  }
+
   moveSubtitles(position: number, save: boolean): void {
     const subtitlePosition = Math.round(Math.min(MAX_SUBTITLE_POSITION, Math.max(SCREEN_EDGE_POSITION, position)) * 10) / 10;
     this.store.set((state) => ({ settings: { ...state.settings, subtitlePosition } }));

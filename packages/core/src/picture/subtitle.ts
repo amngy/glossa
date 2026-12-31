@@ -31,6 +31,8 @@ export function subtitleIn(found: readonly FoundRow[]): PictureText | null {
   const middle = found.filter((row) => row.score >= MIN_SCORE && row.text.length > 0 && (row.box.width >= WIDE || (row.box.x < 0.5 && row.box.x + row.box.width > 0.5)));
   const tallest = Math.max(0, ...middle.map((row) => row.box.height));
   const rows = middle.filter((row) => row.box.height >= tallest * SMALL).sort((a, b) => a.box.y - b.box.y);
+  // This many is a page of text, such as a schedule or credits, not a subtitle: joined up it would read as nonsense.
+  if (rows.length >= PAGE_ROWS) return null;
   // Two rows at most, the lowest ones.
   const kept = rows.slice(-2);
   if (kept.length === 0) return null;
@@ -42,6 +44,17 @@ export function subtitleIn(found: readonly FoundRow[]): PictureText | null {
     return { start, top: row.box.y, height: row.box.height, x: row.edges.map((edge) => row.box.x + edge * row.box.width) };
   });
   return { text, rows: placed };
+}
+
+const PAGE_ROWS = 4;
+/** With the picture paused every word can be clicked, so a doubtful reading gets in the way more than it helps. */
+const SURE_ROW = 0.8;
+
+/** Every piece of text in a whole frame, each by itself. */
+export function textRows(found: readonly FoundRow[]): PictureText[] {
+  return found
+    .filter((row) => row.score >= SURE_ROW && /\p{L}/u.test(row.text))
+    .map((row) => ({ text: row.text, rows: [{ start: 0, top: row.box.y, height: row.box.height, x: row.edges.map((edge) => row.box.x + edge * row.box.width) }] }));
 }
 
 /** Text this high, as a fraction of the frame, is a title: signs, captions and logos are smaller. */

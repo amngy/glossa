@@ -127,4 +127,4 @@ export {
 export { contrast, mixColors, readableOn, strongestOn, toRgb } from './color';
 
 export { decodeRow, detectionInput, recognitionInput, textBoxes, ROW_HEIGHT, type Box, type ImageTensor, type Pixels, type ReadRow } from './picture/read';
-export { ChangeWatch, edgeMask, maskOverlap, sameLine, subtitleIn, titleIn, TITLE_HEIGHT, type FoundRow, type PictureRow, type PictureText } from './picture/subtitle';
+export { ChangeWatch, edgeMask, maskOverlap, sameLine, subtitleIn, textRows, titleIn, TITLE_HEIGHT, type FoundRow, type PictureRow, type PictureText } from './picture/subtitle';

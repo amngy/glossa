@@ -1,4 +1,4 @@
-import { ChangeWatch, edgeMask, subtitleIn, titleIn, TITLE_HEIGHT, type FoundRow, type PictureText } from '@glossa/core';
+import { ChangeWatch, edgeMask, subtitleIn, textRows, titleIn, TITLE_HEIGHT, type FoundRow, type PictureText } from '@glossa/core';
 import type { VideoBox } from '@/components/overlay/state';
 
 /** How often the picture is looked at. Looking is cheap; reading only follows a change. */
@@ -11,13 +11,17 @@ const MASK_WIDTH = 320;
 const READ_WIDTH = 960;
 /** A whole frame, read for titles only, needs less: their letters are large. */
 const TITLE_WIDTH = 640;
+/** All the text of a paused frame is read at this width at most: some of it is small. */
+const PAGE_WIDTH = 1280;
 /** After this many readings without a line, the whole band is looked at again. */
 const EMPTY_BEFORE_WIDENING = 3;
 
 type Strip = { top: number; height: number };
 
 export interface PictureSink {
-  read(image: string): Promise<FoundRow[]>;
+  read(image: string, all?: boolean): Promise<FoundRow[]>;
+  /** All the text in the frame the video is paused on; empty once it plays or moves on. */
+  page(texts: PictureText[]): void;
   time(video: HTMLVideoElement): number;
   /** What the picture says from `time` on; null when a line is gone. */
   line(time: number, found: PictureText | null): void;
@@ -51,6 +55,8 @@ export class PictureReader {
   private reading = false;
   private stopped = false;
   private lastTime = 0;
+  /** The video's time of the paused frame that was read, or is being read. */
+  private pageAt: number | null = null;
   /** What the line now shown is, if there is one. */
   private shown: 'subtitle' | 'title' | null = null;
   /** The video's time at each look since the last reading, by when that was. */
@@ -77,6 +83,10 @@ export class PictureReader {
     const video = this.video();
     if (!video || !video.videoWidth || video.readyState < 2 || document.hidden) return;
     this.sink.rect(pictureRect(video));
+    if (this.pageAt !== null && (!video.paused || video.currentTime !== this.pageAt)) {
+      this.pageAt = null;
+      this.sink.page([]);
+    }
     if (this.reading || video.seeking) return;
     const time = this.sink.time(video);
     // A jump: the line that was there ends where the video left it.
@@ -107,7 +117,10 @@ export class PictureReader {
       if (whole) strip = { top: 0, height: 1 };
       // Not looked at under a subtitle, so it starts over afterwards: an old change would date a title too early.
       if (this.shown === 'subtitle') this.titleWatch.reset();
-      if (since === null) return;
+      if (since === null) {
+        if (video.paused && this.pageAt === null) void this.readPage(video);
+        return;
+      }
       // Small text may be on screen under a title that was read, so that needs the full width.
       const readWidth = Math.min(whole && this.shown !== 'title' ? TITLE_WIDTH : READ_WIDTH, video.videoWidth);
       this.draw(this.crop, video, strip, readWidth, Math.min(2 * READ_WIDTH, Math.max(32, Math.round((readWidth * video.videoHeight * strip.height) / video.videoWidth))));
@@ -118,6 +131,24 @@ export class PictureReader {
     }
     const changed = this.times.find((entry) => entry.at >= since)?.time ?? time;
     void this.read(this.crop.toDataURL('image/png'), strip, changed, whole);
+  }
+
+  /** With the video paused on a frame, everything in it is read, so that any of it can be clicked. */
+  private async readPage(video: HTMLVideoElement): Promise<void> {
+    const at = video.currentTime;
+    this.pageAt = at;
+    const width = Math.min(PAGE_WIDTH, video.videoWidth);
+    this.draw(this.crop, video, { top: 0, height: 1 }, width, Math.round((width * video.videoHeight) / video.videoWidth));
+    this.reading = true;
+    try {
+      const rows = await this.sink.read(this.crop.toDataURL('image/png'), true);
+      if (!this.stopped && video.paused && video.currentTime === at) this.sink.page(textRows(rows));
+    } catch (error) {
+      if (!this.stopped) this.sink.problem(error instanceof Error ? error.message : String(error));
+      this.stop();
+    } finally {
+      this.reading = false;
+    }
   }
 
   private edges(canvas: HTMLCanvasElement, video: HTMLVideoElement, strip: Strip): Uint8Array {

@@ -226,10 +226,10 @@ export default defineBackground(() => {
 
     // Pinyin's dictionary is bundled and small enough for this worker; Japanese needs kuromoji in the offscreen document.
     pictureReady: () => isPackInstalled(PICTURE_READER),
-    async readPicture({ image }) {
+    async readPicture({ image, all }) {
       // The reader opens what it's given like an address, so nothing but a picture.
       if (!image.startsWith('data:image/png;base64,')) throw new Error('Not a picture.');
-      return askOffscreen({ type: 'read-picture', image });
+      return askOffscreen({ type: 'read-picture', image, all });
     },
     readings: async ({ text, lang }) =>
       baseLanguage(lang) === 'zh' ? chineseReadings(text) : cached(`r|${text}`, () => askOffscreen({ type: 'readings', text })),
