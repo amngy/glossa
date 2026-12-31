@@ -1,5 +1,5 @@
 import { browser } from '#imports';
-import type { DictionaryEntry, ExplainRequest, FoundRow, GlossRequest, LinesRequest, MomentsRequest, ReadingToken, SpeechSegment, TranslationRequest, WordChange } from '@glossa/core';
+import type { DictionaryEntry, ExplainRequest, FoundRow, GlossRequest, LinesRequest, AnswerRequest, VideoAnswer, ReadingToken, SpeechSegment, TranslationRequest, WordChange } from '@glossa/core';
 import type { AsrStatus } from './asr';
 import type { OnDeviceStatus } from './on-device';
 import type { Secrets } from './settings';
@@ -18,8 +18,8 @@ export interface MessageMap {
   /** The same lookup, answered by the configured AI model. */
   lookupAi: { request: { word: string; lang: string }; response: DictionaryEntry[] };
   explain: { request: ExplainRequest; response: string };
-  /** Ask the video: the places in `cues` of the lines that may answer a question, by the configured AI model. */
-  findMoments: { request: MomentsRequest; response: number[] };
+  /** Ask the video: the lines that may answer a question and, from some AIs, a written answer. */
+  askVideo: { request: Omit<AnswerRequest, 'answerIn'>; response: VideoAnswer };
   /** Glosses pieces of a sentence in the speaker's order, with the configured AI model. */
   gloss: { request: GlossRequest; response: string[] };
   /** Runs a tiny request against the configured AI provider. */
@@ -87,7 +87,7 @@ export type MessageType = keyof MessageMap;
 
 /** What the overlay asks for. It runs in a web page's process, so everything else is only for Glossa's own pages. */
 const FOR_WEB_PAGES: ReadonlySet<MessageType> = new Set<MessageType>([
-  'translate', 'translateLines', 'lookup', 'lookupAi', 'explain', 'findMoments', 'gloss', 'changeWords', 'translatorStatus',
+  'translate', 'translateLines', 'lookup', 'lookupAi', 'explain', 'askVideo', 'gloss', 'changeWords', 'translatorStatus',
   'translatorTranslate', 'font', 'openOptions', 'pictureReady', 'readPicture', 'readings', 'speak', 'asrAuto', 'asrStop', 'asrHold', 'asrStatus',
 ]);
 /** The overlay's own changes to the saved words; clearing them all or restoring a backup is up to the settings page. */

@@ -780,6 +780,7 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
               autoFocus
               cues={track.cues}
               lang={track.lang}
+              title={controller.videoTitle()}
               now={() => controller.now()}
               settings={settings}
               timeOf={(cue) => clock(cue.start)}

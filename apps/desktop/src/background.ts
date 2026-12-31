@@ -17,7 +17,8 @@ import {
   type ChatModel,
   type TranslationRequest,
   type Translator,
-  findMoments,
+  answerRoom,
+  askVideo,
 } from '@glossa/core';
 import { handleMessages } from '@/lib/messages';
 import { getSecrets as readSecrets, getSettings, keyFor, sealStoredSecrets, updateSecrets, type Secrets } from '@/lib/settings';
@@ -132,10 +133,11 @@ export function startBackground(): void {
         new LlmDictionary(model).lookup(word, lang, settings.nativeLanguage),
       );
     },
-    async findMoments(request) {
-      const model = await createChatModel();
+    async askVideo(request) {
+      const [model, settings] = await Promise.all([createChatModel(), getSettings()]);
       if (!model) throw new Error('Choose an AI model in Glossa’s settings to ask questions.');
-      return findMoments(model, request).catch((error: unknown) => Promise.reject(describeError(error)));
+      const asked = { ...request, answerIn: settings.nativeLanguage };
+      return askVideo(model, asked, answerRoom(settings.ai)).catch((error: unknown) => Promise.reject(describeError(error)));
     },
     async explain(request) {
       const model = await createChatModel();
