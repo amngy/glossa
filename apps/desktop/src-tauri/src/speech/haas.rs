@@ -85,6 +85,8 @@ impl Haas {
         let command = move |device: &str| {
             let mut command = Command::new(&program);
             command.arg(HELPER).env(LIBRARY, &library).env(MODEL, &model).env(DEVICE, device);
+            // The engine looks for parts of itself there too, which else could be the downloads folder.
+            command.current_dir(library.parent().unwrap_or(&library));
             command
         };
         Self::run(command, graphics && free_memory().is_none_or(|free| free >= NEEDED))

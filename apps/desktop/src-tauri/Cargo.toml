@@ -25,8 +25,9 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 [dependencies]
 glossa-network = { path = "network" }
 tauri = { version = "2", features = ["tray-icon"] }
-# `unsafe-headers` lets the pages leave out the Origin header (src/native.ts).
-tauri-plugin-http = { version = "2", features = ["unsafe-headers"] }
+# `unsafe-headers` lets the pages leave out the Origin header (src/native.ts). The defaults without `cookies`: it would
+# keep those of dictionaries and translators from one start to the next, and so let them recognise the viewer.
+tauri-plugin-http = { version = "2", default-features = false, features = ["rustls-tls", "http2", "charset", "system-proxy", "unsafe-headers"] }
 tauri-plugin-global-shortcut = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
