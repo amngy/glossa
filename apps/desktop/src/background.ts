@@ -194,6 +194,7 @@ export function startBackground(): void {
     readings: ({ text, lang }) => (baseLanguage(lang) === 'zh' ? Promise.resolve(chineseReadings(text)) : notHere()),
     // The offline voice pack isn't here: Listen uses the system's own voices.
     speak: async () => ({ spoken: false, pack: false }),
+    keepVoice: async () => null,
     // The overlay asks the app itself (translator.ts).
     font: notHere,
     translatorStatus: notHere,

@@ -1,4 +1,4 @@
-import { baseLanguage } from './language';
+import { baseLanguage, languageName } from './language';
 
 /** The parts of a `SpeechSynthesisVoice` this needs, so it works without browser types. */
 export interface VoiceLike {
@@ -24,6 +24,33 @@ export function pickVoice<T extends VoiceLike>(voices: readonly T[], lang: strin
   return voices
     .filter((voice) => voice.localService && baseLanguage(voice.lang) === baseLanguage(lang))
     .sort((a, b) => score(b) - score(a))[0];
+}
+
+/**
+ * How fast Listen reads, normally and slowly. System voices count 1 as their own pace. The offline voice
+ * talks faster than people do at 1 (Japanese about 9 morae a second, English about 190 words a minute),
+ * so it gets lower numbers.
+ */
+export const SPEECH_RATES = {
+  system: { normal: 0.9, slow: 0.6 },
+  pack: { normal: 0.85, slow: 0.65 },
+} as const;
+
+/** Where the system that `userAgent` names adds a voice. Browsers read the list of voices when they start. */
+function whereToAddVoice(userAgent: string, language: string): string {
+  if (/Android/.test(userAgent)) return `in Android’s settings: search for “Text-to-speech”, then install ${language} voice data`;
+  if (/Windows/.test(userAgent)) return `in Windows: Settings → Time & language → Speech → Add voices → ${language}. Then restart the browser`;
+  if (/Mac/.test(userAgent)) return `on your Mac: System Settings → Accessibility → Spoken Content → System voice → Manage Voices → ${language}. Then restart the browser`;
+  return `to your system, for example the package espeak-ng. Then restart the browser`;
+}
+
+/** What to do when Listen finds no voice. `pack`: Glossa's offline voice speaks `lang` but isn't installed. */
+export function noVoice(lang: string, pack: boolean, userAgent: string): { message: string; page?: string } {
+  const language = languageName(lang);
+  const steps = whereToAddVoice(userAgent, language);
+  return pack
+    ? { message: `Your computer has no ${language} voice. Install Glossa’s extra voice, or add one ${steps}.`, page: 'watching' }
+    : { message: `Your computer has no ${language} voice. Add one ${steps}.` };
 }
 
 /** The languages the offline voice pack (Supertonic 3) speaks. It has no Chinese. */

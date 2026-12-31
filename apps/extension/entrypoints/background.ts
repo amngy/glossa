@@ -234,16 +234,18 @@ export default defineBackground(() => {
     readings: async ({ text, lang }) =>
       baseLanguage(lang) === 'zh' ? chineseReadings(text) : cached(`r|${text}`, () => askOffscreen({ type: 'readings', text })),
 
-    async speak({ text: whole, lang }) {
+    keepVoice: async () => null,
+
+    async speak({ text: whole, lang, slow }) {
       // A line is far shorter; more would go on talking after its tab is closed.
       const text = whole.slice(0, 1000);
       // Firefox: this is a page, with the system's voices.
-      if (import.meta.env.FIREFOX && (await speak(text, lang))) return { spoken: true, pack: false };
+      if (import.meta.env.FIREFOX && (await speak(text, lang, slow))) return { spoken: true, pack: false };
       const pieces = packVoiceInput(text, lang);
       if (!pieces?.length) return { spoken: false, pack: false };
       if (!(await isPackInstalled(VOICE_PACK))) return { spoken: false, pack: true };
-      await askOffscreen({ type: 'speak', pieces });
-      return { spoken: true, pack: false };
+      await askOffscreen({ type: 'speak', pieces, slow });
+      return { spoken: true, pack: false, offline: true };
     },
 
     asrStart: (request) => asrStart(request),

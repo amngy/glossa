@@ -685,6 +685,7 @@ rt {
 
 .glossa-card-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   margin-bottom: 10px;
@@ -693,6 +694,8 @@ rt {
 }
 
 .glossa-card-word {
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-size: 26px;
   font-weight: 600;
   line-height: 1.2;
@@ -701,6 +704,37 @@ rt {
 .glossa-card-title {
   font-size: 17px;
   font-weight: 600;
+}
+
+.glossa-card-actions {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.glossa-slow {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.glossa-busy {
+  animation: glossa-busy 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes glossa-busy {
+  to {
+    opacity: 0.3;
+  }
+}
+
+.glossa-preparing {
+  animation: glossa-appear 0.2s 0.4s backwards;
+}
+
+@keyframes glossa-appear {
+  from {
+    opacity: 0;
+  }
 }
 
 .glossa-card-lang {
@@ -1049,6 +1083,11 @@ rt {
 @media (prefers-reduced-motion: reduce) {
   .glossa-previous {
     animation: none;
+  }
+
+  .glossa-busy {
+    animation: none;
+    opacity: 0.4;
   }
 
   .glossa-word,

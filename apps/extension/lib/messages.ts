@@ -53,9 +53,11 @@ export interface MessageMap {
   readings: { request: { text: string; lang: string }; response: ReadingToken[] };
   /**
    * Reads text with the offline voice pack; in Firefox with a system voice if there is one. `pack` says that nothing
-   * was read, but the pack would speak this language if it were installed.
+   * was read, but the pack would speak this language if it were installed, `offline` that the pack read it.
    */
-  speak: { request: { text: string; lang: string }; response: { spoken: boolean; pack: boolean } };
+  speak: { request: { text: string; lang: string; slow?: boolean }; response: { spoken: boolean; pack: boolean; offline?: boolean } };
+  /** Does nothing. Firefox unloads the background page, and the offline voice with it, after half a minute without messages. */
+  keepVoice: { request: Record<string, never>; response: null };
   /**
    * Starts recognising the speech in a tab's audio. `streamId` comes from tabCapture.getMediaStreamId;
    * without it, the YouTube page sends the audio its player has buffered (look-ahead), or, with `src`,
@@ -88,7 +90,7 @@ export type MessageType = keyof MessageMap;
 /** What the overlay asks for. It runs in a web page's process, so everything else is only for Glossa's own pages. */
 const FOR_WEB_PAGES: ReadonlySet<MessageType> = new Set<MessageType>([
   'translate', 'translateLines', 'lookup', 'lookupAi', 'explain', 'askVideo', 'gloss', 'changeWords', 'translatorStatus',
-  'translatorTranslate', 'font', 'openOptions', 'pictureReady', 'readPicture', 'readings', 'speak', 'asrAuto', 'asrStop', 'asrHold', 'asrStatus',
+  'translatorTranslate', 'font', 'openOptions', 'pictureReady', 'readPicture', 'readings', 'speak', 'keepVoice', 'asrAuto', 'asrStop', 'asrHold', 'asrStatus',
 ]);
 /** The overlay's own changes to the saved words; clearing them all or restoring a backup is up to the settings page. */
 const isPageRequest = (type: MessageType, payload: unknown): boolean =>

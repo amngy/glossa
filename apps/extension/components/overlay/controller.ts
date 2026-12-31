@@ -44,6 +44,7 @@ import {
   type TranslationRequest,
   sameLine,
   type PictureText,
+  noVoice,
 } from '@glossa/core';
 import { languageOfPicture } from '@/lib/picture-language';
 import { PictureReader } from '@/lib/picture-reader';
@@ -52,7 +53,7 @@ import { isAsrEnvelope, type AheadPlayhead, type AsrEvent, type PageAudio } from
 import { detectLanguage } from '@/lib/detect-language';
 import { downloadPage, downloadsInSettings } from '@/lib/local-translator';
 import { sendMessage } from '@/lib/messages';
-import { noVoice, speak as speakAloud } from '@/lib/speech';
+import { speak as speakAloud } from '@/lib/speech';
 import { hearVideo } from '@/lib/page-audio';
 import { MAX_SUBTITLE_POSITION, SCREEN_EDGE_POSITION, updateSettings, watchSettings, type Settings, type TranslationDisplay } from '@/lib/settings';
 import type { Store } from '@/lib/store';
@@ -1865,19 +1866,40 @@ export abstract class SubtitleController {
     await setKnown(card.word, card.lang, !knownKeys.has(vocabKey(card.word, card.lang)));
   }
 
-  async speak(text: string, lang: string): Promise<void> {
+  /** The latest press of a Listen button; an earlier one's answer no longer counts. */
+  private speakRequest = 0;
+
+  async speak(text: string, lang: string, slow = false): Promise<void> {
     const id = this.store.get().card?.id;
     if (id === undefined) return;
-    this.updateCard(id, { speechError: undefined });
-    // Firefox can hide the voices from pages (LibreWolf does), but not from Glossa's background page, so that speaks there.
-    if (!import.meta.env.FIREFOX && (await speakAloud(text, lang))) return;
-    // No system voice: the offline voice pack, if the viewer installed it.
+    const request = ++this.speakRequest;
+    // Shown until the sound starts: the offline voice takes many seconds to load.
+    this.updateCard(id, { speaking: slow ? 'slow' : 'normal', speechError: undefined });
+    let speechError: { message: string; page?: string } | undefined;
     try {
-      const { spoken, pack } = await sendMessage('speak', { text, lang });
-      if (!spoken) this.updateCard(id, { speechError: noVoice(lang, pack) });
+      // Firefox can hide the voices from pages (LibreWolf does), but not from Glossa's background page, so that speaks there.
+      if (import.meta.env.FIREFOX || !(await speakAloud(text, lang, slow))) {
+        // No system voice: the offline voice pack, if the viewer installed it.
+        const { spoken, pack, offline } = await sendMessage('speak', { text, lang, slow });
+        if (!spoken) speechError = noVoice(lang, pack, navigator.userAgent);
+        else if (offline && import.meta.env.FIREFOX) this.keepVoiceLoaded();
+      }
     } catch (error) {
-      this.updateCard(id, { speechError: { message: errorMessage(error) } });
+      speechError = { message: errorMessage(error) };
     }
+    if (request === this.speakRequest) this.updateCard(id, { speaking: undefined, speechError });
+  }
+
+  private voiceTimer: number | undefined;
+
+  /** Keeps Firefox's background page, which holds the loaded voice, for five minutes after the last Listen. */
+  private keepVoiceLoaded(): void {
+    clearInterval(this.voiceTimer);
+    const until = Date.now() + 5 * 60_000;
+    this.voiceTimer = this.ctx.setInterval(() => {
+      if (Date.now() > until) clearInterval(this.voiceTimer);
+      else void sendMessage('keepVoice', {}).catch(() => {});
+    }, 20_000);
   }
 
   /** Saves the transcribed lines as a WebVTT file, named after the video. Only offered for the transcript. */
