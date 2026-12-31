@@ -627,11 +627,12 @@ function picturePlace(rows: readonly PictureRow[], rect: VideoBox, root: DOMRect
   // The reader's boxes leave a margin above and below the letters, which shows with large ones.
   const margin = (row: PictureRow) => row.height * PICTURE_MARGIN;
   const middle = (Math.min(...rows.map((row) => row.x[0]!)) + Math.max(...rows.map((row) => row.x.at(-1)!))) / 2;
-  // How far the translation moves from the middle of the player to be over the text, without leaving the player.
+  // How far the translation is from the middle of the player when it's over the text.
   const aside = left + middle * rect.width - root.width / 2;
   return {
     top: top + (rows[0]!.top + margin(rows[0]!)) * rect.height,
-    aside: Math.max(-root.width / 4, Math.min(root.width / 4, aside)),
+    // As far as that, but not out of the player: percentages in `translate` are of the moved box's own width.
+    aside: `clamp(calc(50% - ${root.width / 2}px), ${aside}px, calc(${root.width / 2}px - 50%))`,
     of(start: number, end: number): Record<string, string> | undefined {
       const row = rows.findLast((candidate) => candidate.start <= start);
       if (!row) return undefined;
@@ -732,7 +733,7 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
       <div
         ref={subsRef}
         class={`glossa-subs${state.hovering || state.controlsVisible || state.picking || state.askOpen ? ' glossa-show-toolbar' : ''}${state.card ? ' glossa-has-card' : ''}${showsMeaning(state) ? (state.card!.cueIndex === cueIndex ? ' glossa-has-meaning' : ' glossa-has-meaning-above') : ''}${growing ? ' glossa-growing' : ''}`}
-        style={inPicture ? { bottom: `${root!.height - inPicture.top + 6}px` } : { bottom: state.toScreenEdge ? `max(0px, calc(${above} + ${raise}%))` : `calc(${above} + ${raise}%)`, ...edge }}
+        style={inPicture ? { bottom: `min(${root!.height - inPicture.top + 6}px, 100% - ${subsHeight}px)` } : { bottom: state.toScreenEdge ? `max(0px, calc(${above} + ${raise}%))` : `calc(${above} + ${raise}%)`, ...edge }}
         // Not for touch: a tap would count as hovering until the next tap somewhere else, and keep the video
         // paused after a word card closes (pause while hovering). Phones show the toolbar while paused instead.
         onPointerEnter={(event) => event.pointerType !== 'touch' && controller.hoverStart()}
@@ -755,7 +756,7 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
         )}
         {cue && (
           <div class={`glossa-room${growing && translates(state) && controller.hasTranslator() ? ' glossa-room-translated' : ''}`}>
-            <div class="glossa-current" style={inPicture ? { translate: `${inPicture.aside}px 0` } : undefined}>
+            <div class="glossa-current" style={inPicture ? { translate: `${inPicture.aside} 0` } : undefined}>
               {!inPicture && <Line cue={cue} index={cueIndex} state={state} controller={controller} anchorFor={anchorFor} settledLength={live?.settledLength} tabStop />}
               <Gloss index={cueIndex} state={state} />
               <Translation index={cueIndex} state={state} controller={controller} />

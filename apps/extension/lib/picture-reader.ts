@@ -1,4 +1,4 @@
-import { ChangeWatch, edgeMask, subtitleIn, titleIn, type FoundRow, type PictureText } from '@glossa/core';
+import { ChangeWatch, edgeMask, subtitleIn, titleIn, TITLE_HEIGHT, type FoundRow, type PictureText } from '@glossa/core';
 import type { VideoBox } from '@/components/overlay/state';
 
 /** How often the picture is looked at. Looking is cheap; reading only follows a change. */
@@ -97,15 +97,19 @@ export class PictureReader {
     let whole = false;
     let strip = { ...this.strip };
     try {
-      // A subtitle is watched for in the lower part, a title in the whole frame; a line that's shown, only where it is.
-      if (this.shown !== 'title') since = this.watch.look(this.edges(this.mask, video, strip), at);
-      if (since === null && this.shown !== 'subtitle') {
-        strip = { top: 0, height: 1 };
-        since = this.titleWatch.look(this.edges(this.titleMask, video, strip), at);
+      // A subtitle is watched for in the lower part. Under a title one may appear too, so then both are read.
+      since = this.watch.look(this.edges(this.mask, video, strip), at);
+      if (since !== null) whole = this.shown === 'title';
+      else if (this.shown !== 'subtitle') {
+        since = this.titleWatch.look(this.edges(this.titleMask, video, { top: 0, height: 1 }), at);
         whole = since !== null;
       }
+      if (whole) strip = { top: 0, height: 1 };
+      // Not looked at under a subtitle, so it starts over afterwards: an old change would date a title too early.
+      if (this.shown === 'subtitle') this.titleWatch.reset();
       if (since === null) return;
-      const readWidth = Math.min(whole ? TITLE_WIDTH : READ_WIDTH, video.videoWidth);
+      // Small text may be on screen under a title that was read, so that needs the full width.
+      const readWidth = Math.min(whole && this.shown !== 'title' ? TITLE_WIDTH : READ_WIDTH, video.videoWidth);
       this.draw(this.crop, video, strip, readWidth, Math.min(2 * READ_WIDTH, Math.max(32, Math.round((readWidth * video.videoHeight * strip.height) / video.videoWidth))));
     } catch {
       this.sink.problem('This site doesn’t let Glossa see the video’s picture.');
@@ -137,10 +141,12 @@ export class PictureReader {
       if (this.stopped) return;
       const placed = rows.map((row) => ({ ...row, box: { ...row.box, y: strip.top + row.box.y * strip.height, height: row.box.height * strip.height } }));
       let found = whole ? titleIn(placed) : subtitleIn(placed);
-      // A subtitle that follows a title is in the frame just read: shown right away, without a second look.
-      if (!found && whole && this.shown === 'title') {
-        found = subtitleIn(placed.filter((row) => row.box.y >= 1 - BAND));
-        whole = !found;
+      let title = whole;
+      if (whole && this.shown === 'title') {
+        // A subtitle under the title, or after it, comes before the title.
+        const lower = placed.filter((row) => row.box.y >= 1 - BAND);
+        const subtitle = subtitleIn(lower.filter((row) => row.box.height < TITLE_HEIGHT)) ?? (found ? null : subtitleIn(lower));
+        if (subtitle) [found, title] = [subtitle, false];
       }
       // Most whole frames have no title, which says nothing about the lower part.
       if (!found && whole && this.shown === null) return;
@@ -152,12 +158,22 @@ export class PictureReader {
       }
       this.sink.line(found ? time : this.goneAt!, found);
       this.goneAt = null;
-      const titleGone = !found && this.shown === 'title';
-      this.shown = found ? (whole ? 'title' : 'subtitle') : null;
-      if (titleGone) this.watch.reset();
-      if (found) {
-        if (!whole) this.narrow(found);
-      } else if (++this.empty >= EMPTY_BEFORE_WIDENING && this.strip.height < BAND) this.widen();
+      if (!found) {
+        if (this.shown === 'title') this.watch.reset();
+        this.shown = null;
+        if (++this.empty >= EMPTY_BEFORE_WIDENING && this.strip.height < BAND) this.widen();
+      } else if (title) {
+        if (this.shown !== 'title') this.widen();
+        this.shown = 'title';
+      } else if (!whole && found.rows.some((row) => row.height >= TITLE_HEIGHT)) {
+        // This large, it may be the lower row of a title: the whole frame is read next.
+        this.shown = 'title';
+        this.widen();
+        this.titleWatch.reset();
+      } else {
+        this.shown = 'subtitle';
+        this.narrow(found);
+      }
     } catch (error) {
       if (!this.stopped) this.sink.problem(error instanceof Error ? error.message : String(error));
       this.stop();
