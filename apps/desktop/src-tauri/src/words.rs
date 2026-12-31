@@ -15,8 +15,13 @@ use std::time::UNIX_EPOCH;
 
 /// As in apps/extension/lib/shared-words.ts.
 const HOST: &str = "com.glossa.words";
-/// The ID that the `key` in apps/extension/wxt.config.ts gives the extension in Chrome, Edge and Brave.
-const CHROME_ORIGIN: &str = "chrome-extension://ifjnjihdpegigjmpamidpemajjhabbme/";
+/// The extension's IDs in Chrome, Edge and Brave.
+const CHROME_ORIGINS: &[&str] = &[
+    // What the `key` in apps/extension/wxt.config.ts gives a build loaded from a folder.
+    "chrome-extension://ifjnjihdpegigjmpamidpemajjhabbme/",
+    // The Chrome Web Store's version.
+    "chrome-extension://klnibggdamnhabbedfiflkcnnefbmolk/",
+];
 /// The ID in apps/extension/wxt.config.ts for Firefox.
 const FIREFOX_ID: &str = "{4f6f1c2e-8a7b-4c39-9d0e-6b2f3a1c5e77}";
 
@@ -159,7 +164,7 @@ enum Reply<'a> {
 pub fn started_by_browser() -> bool {
     let mut args = std::env::args().skip(1);
     let first = args.next();
-    first.as_deref() == Some(CHROME_ORIGIN) || (first.is_some() && args.next().as_deref() == Some(FIREFOX_ID))
+    first.as_deref().is_some_and(|origin| CHROME_ORIGINS.contains(&origin)) || (first.is_some() && args.next().as_deref() == Some(FIREFOX_ID))
 }
 
 /// Answers the browser until it closes the connection.
@@ -229,13 +234,13 @@ pub fn register() {
     });
 }
 
-fn manifest(program: &Path, who: &str, id: &str) -> String {
+fn manifest(program: &Path, who: &str, ids: &[&str]) -> String {
     serde_json::json!({
         "name": HOST,
         "description": "Glossa's desktop app: shares saved words with the browser extension",
         "path": program,
         "type": "stdio",
-        who: [id],
+        who: ids,
     })
     .to_string()
 }
@@ -257,8 +262,8 @@ fn try_register() -> Result<(), String> {
     let folder = folder()?.join("native-messaging");
     let chrome = folder.join("chrome.json");
     let firefox = folder.join("firefox.json");
-    write_if_changed(&chrome, &manifest(&program, "allowed_origins", CHROME_ORIGIN)).map_err(|e| e.to_string())?;
-    write_if_changed(&firefox, &manifest(&program, "allowed_extensions", FIREFOX_ID)).map_err(|e| e.to_string())?;
+    write_if_changed(&chrome, &manifest(&program, "allowed_origins", CHROME_ORIGINS)).map_err(|e| e.to_string())?;
+    write_if_changed(&firefox, &manifest(&program, "allowed_extensions", &[FIREFOX_ID])).map_err(|e| e.to_string())?;
     // Brave and Chromium look under Chrome's or their own name, depending on the version.
     let browsers = [
         ("Google\\Chrome", &chrome),
@@ -284,8 +289,8 @@ fn try_register() -> Result<(), String> {
 fn try_register() -> Result<(), String> {
     let program = std::env::current_exe().map_err(|e| e.to_string())?;
     let home = PathBuf::from(std::env::var_os("HOME").ok_or("there is no home folder")?);
-    let chrome = manifest(&program, "allowed_origins", CHROME_ORIGIN);
-    let firefox = manifest(&program, "allowed_extensions", FIREFOX_ID);
+    let chrome = manifest(&program, "allowed_origins", CHROME_ORIGINS);
+    let firefox = manifest(&program, "allowed_extensions", &[FIREFOX_ID]);
     let browsers = [
         (".config/google-chrome", "NativeMessagingHosts", &chrome),
         (".config/chromium", "NativeMessagingHosts", &chrome),
