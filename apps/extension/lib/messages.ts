@@ -99,7 +99,7 @@ const BEFORE_CONSENT: ReadonlySet<MessageType> = new Set<MessageType>(['openOpti
 /** Whether a message comes from a content script instead of one of Glossa's own pages. The browser fills in the sender. */
 export function fromWebPage(sender: unknown): boolean {
   const { tab, url } = sender as { tab?: unknown; url?: string };
-  return !!tab && !url?.startsWith(`${location.origin}/`);
+  return url ? !url.startsWith(`${location.origin}/`) : !!tab;
 }
 
 interface Envelope {
@@ -145,7 +145,7 @@ export function handleMessages(handlers: MessageHandlers, mayServePages: () => P
     const allowed = forPage && !BEFORE_CONSENT.has(message.type) ? mayServePages() : Promise.resolve(true);
     allowed.then((yes) => {
       if (!yes) throw new Error('Glossa hasn’t started yet. Open its settings.');
-      return handler(message.payload, (sender as { tab?: { id?: number } }).tab?.id);
+      return handler(message.payload, forPage ? (sender as { tab?: { id?: number } }).tab?.id : undefined);
     }).then(
       (data) => sendResponse({ ok: true, data } satisfies Reply),
       (reason: unknown) => {

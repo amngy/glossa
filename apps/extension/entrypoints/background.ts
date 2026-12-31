@@ -17,16 +17,16 @@ import { syncServerRules } from '@/lib/server-rules';
 import { getSecrets, getSettings, sealStoredSecrets, updateSecrets, updateSettings, watchSettings } from '@/lib/settings';
 import { originPattern } from '@/lib/permissions';
 import { spokenLanguageFor } from '@/lib/spoken-language';
-import { findDirectVideo, isYouTube, startByItself, startTranscribing, TAB_CAPTURE, usesLookAhead, youTubeVideo } from '@/lib/transcribe';
+import { findDirectVideo, isYouTube, startByItself, startTranscribing, TAB_CAPTURE, usesLookAhead, WHICH_VIDEO, youTubeVideo } from '@/lib/transcribe';
 import { syncVideoSites, watchVideoSites } from '@/lib/video-sites';
 import { translatorStatus } from '@/lib/translation-models';
 import { changeWords } from '@/lib/vocab-store';
 
 export default defineBackground(() => {
-  /** The tab whose audio is being transcribed. Lost if the browser restarts this worker; the popup then offers Start again. */
-  let asrTab: number | null = null;
-  /** The YouTube video transcribed there, if it's one. */
-  let asrVideo: string | null = null;
+  // Asked where the listening is done, since the browser may restart this worker meanwhile.
+  const listeningTab = () => askOffscreen<number | null>({ type: 'asr-status' });
+  /** Any tab without `tabId`. Not one that is still on `video`. */
+  const stopListening = (tabId?: number, video?: string | null) => void askOffscreen({ type: 'asr-stop', tabId, video }).catch(() => {});
   const companion = new CompanionSpeechModel();
   const dictionary = new WiktionaryDictionary();
   // Best effort: the browser may stop this worker when idle, which clears the cache.
@@ -47,7 +47,10 @@ export default defineBackground(() => {
 
   void sealStoredSecrets();
   void getSettings().then(syncServerRules);
-  watchSettings((settings) => void syncServerRules(settings));
+  watchSettings((settings) => {
+    void syncServerRules(settings);
+    if (!settings.enabled) stopListening();
+  });
 
   // Sites where subtitles for any video start on their own. Also re-checked when the
   // browser starts, and when the viewer grants or revokes a site in the browser's own settings.
@@ -73,7 +76,7 @@ export default defineBackground(() => {
     await browser.runtime.openOptionsPage();
   });
 
-  async function asrStart({ tabId, streamId, src, fromTab, language, pack, phrases }: MessageMap['asrStart']['request']): Promise<null> {
+  async function asrStart({ tabId, streamId, src, fromTab, language, pack, phrases }: MessageMap['asrStart']['request'], address?: string): Promise<null> {
     let notice: string | undefined;
     // Audio goes to the companion if it answers (tab audio only if it has a live engine); otherwise to the pack.
     if ((await getSettings()).companion) {
@@ -87,10 +90,9 @@ export default defineBackground(() => {
       }
     }
     const tab = await browser.tabs.get(tabId).catch(() => undefined);
-    asrVideo = youTubeVideo(tab?.url);
     // These requests carry the normal windows' cookies, so never for a private window.
     const cookies = !!src && !!tab?.url && !tab.incognito && new URL(src).origin === new URL(tab.url).origin;
-    await askOffscreen({ type: 'asr-start', tabId, streamId, src, cookies, fromTab, language, pack, notice, phrases });
+    await askOffscreen({ type: 'asr-start', tabId, streamId, src, cookies, fromTab, language, pack, notice, phrases, video: youTubeVideo(address ?? tab?.url) });
     return null;
   }
 
@@ -243,30 +245,30 @@ export default defineBackground(() => {
       return { spoken: true, pack: false };
     },
 
-    asrStart,
+    asrStart: (request) => asrStart(request),
     async asrAuto({ language, title, url }, tabId) {
       const settings = await getSettings();
       if (!settings.enabled || !settings.autoTranscribe || tabId === undefined) return 'off';
       // Not away from a video that's still playing in another tab.
-      if (asrTab !== null && asrTab !== tabId && (await browser.tabs.get(asrTab).catch(() => null))?.audible) return 'busy';
+      const other = await listeningTab();
+      if (other !== null && other !== tabId && (await browser.tabs.get(other).catch(() => null))?.audible) return 'busy';
       const spoken = language ?? (await spokenLanguageFor('https://www.youtube.com/', settings));
-      if (!(await startByItself({ tabId, title }, settings, spoken, asrStart))) return 'no-speech-pack';
       // Without a click on Glossa in the tab, the browser doesn't tell `asrStart` its address.
-      asrVideo = youTubeVideo(url);
-      return 'started';
+      const start = (request: MessageMap['asrStart']['request']) => asrStart(request, url);
+      return (await startByItself({ tabId, title }, settings, spoken, start)) ? 'started' : 'no-speech-pack';
     },
-    async asrHold({ hold }) {
-      await askOffscreen({ type: 'asr-hold', hold });
+    async asrHold({ hold }, tabId) {
+      await askOffscreen({ type: 'asr-hold', hold, tabId });
       return null;
     },
-    async asrStop() {
-      await askOffscreen({ type: 'asr-stop' });
+    async asrStop(_, tabId) {
+      await askOffscreen({ type: 'asr-stop', tabId });
       return null;
     },
     companionPing: () => companion.ping(),
     // Native messaging is only open to extension pages and this worker, not the offscreen document.
     companionTranscribe: ({ pcm, language }) => companion.transcribe(decodePcm(pcm), { language }),
-    asrStatus: async () => ({ tabId: asrTab }),
+    asrStatus: async () => ({ tabId: await listeningTab() }),
     async reopenTab({ tabId }) {
       // A copy first, so that closing the only tab doesn't close the window.
       await browser.tabs.duplicate(tabId);
@@ -279,7 +281,7 @@ export default defineBackground(() => {
   browser.commands?.onCommand.addListener(async (command, tab) => {
     if (command !== 'transcribe' || tab?.id === undefined) return;
     if ((await getConsent()) !== 'agreed') return void browser.runtime.openOptionsPage();
-    if (asrTab === tab.id) return void askOffscreen({ type: 'asr-stop' }).catch(() => {});
+    if ((await listeningTab()) === tab.id) return stopListening();
     const settings = await getSettings();
     // A video file is read ahead only if its server was granted before (from the popup); a shortcut can't ask.
     let directSrc = settings.lookAhead ? await findDirectVideo(tab) : null;
@@ -297,16 +299,16 @@ export default defineBackground(() => {
   });
 
   // The stream follows the tab to its next page, so stop listening when the tab leaves the video.
-  const stopIfListening = (tabId: number) => {
-    if (tabId === asrTab) void askOffscreen({ type: 'asr-stop' }).catch(() => {});
-  };
-  browser.tabs.onUpdated.addListener((tabId, change) => {
-    // YouTube rewrites a video's address while it plays, e.g. just after a click on it.
-    if (change.url && !(asrVideo && youTubeVideo(change.url) === asrVideo)) stopIfListening(tabId);
+  // YouTube rewrites a video's address while it plays, e.g. just after a click on it.
+  browser.tabs.onUpdated.addListener(async (tabId, change, tab) => {
+    if (change.url) return stopListening(tabId, youTubeVideo(change.url));
+    // The browser names no address where Glossa wasn't clicked and has no access. Glossa answers only on YouTube then.
+    if (!change.status || tab.url || (await listeningTab()) !== tabId) return;
+    stopListening(tabId, await browser.tabs.sendMessage(tabId, WHICH_VIDEO, { frameId: 0 }).catch(() => null));
   });
-  browser.tabs.onRemoved.addListener(stopIfListening);
+  browser.tabs.onRemoved.addListener((tabId) => stopListening(tabId));
   watchConsent((now) => {
-    if (now !== 'agreed') void askOffscreen({ type: 'asr-stop' }).catch(() => {});
+    if (now !== 'agreed') stopListening();
   });
 
   // Live tab audio from the offscreen document, which can't use native messaging: the first message
@@ -323,8 +325,6 @@ export default defineBackground(() => {
 
   // Recognised lines belong to the tab that was listened to.
   const passToTab = (message: AsrEnvelope) => {
-    if (message.event.kind === 'loading') asrTab = message.tabId;
-    else if (message.event.kind === 'stopped' || message.event.kind === 'error') asrTab = null;
     const { event } = message;
     const safe = event.kind === 'error' ? { ...message, event: { ...event, message: withoutFolders(event.message) } } : message;
     void browser.tabs.sendMessage(message.tabId, safe).catch(() => {});

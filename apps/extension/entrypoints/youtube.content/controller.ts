@@ -143,13 +143,6 @@ export class YouTubeController extends SubtitleController {
     this.ctx.addEventListener(document, 'visibilitychange', retryAuto);
     this.ctx.addEventListener(window, 'play' as keyof WindowEventMap, retryAuto, { capture: true });
 
-    // The background may not see that the tab leaves, and would keep the speech model loaded.
-    this.ctx.addEventListener(window, 'pagehide', () => {
-      if (!this.transcribing) return;
-      void sendMessage('asrStop', null).catch(() => {});
-      this.onAsrEvent({ kind: 'stopped', taken: true });
-    });
-
     this.ctx.onInvalidated(() => this.postToPage({ type: 'audio-tap', on: false }));
     this.injectPageStyles();
     this.onNavigate();

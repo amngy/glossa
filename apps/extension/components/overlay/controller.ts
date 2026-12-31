@@ -307,6 +307,12 @@ export abstract class SubtitleController {
     // Installed in the settings, in another tab.
     this.ctx.addEventListener(document, 'visibilitychange', () => !document.hidden && lookForReader());
     this.ctx.onInvalidated(() => this.stopPicture());
+    // The background may not see that the tab leaves, and would listen to the next site.
+    this.ctx.addEventListener(window, 'pagehide', () => {
+      if (!this.transcribing || window !== window.top) return;
+      void sendMessage('asrStop', null).catch(() => {});
+      this.onAsrEvent({ kind: 'stopped', taken: true });
+    });
     this.onStart();
     this.nextFrame();
   }
@@ -691,7 +697,7 @@ export abstract class SubtitleController {
 
   private async translateLive(text: string, clicked = false): Promise<unknown> {
     const { track, settings } = this.store.get();
-    if (!track || !this.hasTranslator() || settings.translationDisplay === 'hide' || baseLanguage(track.lang) === baseLanguage(settings.nativeLanguage)) {
+    if (!track || !settings.enabled || !this.hasTranslator() || settings.translationDisplay === 'hide' || baseLanguage(track.lang) === baseLanguage(settings.nativeLanguage)) {
       return;
     }
     const generation = this.liveGeneration;

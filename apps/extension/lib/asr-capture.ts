@@ -43,6 +43,8 @@ const DIRECT_BUFFER = -1;
 
 const MOST_BUFFERS = 4;
 
+const MOST_FAILURES = 3;
+
 /** One SourceBuffer's look-ahead audio, decoded and cut at pauses on its media timeline. */
 interface AheadStream {
   decoder: AudioDecoder;
@@ -130,6 +132,7 @@ export class AsrSession {
     this.emit({ kind: 'loading', message: notice ?? 'Loading the speech model…' });
     if (pack === COMPANION_HOST && streamId) this.openLive();
     if (streamId) await this.capture(streamId);
+    if (this.stopped) return;
     if (fromTab) this.emit({ kind: 'capture' });
     if (pack === COMPANION_HOST) {
       // The background worker already reached the companion, so its model is loaded.
@@ -178,6 +181,7 @@ export class AsrSession {
       audio: { mandatory: { chromeMediaSource: 'tab', chromeMediaSourceId: streamId } },
       video: false,
     } as unknown as MediaStreamConstraints);
+    if (this.stopped) return stream.getTracks().forEach((track) => track.stop());
     this.streams = stream;
     stream.getAudioTracks()[0]?.addEventListener('ended', () => this.stop());
 
@@ -186,6 +190,7 @@ export class AsrSession {
     const analysis = new AudioContext({ sampleRate: SAMPLE_RATE });
     this.contexts = [playback, analysis];
     await analysis.audioWorklet.addModule(browser.runtime.getURL('/asr-worklet.js'));
+    if (this.stopped) return;
     const capture = new AudioWorkletNode(analysis, 'glossa-capture');
     const mute = analysis.createGain();
     mute.gain.value = 0;
@@ -413,6 +418,8 @@ export class AsrSession {
   }
 
   private ready = false;
+  /** Pieces in a row that the model failed at. */
+  private failed = 0;
 
   private onReply(reply: AsrWorkerReply): void {
     if (this.stopped) return;
@@ -423,16 +430,18 @@ export class AsrSession {
       return;
     }
     if (reply.type === 'error') {
-      if (reply.id === undefined) this.fail(reply.message);
+      // One piece that fails is a line less. An error would look like the end, while the tab is still listened to.
+      if (reply.id === undefined || ++this.failed === MOST_FAILURES) this.fail(reply.message);
       else {
         this.waiting.delete(reply.id);
         this.busy = false;
-        this.emit({ kind: 'error', message: reply.message });
+        console.warn('Glossa: a piece of sound wasn’t recognised.', reply.message);
         this.pump();
         this.reportCoverage();
       }
       return;
     }
+    this.failed = 0;
     const now = performance.now();
     this.roundTook = now - this.roundStart;
     // Guessing keeps the processor busy half of the time at most.

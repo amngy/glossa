@@ -1,5 +1,6 @@
 import { disneyPlaylistUrl } from '@glossa/core';
 import { defineContentScript } from '#imports';
+import { inForeignMessage } from '@/lib/foreign-message';
 import { markLateHook } from '@/lib/late-hook';
 import { DISNEY_FROM_PAGE, DISNEY_TO_PAGE, type DisneyFromPageMessage, type DisneyToPageMessage } from '@/lib/disney-plus-bridge';
 
@@ -70,7 +71,7 @@ export default defineContentScript({
     const see = (value: unknown): void => {
       try {
         const url = disneyPlaylistUrl(value);
-        if (!url || url === playlist) return;
+        if (!url || inForeignMessage() || url === playlist) return;
         playlist = url;
         send({ source: DISNEY_FROM_PAGE, type: 'playlist', url });
       } catch {

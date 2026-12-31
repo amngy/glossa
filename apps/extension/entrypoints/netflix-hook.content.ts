@@ -1,5 +1,6 @@
 import { addNetflixWebVtt, mentionsNetflixProfiles, netflixLoadedUrls, netflixTextTracks, netflixTrack, type NetflixTextTrack } from '@glossa/core';
 import { defineContentScript } from '#imports';
+import { inForeignMessage } from '@/lib/foreign-message';
 import { NETFLIX_FROM_PAGE, NETFLIX_TO_PAGE, type NetflixToPageMessage, type NetflixTracksMessage } from '@/lib/netflix-bridge';
 
 /** How long Netflix's player may take to load a subtitle track Glossa asked it for. */
@@ -94,7 +95,7 @@ export default defineContentScript({
       const value = originalParse.apply(this, args);
       try {
         const movieId: unknown = value?.result?.movieId;
-        const manifest = movieId ? netflixTextTracks(value, tracksByMovie.get(String(movieId))) : null;
+        const manifest = movieId && !inForeignMessage() ? netflixTextTracks(value, tracksByMovie.get(String(movieId))) : null;
         if (manifest) {
           tracksByMovie.set(manifest.movie, manifest.tracks);
           check();

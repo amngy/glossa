@@ -43,6 +43,8 @@ export function youTubeVideo(url: string | undefined): string | null {
 
 /** Answered by Glossa on a YouTube page, so that one without it can be told apart. */
 export const PING = { glossaPing: true } as const;
+/** Answered there with `youTubeVideo` of the page's address, which the browser may not tell the background. */
+export const WHICH_VIDEO = { glossaVideo: true } as const;
 
 /**
  * A YouTube tab that was open while Glossa was installed, updated or reloaded has none of it, and what is sent

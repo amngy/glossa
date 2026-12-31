@@ -10,15 +10,16 @@ import { loadOverlayFontFor, loadStyleFont } from '@/lib/overlay-font';
 import { onlyFromViewer, OVERLAY_MODE, OVERLAY_NAME } from '@/lib/overlay-root';
 import { getSettings } from '@/lib/settings';
 import { createStore } from '@/lib/store';
-import { PING } from '@/lib/transcribe';
+import { PING, WHICH_VIDEO, youTubeVideo } from '@/lib/transcribe';
 import { YouTubeController } from './controller';
 
 export default defineContentScript({
   matches: ['*://www.youtube.com/*', '*://m.youtube.com/*'],
   cssInjectionMode: 'ui',
   async main(ctx) {
-    const onPing = (message: unknown, _sender: unknown, sendResponse: (answer: boolean) => void) => {
+    const onPing = (message: unknown, _sender: unknown, sendResponse: (answer: boolean | string | null) => void) => {
       if ((message as Partial<typeof PING> | null)?.glossaPing) sendResponse(true);
+      if ((message as Partial<typeof WHICH_VIDEO> | null)?.glossaVideo) sendResponse(youTubeVideo(location.href));
     };
     browser.runtime.onMessage.addListener(onPing);
     ctx.onInvalidated(() => browser.runtime.onMessage.removeListener(onPing));

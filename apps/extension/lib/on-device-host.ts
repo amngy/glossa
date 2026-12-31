@@ -50,6 +50,8 @@ async function askLlm(request: OffscreenRequest): Promise<unknown> {
 let asr: AsrSession | ChromeSpeechSession | null = null;
 /** Counts starts and stops, so that a start still waiting for the weights notices a later one. */
 let turn = 0;
+/** The tab that is listened to, from the moment that's asked for, and the YouTube video in it. */
+let listening: { tabId: number; video: string | null } | null = null;
 /** The voice detector's weights, which ship inside the extension (scripts/fetch-model-libs.mjs downloads them for the build). */
 let voice: Promise<ArrayBuffer> | undefined;
 
@@ -57,20 +59,23 @@ function voiceWeights(): Promise<ArrayBuffer> {
   return (voice ??= fetch(new URL('/vad/silero_vad_16k.safetensors', location.href)).then((response) => response.arrayBuffer()));
 }
 
-async function startAsr({ tabId, streamId, src, cookies, fromTab, language, pack, notice, phrases }: Extract<AsrRequest, { type: 'asr-start' }>, tell: (message: AsrEnvelope) => void): Promise<void> {
+async function startAsr({ tabId, streamId, src, cookies, fromTab, language, pack, notice, phrases, video }: Extract<AsrRequest, { type: 'asr-start' }>, tell: (message: AsrEnvelope) => void): Promise<void> {
   const mine = ++turn;
+  listening = { tabId, video: video ?? null };
   const weights = await voiceWeights();
   if (mine !== turn) return;
   asr?.stop(asr.tabId !== tabId);
   const emit = (event: AsrEvent) => tell({ glossaAsr: true, tabId, event });
   const onEnd = () => {
     if (asr === session) asr = null;
+    if (mine === turn) listening = null;
   };
   // Look-ahead feeds decoded audio, which only the Whisper session takes.
   const session = pack === CHROME_SPEECH && (streamId || fromTab) ? new ChromeSpeechSession(tabId, emit, onEnd) : new AsrSession(tabId, emit, onEnd, weights);
   asr = session;
   (session instanceof ChromeSpeechSession ? session.start(streamId, language, phrases) : session.start({ streamId, src, cookies, fromTab, language, pack, notice })).catch(
     (error: unknown) => {
+      if (asr !== session) return; // stopped while it was starting
       emit({ kind: 'error', message: error instanceof Error ? error.message : String(error) });
       session.stop();
     },
@@ -100,10 +105,15 @@ export async function runOnDevice(request: OffscreenMessage, tell: (message: Asr
       await startAsr(request, tell);
       return null;
     case 'asr-hold':
-      if (asr) asr.hold = request.hold;
+      if (asr && (request.tabId ?? asr.tabId) === asr.tabId) asr.hold = request.hold;
       return null;
+    case 'asr-status':
+      return listening?.tabId ?? null;
     case 'asr-stop':
+      if (listening && request.tabId !== undefined && request.tabId !== listening.tabId) return null;
+      if (listening && request.video && request.video === listening.video) return null;
       turn++;
+      listening = null;
       asr?.stop();
       return null;
     default:
