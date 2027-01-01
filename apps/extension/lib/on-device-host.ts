@@ -60,7 +60,7 @@ function voiceWeights(): Promise<ArrayBuffer> {
   return (voice ??= fetch(new URL('/vad/silero_vad_16k.safetensors', location.href)).then((response) => response.arrayBuffer()));
 }
 
-async function startAsr({ tabId, streamId, src, cookies, fromTab, language, pack, phrases, video }: Extract<AsrRequest, { type: 'asr-start' }>, tell: (message: AsrEnvelope) => void): Promise<void> {
+async function startAsr({ tabId, source, language, pack, phrases, video }: Extract<AsrRequest, { type: 'asr-start' }>, tell: (message: AsrEnvelope) => void): Promise<void> {
   const mine = ++turn;
   listening = { tabId, video: video ?? null };
   const weights = await voiceWeights();
@@ -71,16 +71,13 @@ async function startAsr({ tabId, streamId, src, cookies, fromTab, language, pack
     if (asr === session) asr = null;
     if (mine === turn) listening = null;
   };
-  // Look-ahead feeds decoded audio, which only the Whisper session takes.
-  const session = pack === CHROME_SPEECH && (streamId || fromTab) ? new ChromeSpeechSession(tabId, emit, onEnd) : new AsrSession(tabId, emit, onEnd, weights);
+  const session = pack === CHROME_SPEECH ? new ChromeSpeechSession(tabId, emit, onEnd) : new AsrSession(tabId, emit, onEnd, weights);
   asr = session;
-  (session instanceof ChromeSpeechSession ? session.start(streamId, language, phrases) : session.start({ streamId, src, cookies, fromTab, language, pack })).catch(
-    (error: unknown) => {
-      if (asr !== session) return; // stopped while it was starting
-      emit({ kind: 'error', message: errorMessage(error) });
-      session.stop();
-    },
-  );
+  (session instanceof ChromeSpeechSession ? session.start(source, language, phrases) : session.start(source, language, pack)).catch((error: unknown) => {
+    if (asr !== session) return; // stopped while it was starting
+    emit({ kind: 'error', message: errorMessage(error) });
+    session.stop();
+  });
 }
 
 /** Audio and times that come straight from the tab's content script, in order; only the tab being transcribed is heard. */

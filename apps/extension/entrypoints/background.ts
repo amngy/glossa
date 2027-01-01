@@ -69,11 +69,13 @@ export default defineBackground(() => {
     await browser.runtime.openOptionsPage();
   });
 
-  async function asrStart({ tabId, streamId, src, fromTab, language, pack, phrases }: MessageMap['asrStart']['request'], address?: string): Promise<null> {
+  async function asrStart({ tabId, source, language, pack, phrases }: MessageMap['asrStart']['request'], address?: string): Promise<null> {
     const tab = await browser.tabs.get(tabId).catch(() => undefined);
-    // These requests carry the normal windows' cookies, so never for a private window.
-    const cookies = !!src && !!tab?.url && !tab.incognito && new URL(src).origin === new URL(tab.url).origin;
-    await askOffscreen({ type: 'asr-start', tabId, streamId, src, cookies, fromTab, language, pack, phrases, video: youTubeVideo(address ?? tab?.url) });
+    if (source.from === 'file') {
+      // These requests carry the normal windows' cookies, so never for a private window.
+      source = { ...source, cookies: !!tab?.url && !tab.incognito && new URL(source.src).origin === new URL(tab.url).origin };
+    }
+    await askOffscreen({ type: 'asr-start', tabId, source, language, pack, phrases, video: youTubeVideo(address ?? tab?.url) });
     return null;
   }
 

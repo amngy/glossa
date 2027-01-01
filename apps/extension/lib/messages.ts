@@ -1,7 +1,7 @@
 import { errorMessage } from '@glossa/core';
 import { browser } from '#imports';
 import type { DictionaryEntry, ExplainRequest, FoundRow, GlossRequest, LinesRequest, AnswerRequest, VideoAnswer, ReadingToken, TranslationRequest, WordChange } from '@glossa/core';
-import type { AsrStatus } from './asr';
+import type { AsrStatus, AudioSource } from './asr';
 import type { OnDeviceStatus } from './on-device';
 import type { Secrets } from './settings';
 import type { TranslatorStatus } from './translation-models';
@@ -62,13 +62,8 @@ export interface MessageMap {
   speak: { request: { text: string; lang: string; slow?: boolean }; response: { spoken: boolean; pack: boolean; offline?: boolean } };
   /** Does nothing. Firefox unloads the background page, and the offline voice with it, after half a minute without messages. */
   keepVoice: { request: Record<string, never>; response: null };
-  /**
-   * Starts recognising the speech in a tab's audio. `streamId` comes from tabCapture.getMediaStreamId;
-   * without it, the YouTube page sends the audio its player has buffered (look-ahead), or, with `src`,
-   * the offscreen document reads the audio of that video file ahead of the playhead, or, with `fromTab`, the page
-   * captures its video's sound.
-   */
-  asrStart: { request: { tabId: number; streamId?: string; src?: string; fromTab?: boolean; language: string; pack: string; phrases?: string[] }; response: null };
+  /** Starts recognising the speech in a tab. */
+  asrStart: { request: { tabId: number; source: AudioSource; language: string; pack: string; phrases?: string[] }; response: null };
   /**
    * From a YouTube page: transcribe it without being asked (`autoTranscribe`), in `language` or else the one last picked.
    * `no-speech-pack`: nothing here knows the language. `busy`: another tab that's playing is being transcribed.

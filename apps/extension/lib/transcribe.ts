@@ -1,5 +1,6 @@
 import { browser, type Browser } from '#imports';
 import { speechPhrases } from '@glossa/core';
+import type { AudioSource } from './asr';
 import { CHROME_SPEECH } from './chrome-speech';
 import { sendMessage, type MessageMap } from './messages';
 import { installedSpeechPack } from './packs';
@@ -101,8 +102,8 @@ export async function findDirectVideo(tab: Browser.tabs.Tab): Promise<string | n
 /**
  * Starts transcribing a tab, starting Glossa's overlay there first if needed. Only right after the viewer
  * clicked Glossa's button or pressed its shortcut: tab capture needs that. Tab capture's permission must
- * already be granted, except on YouTube or with look-ahead. With `directSrc`, access to that file's server must be. The background worker passes its own `asrStart`, since it
- * can't message itself.
+ * already be granted, except on YouTube or with look-ahead. With `directSrc`, access to that file's server must be.
+ * The background worker passes its own `asrStart`, since it can't message itself.
  */
 export async function startTranscribing(
   tab: Browser.tabs.Tab,
@@ -119,19 +120,19 @@ export async function startTranscribing(
   if (usesLookAhead(tab, settings, directSrc) && pack) {
     if (directSrc) {
       await startOnTab(tabId);
-      await asrStart({ tabId, src: directSrc, language, pack });
-    } else await asrStart({ tabId, language, pack });
+      await asrStart({ tabId, source: { from: 'file', src: directSrc }, language, pack });
+    } else await asrStart({ tabId, source: { from: 'player' }, language, pack });
     return;
   }
   if (import.meta.env.FIREFOX) {
     // No tab capture: the page's own copy of Glossa hears the video.
     if (!isYouTube(tab.url)) await startOnTab(tabId);
-    await asrStart({ tabId, fromTab: true, language, pack: pack ?? '' });
+    await asrStart({ tabId, source: { from: 'page' }, language, pack: pack ?? '' });
     return;
   }
-  let streamId: string | undefined;
+  let source: AudioSource = { from: 'page' };
   try {
-    streamId = await tabStream(tabId);
+    source = { from: 'tab', streamId: await tabStream(tabId) };
   } catch (error) {
     // On YouTube, the page's own copy of Glossa can hear the video, with no permission and no need to open the tab again.
     if (!isYouTube(tab.url)) throw error;
@@ -139,7 +140,7 @@ export async function startTranscribing(
   // Other sites need Glossa's overlay started first.
   if (!isYouTube(tab.url)) await startOnTab(tabId);
   const phrases = settings.chromeSpeech ? speechPhrases(tab.title, await getVocab(), language) : undefined;
-  await asrStart({ tabId, streamId, fromTab: !streamId, language, pack: (settings.chromeSpeech ? CHROME_SPEECH : pack) ?? '', phrases });
+  await asrStart({ tabId, source, language, pack: (settings.chromeSpeech ? CHROME_SPEECH : pack) ?? '', phrases });
 }
 
 /**
@@ -155,12 +156,12 @@ export async function startByItself(
 ): Promise<boolean> {
   const pack = (await installedSpeechPack(language))?.id;
   if (settings.lookAhead && pack) {
-    await asrStart({ tabId, language, pack });
+    await asrStart({ tabId, source: { from: 'player' }, language, pack });
     return true;
   }
   const chrome = !import.meta.env.FIREFOX && settings.chromeSpeech;
   if (!pack && !chrome) return false;
   const phrases = chrome ? speechPhrases(title, await getVocab(), language) : undefined;
-  await asrStart({ tabId, fromTab: true, language, pack: (chrome ? CHROME_SPEECH : pack) ?? '', phrases });
+  await asrStart({ tabId, source: { from: 'page' }, language, pack: (chrome ? CHROME_SPEECH : pack) ?? '', phrases });
   return true;
 }

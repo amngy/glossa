@@ -1,5 +1,5 @@
 import { decodePcm, errorMessage, localSpeechTag, LongLine, spokenText, startLocalOnly, type SpokenLine } from '@glossa/core';
-import type { AsrEvent, PageAudio } from './asr';
+import type { AsrEvent, AudioSource, PageAudio } from './asr';
 
 /**
  * Speech recognition with Chrome's own on-device engine (Chrome 139+), for people who don't want to
@@ -83,8 +83,8 @@ export class ChromeSpeechSession {
     private readonly onEnd: () => void,
   ) {}
 
-  /** Without `streamId`, the page sends its video's sound (`hear`). */
-  async start(streamId: string | undefined, language: string, phrases: string[] = []): Promise<void> {
+  /** Hears only sound as it plays: from the tab, or sent by the page (`hear`). */
+  async start(source: AudioSource, language: string, phrases: string[] = []): Promise<void> {
     const tag = localSpeechTag(language);
     if (!tag) throw new Error('Chrome’s on-device speech recognition doesn’t cover this language.');
     this.emit({ kind: 'loading', message: 'Starting Chrome’s speech recognition…' });
@@ -96,7 +96,7 @@ export class ChromeSpeechSession {
           : 'Download this language’s speech pack in Glossa’s settings first.',
       );
     }
-    const stream = streamId ? await this.captureTab(streamId) : this.openPageStream();
+    const stream = source.from === 'tab' ? await this.captureTab(source.streamId) : this.openPageStream();
     if (this.stopped) return stream.getTracks().forEach((track) => track.stop());
     this.stream = stream;
     const track = stream.getAudioTracks()[0];
