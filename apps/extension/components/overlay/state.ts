@@ -103,6 +103,11 @@ export interface OverlayState {
   error?: string;
   /** Shown in the toolbar in place of the status, e.g. while speech is being recognised. */
   notice?: string;
+  /**
+   * A download for the language heard in the video. `rough`: lines are written already, with the small pack. Null:
+   * Glossa couldn't tell the language, so the viewer picks it.
+   */
+  speechOffer?: { language: string; sizeMB: number; rough: boolean } | { language: null; rough?: undefined };
   /** Why there are no subtitles and what helps, if the site's integration knows; shown with `no-subtitles`. */
   noSubtitlesHint?: string;
   /** Subtitle tracks the site offers for the current video. */

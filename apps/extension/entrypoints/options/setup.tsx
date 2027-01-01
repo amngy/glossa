@@ -100,9 +100,8 @@ export function Setup({ settings, secrets, firstRun, change, changeSecret, leave
 
   const language = draft.usualLanguage;
   const oftenNot = answers.subtitles === 'often-not';
-  const items = useBundle({ language, native: draft.nativeLanguage, slow: draft.slowComputer, builtIn: draft.translator === 'browser' });
-  // Without a language, there's only something to fetch if videos often have no subtitles.
-  const shown = language || oftenNot ? items : [];
+  // Videos that often have no subtitles are listened to, and their language is heard first.
+  const shown = useBundle({ language, finder: oftenNot, native: draft.nativeLanguage, slow: draft.slowComputer, builtIn: draft.translator === 'browser' });
   // Speech for videos that usually have subtitles is offered, not ticked.
   const unticked = skipped ?? new Set(answers.subtitles === 'usually' ? ['speech'] : []);
   const wanted = shown.filter((item) => canDownload(item) && !unticked.has(item.id));

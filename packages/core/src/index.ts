@@ -24,6 +24,7 @@ export { romajiSpans } from './text/romaji';
 
 export { LineQueue, type LineQueueOptions } from './subtitles/line-queue';
 export { isPartOfSentence } from './subtitles/split-sentence';
+export { LanguageFinder, likeliestLanguage } from './asr/language-finder';
 export { learnerDelayTarget, LiveLine, translatablePart, type LiveText } from './asr/live';
 export { endsSentence, joinRows, joinSentences, joinSpokenLines, joinText, lineLength, lineLimits, startsSpeaker, unfinished, type SentenceOptions } from './asr/sentences';
 export {

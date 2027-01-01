@@ -30,7 +30,7 @@ const PAGES = [
 ] as const;
 type PageId = (typeof PAGES)[number]['id'];
 
-/** Where the hash leads: a page, a part of one, the setup, or one language's downloads (`#get?from=ja`). */
+/** Where the hash leads: a page, a part of one, the setup, or one download: a language's (`#get?from=ja`) or the finder's. */
 interface Route {
   page: PageId | 'setup' | 'get';
   target: Target;
@@ -55,7 +55,7 @@ const LINKS: Record<string, [PageId, Target]> = {
 function routeFromHash(): Route {
   const [name = '', query] = location.hash.slice(1).split('?');
   const from = new URLSearchParams(query).get('from') ?? '';
-  if (name === 'setup' || (name === 'get' && from)) return { page: name, target: '', from };
+  if (name === 'setup' || name === 'get') return { page: name, target: '', from };
   // A link for a missing language leads to its download.
   if (from) return { page: 'glossa', target: 'downloads', from };
   const [page, target] = LINKS[name] ?? [PAGES.find((one) => one.id === name)?.id ?? 'glossa', ''];
@@ -150,9 +150,7 @@ function Options() {
           <Setup settings={settings} secrets={secrets} firstRun={firstRun.current} change={change} changeSecret={changeSecret} leave={leaveSetup} />
         ) : (
           <main class="setup">
-            <h1>
-              {languageName(route.from)}, shown in {languageName(settings.nativeLanguage)}
-            </h1>
+            <h1>{route.from ? `${languageName(route.from)}, shown in ${languageName(settings.nativeLanguage)}` : 'Hear which language is spoken'}</h1>
             <LanguageDownloads
               language={route.from}
               native={settings.nativeLanguage}

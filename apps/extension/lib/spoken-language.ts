@@ -2,7 +2,10 @@ import { storage } from '#imports';
 import { baseLanguage, languageName } from '@glossa/core';
 import type { Settings } from './settings';
 
-/** The spoken language last picked on each site, by host. Apart from Settings, like the video sites. */
+/**
+ * The spoken language last picked on each site, by host. Empty: Glossa finds it by listening, whatever Settings say.
+ * Apart from Settings, like the video sites.
+ */
 const spokenLanguages = storage.defineItem<Record<string, string>>('local:spokenLanguages', { fallback: {} });
 
 /** Sites whose subtitle list doesn't say which language is spoken, so Glossa loads the one picked in the popup. */
@@ -20,14 +23,14 @@ export function needsSpokenLanguage(url: string | undefined): boolean {
   return LISTED_BY_LANGUAGE.test(host(url));
 }
 
-/** The language spoken on this page: the one last picked on its site, else the last one picked anywhere, else the one named in the setup. */
+/** The language spoken on this page: the one last picked on its site, else the one in Settings. Empty: listen for it. */
 export async function spokenLanguageFor(url: string | undefined, settings: Settings): Promise<string> {
-  return (
-    (await spokenLanguages.getValue())[host(url)] ||
-    settings.spokenLanguage ||
-    settings.usualLanguage ||
-    (baseLanguage(settings.nativeLanguage) === 'ja' ? 'en' : 'ja')
-  );
+  return (await spokenLanguages.getValue())[host(url)] ?? settings.spokenLanguage;
+}
+
+/** The same where nothing can be heard first, so that there has to be one: at last the one named in the setup. */
+export async function likelySpokenLanguage(url: string | undefined, settings: Settings): Promise<string> {
+  return (await spokenLanguageFor(url, settings)) || settings.spokenLanguage || settings.usualLanguage || (baseLanguage(settings.nativeLanguage) === 'ja' ? 'en' : 'ja');
 }
 
 export async function rememberSpokenLanguage(url: string | undefined, language: string): Promise<void> {

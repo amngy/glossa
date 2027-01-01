@@ -1,8 +1,8 @@
 import { browser } from '#imports';
 import { apiLanguage, BrowserTranslator, isBrowserTranslatorSupported, languageName } from '@glossa/core';
 import { useEffect, useState } from 'preact/hooks';
-import { LANGUAGE_FINDER, readingsPackFor, speechPackFor } from '@/lib/bundles';
-import { JAPANESE_READINGS, type Pack } from '@/lib/packs';
+import { readingsPackFor, speechPackFor } from '@/lib/bundles';
+import { JAPANESE_READINGS, LANGUAGE_FINDER, type Pack } from '@/lib/packs';
 import { needsTranslation } from '@/lib/setup';
 import { rememberDownload } from '@/lib/setup-state';
 import { TRANSLATION_MODEL_ORIGINS, translatorStatus } from '@/lib/translation-models';
@@ -14,7 +14,7 @@ import { startTranslatorDownload, TRANSLATOR_DOWNLOAD } from './translator';
 /** The downloads one language needs, shown together and fetched with one click. */
 
 export interface Item {
-  id: 'speech' | 'translator' | 'readings';
+  id: 'finder' | 'speech' | 'translator' | 'readings';
   /** The language it's for, if one. */
   language: string;
   label: string;
@@ -67,7 +67,10 @@ function useTranslator(from: string, to: string, wanted: boolean): TranslatorSta
 }
 
 export interface BundleOptions {
+  /** Empty for none: then just what finds the language. */
   language: string;
+  /** Also what hears the language, so that a video in another one is noticed. */
+  finder?: boolean;
   native: string;
   /** Suggest the small speech pack. */
   slow: boolean;
@@ -75,9 +78,10 @@ export interface BundleOptions {
   builtIn: boolean;
 }
 
-/** What `language` needs. Without one, just what finds the language. */
-export function useBundle({ language, native, slow, builtIn }: BundleOptions): Item[] {
-  const speech = language ? speechPackFor(language, slow) : LANGUAGE_FINDER;
+/** What `language` needs. */
+export function useBundle({ language, finder = !language, native, slow, builtIn }: BundleOptions): Item[] {
+  const speech = speechPackFor(language, slow);
+  const finderInstalled = usePackInstalled(LANGUAGE_FINDER);
   const readings = language ? readingsPackFor(language) : undefined;
   const speechInstalled = usePackInstalled(speech);
   // An earlier version of the pack does the job until it's updated.
@@ -86,29 +90,19 @@ export function useBundle({ language, native, slow, builtIn }: BundleOptions): I
   const translate = builtIn && needsTranslation(language, native);
   const translator = useTranslator(language, native, translate);
 
-  const items: Item[] = [
-    language
-      ? {
-          id: 'speech',
-          language,
-          label: 'Speech',
-          title: speech.languages ? `Best pack for ${languageName(language)}` : `Small pack for ${languageName(language)}`,
-          note: speech.languages ? 'Writes subtitles from the sound, on this computer.' : 'Writes subtitles from the sound, on this computer. The small pack makes more mistakes.',
-          mb: speech.sizeMB,
-          installed: speechInstalled || olderInstalled,
-          pack: speech,
-        }
-      : {
-          id: 'speech',
-          language: '',
-          label: 'Language finder',
-          title: 'Listens to the first seconds',
-          note: 'Also writes rough subtitles in nearly every language, on this computer.',
-          mb: speech.sizeMB,
-          installed: speechInstalled,
-          pack: speech,
-        },
-  ];
+  const items: Item[] = [];
+  if (language) {
+    items.push({
+      id: 'speech',
+      language,
+      label: 'Speech',
+      title: speech.languages ? `Best pack for ${languageName(language)}` : `Small pack for ${languageName(language)}`,
+      note: speech.languages ? 'Writes subtitles from the sound, on this computer.' : 'Writes subtitles from the sound, on this computer. The small pack makes more mistakes.',
+      mb: speech.sizeMB,
+      installed: speechInstalled || olderInstalled,
+      pack: speech,
+    });
+  }
   if (translate) {
     const japanese = apiLanguage(language) === 'ja';
     const missing = !import.meta.env.FIREFOX && !isBrowserTranslatorSupported();
@@ -140,6 +134,18 @@ export function useBundle({ language, native, slow, builtIn }: BundleOptions): I
       mb: readings.sizeMB,
       installed: readingsInstalled,
       pack: readings,
+    });
+  }
+  if (finder) {
+    items.push({
+      id: 'finder',
+      language: '',
+      label: 'Language finder',
+      title: 'Hears which language is spoken',
+      note: 'Listens for a few seconds, on this computer, so you don’t have to pick the language.',
+      mb: LANGUAGE_FINDER.sizeMB,
+      installed: finderInstalled,
+      pack: LANGUAGE_FINDER,
     });
   }
   return items;

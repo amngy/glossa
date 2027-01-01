@@ -274,7 +274,7 @@ export class YouTubeController extends SubtitleController {
   private onProtectedAudio(videoId: string): void {
     if (this.protectedVideo === videoId) return;
     this.protectedVideo = videoId;
-    if (this.transcribing && this.recognisingAhead) this.useCaptionsInstead();
+    if (this.transcribing && (this.recognisingAhead || this.findingAhead)) this.useCaptionsInstead();
   }
 
   private useCaptionsInstead(): void {
@@ -292,6 +292,12 @@ export class YouTubeController extends SubtitleController {
   /** Straight to the offscreen document, which only takes it while it transcribes this tab. */
   private sendAhead(audio: AheadAudio): void {
     void browser.runtime.sendMessage({ ...audio, playhead: this.video?.currentTime } satisfies AheadAudio).catch(() => {});
+  }
+
+  /** The language that YouTube's captions say is spoken, or null. */
+  captionLanguage(): string | null {
+    const automatic = automaticTrack(this.captionTracks, this.originalLanguage);
+    return automatic ? baseLanguage(automatic.languageCode) : null;
   }
 
   private onTracks(videoId: string | null, tracks: CaptionTrackInfo[], original: string | undefined): void {
@@ -394,6 +400,14 @@ export class YouTubeController extends SubtitleController {
     if (!track || !this.fileTrack) return;
     this.fileTrack = { ...track, lang };
     this.useFile();
+  }
+
+  protected override onFinding(ahead: boolean): void {
+    if (!ahead) return;
+    if (this.protectedVideo === this.videoId) return this.useCaptionsInstead();
+    this.postToPage({ type: 'audio-tap', on: true });
+    this.sendingAhead = true;
+    this.keptAudio.restart();
   }
 
   protected override onTranscriptionStart(): void {

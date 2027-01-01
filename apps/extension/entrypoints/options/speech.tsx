@@ -34,7 +34,7 @@ export function SpeechSettings({ settings, change }: { settings: Settings; chang
   return (
     <Section title="Videos without subtitles">
       <Field label="Language spoken in the videos">
-        <LanguagePicker label="Language spoken in the videos" value={language} onPick={(spokenLanguage) => change({ spokenLanguage })} />
+        <LanguagePicker label="Language spoken in the videos" value={language} onPick={(spokenLanguage) => change({ spokenLanguage })} detect />
       </Field>
       <Switch
         label="Write lines before they’re spoken (experimental)"

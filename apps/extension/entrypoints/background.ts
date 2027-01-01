@@ -1,5 +1,5 @@
 import { browser, defineBackground } from '#imports';
-import { baseLanguage, BrowserLanguageModel, chineseReadings, DeepLTranslator, errorMessage, packVoiceInput, toBase64 } from '@glossa/core';
+import { baseLanguage, BrowserLanguageModel, chineseReadings, COMMON_LANGUAGES, DeepLTranslator, errorMessage, packVoiceInput, toBase64 } from '@glossa/core';
 import { createAi } from '@/lib/ai';
 import { spend } from '@/lib/budget';
 import { applyUpdate, updateWaiting } from '@/lib/app-update';
@@ -16,8 +16,8 @@ import { syncServerRules } from '@/lib/server-rules';
 import { setupPending } from '@/lib/setup-state';
 import { getSecrets, getSettings, sealStoredSecrets, updateSecrets, updateSettings, watchSettings } from '@/lib/settings';
 import { originPattern } from '@/lib/permissions';
-import { spokenLanguageFor } from '@/lib/spoken-language';
-import { findDirectVideo, isYouTube, startByItself, startTranscribing, TAB_CAPTURE, usesLookAhead, WHICH_VIDEO, youTubeVideo } from '@/lib/transcribe';
+import { likelySpokenLanguage, spokenLanguageFor } from '@/lib/spoken-language';
+import { captionLanguage, findDirectVideo, findsLanguage, isYouTube, startByItself, startTranscribing, TAB_CAPTURE, usesLookAhead, WHICH_VIDEO, youTubeVideo } from '@/lib/transcribe';
 import { syncVideoSites, watchVideoSites } from '@/lib/video-sites';
 import { translatorStatus } from '@/lib/translation-models';
 import { changeWords } from '@/lib/vocab-store';
@@ -71,13 +71,13 @@ export default defineBackground(() => {
     await browser.runtime.openOptionsPage();
   });
 
-  async function asrStart({ tabId, source, language, pack, phrases }: MessageMap['asrStart']['request'], address?: string): Promise<null> {
+  async function asrStart({ tabId, source, language, pack, unwanted, phrases }: MessageMap['asrStart']['request'], address?: string): Promise<null> {
     const tab = await browser.tabs.get(tabId).catch(() => undefined);
     if (source.from === 'file') {
       // These requests carry the normal windows' cookies, so never for a private window.
       source = { ...source, cookies: !!tab?.url && !tab.incognito && new URL(source.src).origin === new URL(tab.url).origin };
     }
-    await askOffscreen({ type: 'asr-start', tabId, source, language, pack, phrases, video: youTubeVideo(address ?? tab?.url) });
+    await askOffscreen({ type: 'asr-start', tabId, source, language, pack, unwanted, phrases, video: youTubeVideo(address ?? tab?.url) });
     return null;
   }
 
@@ -157,13 +157,20 @@ export default defineBackground(() => {
       // Not away from a video that's still playing in another tab.
       const other = await listeningTab();
       if (other !== null && other !== tabId && (await browser.tabs.get(other).catch(() => null))?.audible) return 'busy';
-      const spoken = language ?? (await spokenLanguageFor('https://www.youtube.com/', settings));
+      const site = 'https://www.youtube.com/';
+      const picked = language ?? (await spokenLanguageFor(site, settings));
+      const spoken = picked || (await findsLanguage(settings)) ? picked : await likelySpokenLanguage(site, settings);
       // Without a click on Glossa in the tab, the browser doesn't tell `asrStart` its address.
       const start = (request: MessageMap['asrStart']['request']) => asrStart(request, url);
       return (await startByItself({ tabId, title }, settings, spoken, start)) ? 'started' : 'no-speech-pack';
     },
     async asrHold({ hold }, tabId) {
       await askOffscreen({ type: 'asr-hold', hold, tabId });
+      return null;
+    },
+    async asrLanguage({ language }, tabId) {
+      if (!(COMMON_LANGUAGES as readonly string[]).includes(language)) throw new Error('Unknown language.');
+      await askOffscreen({ type: 'asr-language', tabId, language });
       return null;
     },
     async asrStop(_, tabId) {
@@ -191,7 +198,10 @@ export default defineBackground(() => {
     if (server && !(await browser.permissions.contains({ origins: [server] }))) directSrc = null;
     // Without the audio permission, which YouTube doesn't need, the popup asks for it (a shortcut can't).
     const language = await spokenLanguageFor(tab.url, settings);
-    const ahead = usesLookAhead(tab, settings, directSrc) && !!(await installedSpeechPack(language));
+    const finds = await findsLanguage(settings);
+    // The popup asks for the language, or offers the download that finds it.
+    if (!language && !finds && !(await captionLanguage(tab))) return void browser.action.openPopup().catch(() => {});
+    const ahead = usesLookAhead(tab, settings, directSrc) && (language ? !!(await installedSpeechPack(language)) : finds);
     if (!ahead && !isYouTube(tab.url) && !(await browser.permissions.contains(TAB_CAPTURE))) return void browser.action.openPopup().catch(() => {});
     const tabId = tab.id;
     startTranscribing(tab, settings, language, asrStart, directSrc).catch((error: unknown) => {

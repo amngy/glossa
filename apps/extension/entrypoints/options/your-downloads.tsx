@@ -1,7 +1,7 @@
 import { languageName } from '@glossa/core';
 import { useEffect, useState } from 'preact/hooks';
 import { LanguagePicker } from '@/components/LanguagePicker';
-import { JAPANESE_READINGS, PARAKEET_JAPANESE, PARAKEET_V3, PICTURE_READER, SPEECH_PACKS, VOICE_PACK } from '@/lib/packs';
+import { JAPANESE_READINGS, LANGUAGE_FINDER, PARAKEET_JAPANESE, PARAKEET_V3, PICTURE_READER, SPEECH_PACKS, VOICE_PACK } from '@/lib/packs';
 import type { Settings } from '@/lib/settings';
 import { downloadLanguages } from '@/lib/setup-state';
 import { LanguageDownloads } from './bundle';
@@ -33,6 +33,7 @@ export function YourDownloads({ settings, from }: { settings: Settings; from: st
           <LanguageDownloads language={language} native={settings.nativeLanguage} slow={settings.slowComputer} builtIn={settings.translator === 'browser'} />
         </div>
       ))}
+      <PackRow pack={LANGUAGE_FINDER} />
       <div class="field">
         <span class="field-label">Add a language</span>
         <LanguagePicker label="Add a language" value="" onPick={setAdded} />

@@ -34,7 +34,7 @@ export interface Settings {
   enabled: boolean;
   /** Language that translations and explanations are written in. */
   nativeLanguage: string;
-  /** The language spoken in videos Glossa transcribes; empty until the viewer picks one. */
+  /** The language spoken in videos Glossa transcribes; empty: Glossa finds it by listening (the desktop app needs one). */
   spokenLanguage: string;
   /** What the viewer mostly watches, as named in the setup; empty for "not sure". For downloading ahead. */
   usualLanguage: string;
