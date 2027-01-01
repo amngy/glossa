@@ -1,7 +1,7 @@
 import type { ChatModel } from '@glossa/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAi, type AiPlatform } from '@/lib/ai';
-import { DEFAULT_SETTINGS, updateSettings } from '@/lib/settings';
+import { DEFAULT_SETTINGS, EMPTY_SECRETS, updateSettings } from '@/lib/settings';
 
 /** The requests that the extension, this app and the web player answer with the same code. */
 const stored = new Map<string, string>();
@@ -18,7 +18,7 @@ const start = (platform: Partial<AiPlatform> = {}) =>
     builtInModel: () => ({ name: 'Built-in', complete }),
     onDeviceModel: () => ({ name: 'On device', complete }),
     deepl: () => ({ name: 'DeepL', translate: async () => 'Hi.' }),
-    secrets: async () => ({ anthropicApiKey: '', openaiCompatibleApiKey: '', deeplApiKey: '', libreTranslateApiKey: '' }),
+    secrets: async () => EMPTY_SECRETS,
     isUnreachable: (error) => error instanceof TypeError,
     unreachableAdvice: 'Check the server.',
     spend,

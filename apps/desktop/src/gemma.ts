@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { BrowserTranslator, OpenAICompatibleChatModel, type ChatModel, type TranslationRequest, type Translator } from '@glossa/core';
+import { BrowserTranslator, errorMessage, OpenAICompatibleChatModel, type ChatModel, type TranslationRequest, type Translator } from '@glossa/core';
 import type { Settings } from '@/lib/settings';
 import type { Progress } from './download';
 
@@ -85,6 +85,6 @@ export async function prepareGemma({ translator, ai }: Settings): Promise<string
     const { slow } = await connectGemma();
     return slow ? 'Gemma is too slow on this PC right now, so the built-in translator does the subtitles.' : null;
   } catch (error) {
-    return `The built-in translator does the subtitles. ${error instanceof Error ? error.message : String(error)}`;
+    return `The built-in translator does the subtitles. ${errorMessage(error)}`;
   }
 }

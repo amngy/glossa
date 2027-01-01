@@ -1,5 +1,5 @@
 /** The subtitle format Netflix offers as plain WebVTT, when the manifest request asks for it. */
-export const NETFLIX_WEBVTT = 'webvtt-lssdh-ios8';
+const NETFLIX_WEBVTT = 'webvtt-lssdh-ios8';
 
 // Profiles Netflix's manifest request asks for; the list that holds them is where WebVTT is added.
 const PROFILES = ['heaac-2-dash', 'heaac-2hq-dash', 'dfxp-ls-sdh', 'simplesdh', 'nflx-cmisc', 'imsc1.1', 'BIF240', 'BIF320'];

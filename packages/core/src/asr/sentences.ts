@@ -50,7 +50,7 @@ export function lineLength(text: string): number {
 }
 
 /** The longest joined line, as `lineLength` counts: about two rows of subtitles. */
-export const LONGEST_LINE = 110;
+const LONGEST_LINE = 110;
 
 /**
  * How long a line of recognised speech may be and still get the next words: at most `start(text)`, and `line`

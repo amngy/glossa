@@ -3,6 +3,8 @@
  * independent of how loud the recording is. For 16 kHz mono.
  */
 
+import { FourierTransform } from './fourier';
+
 const SAMPLE_RATE = 16000;
 const SIZE = 512;
 const WINDOW = 400;
@@ -11,34 +13,7 @@ const PREEMPHASIS = 0.97;
 const SMALLEST = 2 ** -24;
 
 const HANN = Float64Array.from({ length: WINDOW }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (WINDOW - 1)));
-const COS = Float64Array.from({ length: SIZE / 2 }, (_, i) => Math.cos((2 * Math.PI * i) / SIZE));
-const SIN = Float64Array.from({ length: SIZE / 2 }, (_, i) => Math.sin((2 * Math.PI * i) / SIZE));
-/** Where the Fourier transform puts each sample first: its number with the bits reversed. */
-const PLACE = Uint16Array.from({ length: SIZE }, (_, i) => {
-  let place = 0;
-  for (let bit = 1; bit < SIZE; bit *= 2) place = place * 2 + (i & bit ? 1 : 0);
-  return place;
-});
-
-function fourier(re: Float64Array, im: Float64Array): void {
-  for (let half = 1; half < SIZE; half *= 2) {
-    const turn = SIZE / 2 / half;
-    for (let start = 0; start < SIZE; start += half * 2) {
-      for (let k = 0; k < half; k++) {
-        const a = start + k;
-        const b = a + half;
-        const cos = COS[k * turn]!;
-        const sin = SIN[k * turn]!;
-        const x = re[b]! * cos + im[b]! * sin;
-        const y = im[b]! * cos - re[b]! * sin;
-        re[b] = re[a]! - x;
-        im[b] = im[a]! - y;
-        re[a]! += x;
-        im[a]! += y;
-      }
-    }
-  }
-}
+const FOURIER = new FourierTransform(SIZE);
 
 /** Slaney's mel scale: even up to 1 kHz, logarithmic above. */
 const STEP = 200 / 3;
@@ -89,10 +64,10 @@ export function melPicture(samples: Float32Array, count: number): { data: Float3
     const start = frame * HOP - WINDOW / 2;
     const offset = (SIZE - WINDOW) / 2;
     for (let i = 0; i < WINDOW; i++) {
-      re[PLACE[i + offset]!] = sound(start + i) * HANN[i]!;
-      im[PLACE[i + offset]!] = sound(start + HOP + i) * HANN[i]!;
+      re[FOURIER.place[i + offset]!] = sound(start + i) * HANN[i]!;
+      im[FOURIER.place[i + offset]!] = sound(start + HOP + i) * HANN[i]!;
     }
-    fourier(re, im);
+    FOURIER.run(re, im);
     for (let half = 0; half < 2 && frame + half < frames; half++) {
       for (let k = 0; k <= SIZE / 2; k++) {
         const m = (SIZE - k) % SIZE;

@@ -1,3 +1,4 @@
+import { errorMessage } from '@glossa/core';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { DownloadProgress, gigabytes, type Progress } from './download';
@@ -26,7 +27,7 @@ export function GemmaSetup({ status: first, translates, translate, children }: {
     setError(null);
     setBusy(label);
     work()
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
+      .catch((e: unknown) => setError(errorMessage(e)))
       .finally(() => void refresh().finally(() => setBusy(null)));
   };
   const check = () => run('Trying how fast it is on this PC…', connectGemma);
@@ -36,7 +37,7 @@ export function GemmaSetup({ status: first, translates, translate, children }: {
     setProgress(null);
     setStatus({ ...status, downloading: true });
     downloadGemma().then(check, (e: unknown) => {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorMessage(e));
       void refresh();
     });
   };

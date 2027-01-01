@@ -1,3 +1,4 @@
+import { errorMessage } from '@glossa/core';
 import { browser } from '#imports';
 import type { AsrEnvelope } from '@/lib/asr';
 import { fromWebPage } from '@/lib/messages';
@@ -14,7 +15,7 @@ browser.runtime.onMessage.addListener((message: unknown, sender, sendResponse) =
   if (!isOffscreenEnvelope(message) || fromWebPage(sender)) return;
   runOnDevice(message.request, tellBackground).then(
     (data) => sendResponse({ ok: true, data } satisfies OffscreenReply),
-    (error: unknown) => sendResponse({ ok: false, error: error instanceof Error ? error.message : String(error) } satisfies OffscreenReply),
+    (error: unknown) => sendResponse({ ok: false, error: errorMessage(error) } satisfies OffscreenReply),
   );
   return true;
 });

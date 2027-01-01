@@ -1,6 +1,7 @@
+import { errorMessage } from '@glossa/core';
 import { browser } from '#imports';
 import type { DictionaryEntry, ExplainRequest, FoundRow, GlossRequest, LinesRequest, AnswerRequest, VideoAnswer, ReadingToken, TranslationRequest, WordChange } from '@glossa/core';
-import type { AsrStatus } from './asr';
+import type { AsrStatus, AudioSource } from './asr';
 import type { OnDeviceStatus } from './on-device';
 import type { Secrets } from './settings';
 import type { TranslatorStatus } from './translation-models';
@@ -47,8 +48,10 @@ export interface MessageMap {
   onDeviceDelete: { request: { model: string }; response: null };
   /** Whether the subtitle reader is installed, so the overlay can offer it. */
   pictureReady: { request: null; response: boolean };
-  /** The rows of text in a PNG (data URL) of part of a video frame, in fractions of that part. */
-  /** `all`: every piece of text, not only the biggest few. */
+  /**
+   * The rows of text in a PNG (data URL) of part of a video frame, in fractions of that part.
+   * `all`: every piece of text, not only the biggest few.
+   */
   readPicture: { request: { image: string; all?: boolean }; response: FoundRow[] };
   /** Readings for a line: furigana (Japanese, from the "Japanese readings" pack) or pinyin (Chinese). */
   readings: { request: { text: string; lang: string }; response: ReadingToken[] };
@@ -59,13 +62,8 @@ export interface MessageMap {
   speak: { request: { text: string; lang: string; slow?: boolean }; response: { spoken: boolean; pack: boolean; offline?: boolean } };
   /** Does nothing. Firefox unloads the background page, and the offline voice with it, after half a minute without messages. */
   keepVoice: { request: Record<string, never>; response: null };
-  /**
-   * Starts recognising the speech in a tab's audio. `streamId` comes from tabCapture.getMediaStreamId;
-   * without it, the YouTube page sends the audio its player has buffered (look-ahead), or, with `src`,
-   * the offscreen document reads the audio of that video file ahead of the playhead, or, with `fromTab`, the page
-   * captures its video's sound.
-   */
-  asrStart: { request: { tabId: number; streamId?: string; src?: string; fromTab?: boolean; language: string; pack: string; phrases?: string[] }; response: null };
+  /** Starts recognising the speech in a tab. */
+  asrStart: { request: { tabId: number; source: AudioSource; language: string; pack: string; phrases?: string[] }; response: null };
   /**
    * From a YouTube page: transcribe it without being asked (`autoTranscribe`), in `language` or else the one last picked.
    * `no-speech-pack`: nothing here knows the language. `busy`: another tab that's playing is being transcribed.
@@ -148,7 +146,7 @@ export function handleMessages(handlers: MessageHandlers, mayServePages: () => P
     }).then(
       (data) => sendResponse({ ok: true, data } satisfies Reply),
       (reason: unknown) => {
-        const error = reason instanceof Error ? reason.message : String(reason);
+        const error = errorMessage(reason);
         sendResponse({ ok: false, error: forPage ? withoutFolders(error) : error } satisfies Reply);
       },
     );

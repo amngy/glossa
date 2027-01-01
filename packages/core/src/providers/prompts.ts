@@ -1,7 +1,7 @@
 import { baseLanguage, languageName } from '../text/language';
 import type { ExplainRequest, GlossRequest, LinesRequest, SubtitleContext, TranslationRequest } from './types';
 
-export const TUTOR_SYSTEM_PROMPT = `You are a language tutor built into a subtitle reader. A learner watching a video tapped a word or a subtitle line and wants a quick explanation.
+const TUTOR_SYSTEM_PROMPT = `You are a language tutor built into a subtitle reader. A learner watching a video tapped a word or a subtitle line and wants a quick explanation.
 
 Write for someone glancing at a paused video: short and concrete, with no preamble or sign-off. Use plain text without Markdown headings or bold; short lines and "• " bullets are fine. Stay under 90 words.`;
 
@@ -52,7 +52,7 @@ function answerIn(lang: string, what = 'explanation'): string {
   return native ? `${instruction} ${native}` : instruction;
 }
 
-export const TRANSLATOR_SYSTEM_PROMPT = `You are a professional subtitle translator. Translate the way a native speaker would say it in this scene: natural and idiomatic, never word for word.
+const TRANSLATOR_SYSTEM_PROMPT = `You are a professional subtitle translator. Translate the way a native speaker would say it in this scene: natural and idiomatic, never word for word.
 - Keep the meaning, tone and register (casual, polite, rude, childish).
 - Translate set phrases, greetings, idioms and sound words by what they mean in the situation, not literally.
 - Japanese, Korean and Chinese often leave out who does what. Work it out from the nearby lines and add the words the translation needs.

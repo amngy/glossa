@@ -1,6 +1,6 @@
 import { browser } from '#imports';
-import { decodePcm, Endpointer, fromBase64, liveGuess, mixToMono, segmentsToCues, VoiceDetector, type SpokenLine } from '@glossa/core';
-import type { AheadAudio, AsrEvent, AsrWorkerReply, AsrWorkerRequest, PageAudio } from './asr';
+import { decodePcm, Endpointer, errorMessage, fromBase64, liveGuess, mixToMono, segmentsToCues, VoiceDetector, type SpokenLine } from '@glossa/core';
+import type { AheadAudio, AsrEvent, AsrWorkerReply, AsrWorkerRequest, AudioSource, PageAudio } from './asr';
 import { DirectAudioReader, type DirectFrames } from './direct-audio';
 
 /** Whisper's input rate. */
@@ -93,7 +93,7 @@ export class AsrSession {
   /** Whisper takes as long for a short piece as for a long one. */
   private whisper = false;
   private nextGuess = 0;
-  private fromPage = false;
+  private readsAhead = false;
   private readonly ahead = new Map<number, AheadStream>();
   /** The video's time with the latest look-ahead audio. */
   private playhead = 0;
@@ -113,22 +113,19 @@ export class AsrSession {
 
   /** Each stream of sound needs its own, since the detector remembers what it heard. */
   private newEndpointer(): Endpointer {
-    return new Endpointer(new VoiceDetector(this.voice), { sampleRate: SAMPLE_RATE, maxLength: this.fromPage ? undefined : LIVE_LENGTH });
+    return new Endpointer(new VoiceDetector(this.voice), { sampleRate: SAMPLE_RATE, maxLength: this.readsAhead ? undefined : LIVE_LENGTH });
   }
 
-  /**
-   * Without `streamId`, the audio comes from the page: as it plays with `fromTab` (`hear`), else read ahead (`feed`),
-   * or from the video file at `src`.
-   */
-  async start({ streamId, src, cookies, fromTab, language, pack }: { streamId?: string; src?: string; cookies?: boolean; fromTab?: boolean; language: string; pack: string }): Promise<void> {
+  /** Sound that the page sends arrives in `hear` as it plays, and in `feed` when it's read ahead. */
+  async start(source: AudioSource, language: string, pack: string): Promise<void> {
     this.language = language;
     this.whisper = pack.startsWith('whisper');
-    this.fromPage = !streamId && !fromTab;
-    if (this.fromPage && src) this.readDirect(src, cookies);
+    this.readsAhead = source.from === 'player' || source.from === 'file';
+    if (source.from === 'file') this.readDirect(source.src, source.cookies);
     this.emit({ kind: 'loading', message: 'Loading the speech model…' });
-    if (streamId) await this.capture(streamId);
+    if (source.from === 'tab') await this.capture(source.streamId);
     if (this.stopped) return;
-    if (fromTab) this.emit({ kind: 'capture' });
+    if (source.from === 'page') this.emit({ kind: 'capture' });
 
     const worker = new Worker(browser.runtime.getURL('/asr-worker.js'));
     this.worker = worker;
@@ -172,7 +169,7 @@ export class AsrSession {
 
   /** Sound of the video captured in the page, cut at pauses. */
   hear(audio: PageAudio): void {
-    if (this.stopped || this.fromPage) return;
+    if (this.stopped || this.readsAhead) return;
     if ('error' in audio) return this.fail(audio.error);
     const cut = (utterances: { samples: Float32Array; start: number }[]) => {
       for (const { samples, start } of utterances) this.enqueue({ samples, startWall: this.wallOf(start) });
@@ -226,12 +223,12 @@ export class AsrSession {
     });
     this.direct = reader;
     reader.run().catch((error: unknown) => {
-      if (!this.stopped) this.fail(error instanceof Error ? error.message : String(error));
+      if (!this.stopped) this.fail(errorMessage(error));
     });
   }
 
   private feedFrames(buffer: number, config: AudioDecoderConfig, frames: { time: number; data: Uint8Array }[]): void {
-    if (this.stopped || !this.fromPage) return;
+    if (this.stopped || !this.readsAhead) return;
     let stream = this.ahead.get(buffer);
     if (!stream) {
       const decoder = new AudioDecoder({
@@ -293,7 +290,7 @@ export class AsrSession {
    * for the endpointer, in the queue, or in the model. At most every COVERAGE_INTERVAL_MS, and only on change.
    */
   private reportCoverage(): void {
-    if (!this.fromPage || this.coverageTimer !== undefined || this.stopped) return;
+    if (!this.readsAhead || this.coverageTimer !== undefined || this.stopped) return;
     this.coverageTimer = setTimeout(() => {
       this.coverageTimer = undefined;
       if (this.stopped) return;
@@ -339,7 +336,7 @@ export class AsrSession {
   }
 
   private enqueue(utterance: { samples: Float32Array } & Waiting): void {
-    if (this.queue.length >= (this.fromPage ? MAX_AHEAD_BACKLOG : MAX_BACKLOG)) this.skip();
+    if (this.queue.length >= (this.readsAhead ? MAX_AHEAD_BACKLOG : MAX_BACKLOG)) this.skip();
     this.queue.push({ id: this.nextId++, ...utterance });
     this.pump();
   }
@@ -394,7 +391,7 @@ export class AsrSession {
     if (this.stopped) return;
     if (reply.type === 'ready') {
       this.ready = true;
-      this.emit({ kind: 'listening', language: this.language, ahead: this.fromPage });
+      this.emit({ kind: 'listening', language: this.language, ahead: this.readsAhead });
       this.pump();
       return;
     }

@@ -9,6 +9,7 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { glossChunks, LlmGlosser, OpenAICompatibleChatModel } from '../src';
+import { errorMessage } from '../src/error-message';
 
 interface Case {
   id: string;
@@ -40,7 +41,7 @@ for (const model of models) {
     try {
       glosses = await glosser.gloss({ chunks: pieces, from: c.from, to: suite.to, before: c.before }, AbortSignal.timeout(120_000));
     } catch (error) {
-      glosses = pieces.map(() => `ERROR: ${error instanceof Error ? error.message : String(error)}`);
+      glosses = pieces.map(() => `ERROR: ${errorMessage(error)}`);
     }
     const ms = Math.round(performance.now() - started);
     const passed = c.expect.filter((patterns, i) => matches(glosses[i] ?? '', patterns)).length;

@@ -35,7 +35,6 @@ export interface SpeakRequest {
   slow?: boolean;
 }
 
-/** Speech recognition also runs in the offscreen document (see lib/asr.ts). */
 /** Reading the text in a part of a video frame also happens there, in its own worker. */
 export interface PictureRequest {
   type: 'read-picture';
@@ -44,6 +43,7 @@ export interface PictureRequest {
   image: string;
 }
 
+/** All that the offscreen document does; speech recognition is in lib/asr.ts. */
 export type OffscreenMessage = OffscreenRequest | ReadingsRequest | SpeakRequest | AsrRequest | PictureRequest;
 
 export interface OffscreenEnvelope {

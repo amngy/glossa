@@ -1,3 +1,4 @@
+import { errorMessage } from '@glossa/core';
 import { invoke } from '@tauri-apps/api/core';
 import { oneAtATime, syncWords, type SharedWords } from '@/lib/word-sync';
 
@@ -15,7 +16,7 @@ export const syncSharedWords = oneAtATime(async () => {
     await syncWords(file);
     sharingError = undefined;
   } catch (error) {
-    sharingError = error instanceof Error ? error.message : String(error);
+    sharingError = errorMessage(error);
   }
 });
 

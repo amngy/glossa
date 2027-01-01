@@ -32,7 +32,7 @@ export function memoryBackend(): KeyValueBackend {
 const DB_NAME = 'glossa';
 const STORE = 'kv';
 
-export function indexedDbBackend(): KeyValueBackend {
+function indexedDbBackend(): KeyValueBackend {
   let opened: Promise<IDBDatabase> | undefined;
   const db = () =>
     (opened ??= new Promise((resolve, reject) => {

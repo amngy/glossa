@@ -27,7 +27,7 @@ export function normalizeOpenAIBaseUrl(url: string): string {
 }
 
 /** Ollama's own API root (without `/v1`) when `baseUrl` points at Ollama's default port, else null. */
-export function ollamaApiRoot(baseUrl: string): string | null {
+function ollamaApiRoot(baseUrl: string): string | null {
   try {
     const url = new URL(normalizeOpenAIBaseUrl(baseUrl));
     if (url.port !== '11434') return null;

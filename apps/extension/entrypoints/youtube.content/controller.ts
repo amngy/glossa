@@ -65,7 +65,7 @@ function automaticTrack(tracks: CaptionTrackInfo[], original?: string): CaptionT
  * reveals which language is spoken, and a human-made track in that language
  * is preferred over the automatic one.
  */
-export function chooseDefaultTrack(tracks: CaptionTrackInfo[], original?: string): CaptionTrackInfo | undefined {
+function chooseDefaultTrack(tracks: CaptionTrackInfo[], original?: string): CaptionTrackInfo | undefined {
   const automatic = automaticTrack(tracks, original) ?? tracks.find((t) => t.kind === 'asr');
   const spoken = automatic && baseLanguage(automatic.languageCode);
   const manual = spoken
@@ -79,7 +79,7 @@ export function chooseDefaultTrack(tracks: CaptionTrackInfo[], original?: string
  * for a video without any captions (the viewer's last pick then counts). Null leaves the video alone: it has written
  * subtitles in that language, it's in the viewer's own, or its captions don't say which language is spoken.
  */
-export function languageToTranscribe(tracks: CaptionTrackInfo[], nativeLanguage: string, original?: string): string | undefined | null {
+function languageToTranscribe(tracks: CaptionTrackInfo[], nativeLanguage: string, original?: string): string | undefined | null {
   if (tracks.length === 0) return undefined;
   const automatic = automaticTrack(tracks, original);
   if (!automatic) return null;

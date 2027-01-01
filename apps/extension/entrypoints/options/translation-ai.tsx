@@ -1,5 +1,5 @@
 import { browser } from '#imports';
-import { baseLanguage, BrowserTranslator, isBrowserLanguageModelSupported, isBrowserTranslatorSupported } from '@glossa/core';
+import { baseLanguage, BrowserTranslator, errorMessage, isBrowserLanguageModelSupported, isBrowserTranslatorSupported } from '@glossa/core';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { KeyNote } from '@/components/KeyNote';
@@ -48,7 +48,7 @@ function TryButton({ label, settings, saved, run, disabled }: { label: string; s
         await saved();
         setResult({ kind: 'ok', text: await run() });
       })
-      .catch((error: unknown) => setResult({ kind: 'error', text: error instanceof Error ? error.message : String(error) }));
+      .catch((error: unknown) => setResult({ kind: 'error', text: errorMessage(error) }));
   };
   return (
     <div class="row">
