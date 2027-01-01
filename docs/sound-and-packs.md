@@ -6,17 +6,32 @@
 
 For videos without subtitles:
 
-1. Under **Settings → Your downloads**, add the spoken language and press **Download**. The setup offers the same.
-2. Open the video, click Glossa's toolbar button, pick the spoken language and press
-   **Transcribe this video's audio**. Outside YouTube, Chrome and Edge ask once for permission to listen to the tab.
+1. Under **Settings → Your downloads**, install the **Language finder** (23 MB), which detects the language, and add
+   the language you watch most. The setup offers both.
+2. Open the video, click Glossa's toolbar button and press **Transcribe this video's audio**. Outside YouTube, Chrome and Edge ask once for permission to listen to the tab.
 
 After the first time, <kbd>Alt</kbd>+<kbd>T</kbd> starts and stops it (not in Firefox).
+
+**Detecting the language.** With **Detect automatically**, the default, Glossa finds out which language is spoken:
+
+- On YouTube it takes the language of the automatic captions, if there are any. Otherwise it listens, usually for three
+  to five seconds of speech. Music and silence don't count. The first line comes one or two seconds later than with a
+  language you picked.
+- If you don't have the download for that language yet, Glossa offers it on the video, with its size.
+- If it heard wrong, pick the right language in the list next to **Glossa** above the subtitles. That counts for this video.
+- It keeps checking for the first two minutes of speech, so a video that starts with an English intro switches over
+  about ten seconds after the other language begins. If it can't tell at all, it asks you.
+- If you pick a language in the popup instead, Glossa stays with it on that site. What Glossa hears never changes your
+  settings.
+- In our test on 85 half-minute stretches of speech (70 from YouTube in 26 languages, 15 of acted Japanese), it was sure
+  within 15 seconds in 80, and wrong in one: Spanish heard as Catalan. With music under the speech it was sure in 75 and
+  wrong in two. Closely related languages are the likeliest to be mixed up.
 
 **Always on YouTube.** Turn this on in the popup, and every YouTube video starts by itself as soon as it plays in the
 tab you're looking at. It's off by default, since it uses your processor and battery.
 
-- The spoken language comes from YouTube's automatic captions. A video without any captions uses the language you
-  picked last.
+- The spoken language is the one you picked for YouTube, or is detected as above. Without the download for detecting, a
+  video without any captions uses the language you picked last.
 - Left alone: videos in your own language, and videos with subtitles someone wrote in the spoken language or, without
   automatic captions, in any language. You can still start those yourself.
 - If YouTube plays its AI dub, Glossa switches to the original sound.
@@ -75,6 +90,7 @@ tells. A slow computer is offered the small speech pack. What it finds isn't sen
 | Pack | Size | From | For |
 | --- | --- | --- | --- |
 | Japanese readings | 17 MB | jsDelivr | Furigana and romaji |
+| Language detection | 23 MB | Hugging Face | Hearing which language is spoken |
 | Speech recognition (European languages) | 630 MB | GitHub | Most European languages |
 | Speech recognition (Japanese) | 656 MB | Hugging Face | Japanese |
 | Speech recognition (tiny) | 44 MB | Hugging Face | Nearly all languages |
@@ -97,6 +113,9 @@ based on NVIDIA's [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-
 export already suppresses the unknown-word mark, rounds the weights and leaves out the voice detection). The
 Japanese pack is NVIDIA's [Parakeet TDT-CTC 0.6B Japanese](https://huggingface.co/nvidia/parakeet-tdt_ctc-0.6b-ja)
 (CC BY 4.0), converted by the [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) project. The tiny and base packs are OpenAI's Whisper.
+Language detection is [SpeechBrain's model](https://huggingface.co/speechbrain/lang-id-voxlingua107-ecapa) for 107
+languages (Apache 2.0), in an
+[8-bit ONNX copy](https://huggingface.co/jiangzhuo9357/lang-id-voxlingua107-ecapa-onnx-int8).
 The extra voice is Supertone's [Supertonic 3](https://huggingface.co/open-world-group/Supertonic-3-ONNX), in a
 third-party repackaging, under OpenRAIL-M: it restricts some uses and isn't an open-source licence. Speech is
 found with [Silero VAD](https://github.com/snakers4/silero-vad) (MIT).

@@ -24,8 +24,11 @@ const LIKELY = 0.5;
 const LOOKS = [3, 5, 7, 10, 15, 20, 25, 30];
 const LONGEST = 15;
 const GIVE_UP = LOOKS.at(-1)!;
-/** Once it's found, a look at every ten seconds of speech notices an intro in another language, up to `SETTLED` seconds. */
-const CHECK = 10;
+/**
+ * Once it's found, a look at each further stretch of speech notices an intro in another language: every 5 seconds while
+ * an intro is likely, then every 10, up to `SETTLED` seconds.
+ */
+const checkAfter = (looked: number): number => (looked < GIVE_UP ? 5 : 10);
 const SETTLED = 120;
 
 /** The likeliest of Glossa's languages in the model's output (logarithms of probabilities), and how likely it is. */
@@ -52,13 +55,13 @@ export class LanguageFinder {
 
   /** No more looks are needed. */
   get done(): boolean {
-    return this.gaveUp || (this.language !== null && this.looked + CHECK > SETTLED);
+    return this.gaveUp || (this.language !== null && this.looked >= SETTLED);
   }
 
   /** The stretch to play to the model now, in seconds of speech since the start, or null with too little `heard` yet. */
   next(heard: number): { from: number; to: number } | null {
     if (this.done) return null;
-    const to = this.language === null ? LOOKS[this.asked]! : this.looked + CHECK;
+    const to = this.language === null ? LOOKS[this.asked]! : Math.min(SETTLED, this.looked + checkAfter(this.looked));
     if (heard < to) return null;
     const from = this.language === null ? Math.max(0, to - LONGEST) : this.looked;
     if (this.language === null) this.asked++;

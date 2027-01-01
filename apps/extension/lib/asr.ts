@@ -48,8 +48,8 @@ export type AsrEvent =
   | { kind: 'finding'; ahead: boolean }
   /** It listened for long and can't tell: the viewer has to pick. */
   | { kind: 'unsure' }
-  /** A speech pack for the language that was heard isn't installed. `rough`: a small one is, and is used meanwhile. */
-  | { kind: 'offer'; language: string; sizeMB: number; rough: boolean }
+  /** The speech pack for the language isn't installed. `rough`: a small one is, and is used meanwhile. `picked`: the viewer named the language. */
+  | { kind: 'offer'; language: string; sizeMB: number; rough: boolean; picked: boolean }
   /** `ahead`: the audio comes from the page's player (look-ahead), not from tab capture. `heard`: Glossa found the language. */
   | { kind: 'listening'; language: string; ahead?: boolean; heard?: boolean }
   | { kind: 'lines'; lines: SpokenLine[] }

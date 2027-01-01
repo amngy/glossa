@@ -467,6 +467,7 @@ rt {
 
 .glossa-offer {
   zoom: var(--glossa-scale, 1);
+  align-self: center;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
