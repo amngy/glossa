@@ -36,9 +36,11 @@ while Glossa was installed or updated is reloaded once before it starts.
 - A line is about two rows at most. When someone talks on without a pause, it's cut at a full stop or comma, or else
   before a word such as "and" or "but".
 - Japanese lines are shorter (40 characters at most). The Japanese model hears no commas and writes a full stop only
-  where the sound pauses, so Glossa sets them itself, from the words and the pause after them: です and a breath end a
-  sentence, 普通じゃない only with a pause of half a second (it may go on with 人), and から gets a comma. In 382 acted
-  lines from games, 17 % of the sentence ends are in the middle of a line, 26 % without this.
+  where the sound pauses, so Glossa sets them itself. A small network (0.9 MB, part of the extension) tells from the
+  words where a sentence ends, and the pause after them counts too, so 合格 and 君も from two speakers get two lines.
+  Fixed rules add the clear cases, such as です and a breath, and a comma after から.
+  In acted speech from three games, which neither training nor tuning used, 19 % of the changes of speaker are
+  still inside a line, against 33 % with the fixed rules alone.
 - It makes mistakes. Use the pack made for your language if there is one.
 - On YouTube and other sites, subtitles someone wrote in your language stay under the transcribed lines as their
   translation, instead of a machine translation. Where they don't cover a line, your translator fills in.
@@ -95,6 +97,13 @@ Japanese pack is NVIDIA's [Parakeet TDT-CTC 0.6B Japanese](https://huggingface.c
 The extra voice is Supertone's [Supertonic 3](https://huggingface.co/open-world-group/Supertonic-3-ONNX), in a
 third-party repackaging, under OpenRAIL-M: it restricts some uses and isn't an open-source licence. Speech is
 found with [Silero VAD](https://github.com/snakers4/silero-vad) (MIT).
+
+The network that finds the ends of Japanese sentences is Glossa's own. It learned from subtitles of Japanese YouTube
+videos ([YODAS 2.1](https://huggingface.co/datasets/espnet/yodas2.1), CC BY), old novels
+([Aozora Bunko](https://huggingface.co/datasets/globis-university/aozorabunko-clean), CC BY 4.0),
+[Tatoeba](https://tatoeba.org)'s sentences (CC BY 2.0) and written conversations (MIT and CC0), with Tohoku
+University's [Japanese BERT](https://huggingface.co/tohoku-nlp/bert-base-japanese-char-v3) (Apache 2.0) as its
+teacher. The list and the scripts are in [`scripts/japanese-ends`](../scripts/japanese-ends/README.md).
 
 ## Desktop companion (optional, Windows)
 

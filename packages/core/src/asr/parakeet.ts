@@ -133,8 +133,15 @@ export function readTokens(file: string): string[] {
   return tokens;
 }
 
-/** Puts the pieces together to lines, cut at sentence ends and pauses. */
-export function piecesToSegments(pieces: readonly SpeechPiece[], tokens: readonly string[]): { start: number; end: number; text: string }[] {
+/**
+ * Puts the pieces together to lines, cut at sentence ends and pauses. `ends`: after which pieces of Japanese a
+ * sentence ends (`SentenceEnds`), besides where `japaneseMark` sees it.
+ */
+export function piecesToSegments(
+  pieces: readonly SpeechPiece[],
+  tokens: readonly string[],
+  ends?: readonly boolean[],
+): { start: number; end: number; text: string }[] {
   const segments: { start: number; end: number; text: string }[] = [];
   let line: { start: number; end: number; text: string } | undefined;
   for (const [at, { token, start, end }] of pieces.entries()) {
@@ -146,7 +153,7 @@ export function piecesToSegments(pieces: readonly SpeechPiece[], tokens: readonl
     const newWord = japanese || text.startsWith(' ');
     if (line && newWord && !/^\s*\p{P}/u.test(text)) {
       const pause = start - line.end;
-      if (japanese) line.text += japaneseMark(line.text, text.trimStart() + (tokens[pieces[at + 1]?.token ?? -1] ?? ''), pause);
+      if (japanese) line.text += ends?.[at - 1] ? '。' : japaneseMark(line.text, text.trimStart() + (tokens[pieces[at + 1]?.token ?? -1] ?? ''), pause);
       const length = lineLength(line.text);
       const room = !japanese || betweenJapaneseWords(line.text.at(-1)!, text.trimStart());
       if (endsSentence(line.text) || (length >= SOME_LENGTH && pause >= PAUSE && room) || (length >= MOST_LENGTH && room) || length >= HARD_LENGTH) line = undefined;

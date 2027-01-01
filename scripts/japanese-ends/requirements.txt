@@ -1,0 +1,5 @@
+numpy==2.5.3
+pyarrow==27.0.0
+RapidFuzz==4.0.1
+torch==2.16.0
+transformers==5.27.1

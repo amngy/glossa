@@ -1,5 +1,5 @@
 import * as ort from 'onnxruntime-web/wasm';
-import { collapse, hearGaps, melPicture, piecesToSegments, readTokens, transduce, withoutWeights, type SpeechPiece } from '@glossa/core';
+import { collapse, hearGaps, melPicture, piecesToSegments, readTokens, SentenceEnds, transduce, withoutWeights, type SpeechPiece } from '@glossa/core';
 import { PARAKEET_JAPANESE, readPackFile, type Pack } from './packs';
 
 /** Turns one utterance into lines, timed in seconds from its start. */
@@ -75,7 +75,12 @@ export async function openParakeet(pack: Pack): Promise<Hear> {
   const tokens = readTokens(new TextDecoder().decode(file));
   if (pack === PARAKEET_JAPANESE) {
     const recognise = await openJapanese(pack);
-    return async (samples) => piecesToSegments(await hearGaps(samples, recognise, tokens), tokens);
+    // Ships inside the extension.
+    const sentences = new SentenceEnds(await (await fetch(new URL('/speech/japanese-ends.bin', location.href))).arrayBuffer());
+    return async (samples) => {
+      const pieces = await hearGaps(samples, recognise, tokens);
+      return piecesToSegments(pieces, tokens, sentences.after(pieces, tokens));
+    };
   }
   const recognise = await openEuropean(pack);
   return async (samples) => piecesToSegments(await recognise(samples), tokens);

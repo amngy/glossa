@@ -43,6 +43,7 @@ export {
 export { LongLine, splitCue, splitLine } from './asr/long-lines';
 export { loopingRound, quietestSplit, withoutLoops } from './asr/loops';
 export { withoutWeights } from './asr/onnx-weights';
+export { SentenceEnds } from './asr/sentence-end';
 export { collapse, hearGaps, piecesToSegments, readTokens, transduce, type SpeechPiece, type TransducerNetworks } from './asr/parakeet';
 export { melPicture } from './asr/mel';
 export { VOICE_FRAME, VoiceDetector } from './asr/voice';
