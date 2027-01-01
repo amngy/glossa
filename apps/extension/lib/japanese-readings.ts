@@ -1,3 +1,4 @@
+import { errorMessage } from '@glossa/core';
 import { builder, type Tokenizer, type IpadicFeatures } from '@sglkc/kuromoji';
 import type { ReadingToken } from '@glossa/core';
 import { isPackInstalled, JAPANESE_READINGS, readPackFile } from './packs';
@@ -27,7 +28,7 @@ async function load(): Promise<Tokenizer<IpadicFeatures>> {
     };
     builder({ dicPath }).build((error, built) => {
       globalThis.fetch = realFetch;
-      if (error) reject(new Error(`Couldn’t load the Japanese readings: ${error instanceof Error ? error.message : String(error)}`));
+      if (error) reject(new Error(`Couldn’t load the Japanese readings: ${errorMessage(error)}`));
       else resolve(built);
     });
   });

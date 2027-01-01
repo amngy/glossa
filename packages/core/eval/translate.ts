@@ -11,6 +11,7 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { LlmTranslator, OpenAICompatibleChatModel, type TranslationRequest } from '../src';
+import { errorMessage } from '../src/error-message';
 
 interface Case {
   id: string;
@@ -56,7 +57,7 @@ for (const model of models) {
       try {
         output = await translator.translate(request, AbortSignal.timeout(120_000));
       } catch (error) {
-        output = `ERROR: ${error instanceof Error ? error.message : String(error)}`;
+        output = `ERROR: ${errorMessage(error)}`;
       }
       const ms = Math.round(performance.now() - started);
       const pass = matches(output, c.good) && !matches(output, c.bad) && !output.startsWith('ERROR');

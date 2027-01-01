@@ -1,4 +1,4 @@
-import { mp4AudioIndex, readTopBox, sampleAt, sampleRanges, type Mp4AudioIndex, type Mp4TopBox, type WebmTrack } from '@glossa/core';
+import { errorMessage, mp4AudioIndex, readTopBox, sampleAt, sampleRanges, type Mp4AudioIndex, type Mp4TopBox, type WebmTrack } from '@glossa/core';
 
 /**
  * Look-ahead for a plain `<video src>` file (#44): reads the audio just ahead of the playhead straight
@@ -37,7 +37,7 @@ export interface DirectFrames {
   frames: { time: number; data: Uint8Array }[];
 }
 
-export class DirectAudioError extends Error {}
+class DirectAudioError extends Error {}
 
 const REASONS = {
   'no-audio': 'This video file has no audio track Glossa can find.',
@@ -224,7 +224,7 @@ export class DirectAudioReader {
         ...(this.cookies ? { credentials: 'include', redirect: 'error' } : { credentials: 'omit' }),
       });
     } catch (error) {
-      throw new DirectAudioError(`Glossa couldn’t read the video file: ${error instanceof Error ? error.message : String(error)}`);
+      throw new DirectAudioError(`Glossa couldn’t read the video file: ${errorMessage(error)}`);
     }
     this.stats.requests++;
     if (response.status !== 206 && this.cookies === undefined && this.mayLogIn) {

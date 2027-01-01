@@ -23,6 +23,7 @@ import { writeFileSync } from 'node:fs';
 import Anthropic from '@anthropic-ai/sdk';
 import { AnthropicChatModel, LlmExplainer, type ExplainRequest } from '../src';
 import suite from './explain.json';
+import { errorMessage } from '../src/error-message';
 
 interface Case {
   id: string;
@@ -260,7 +261,7 @@ async function runCase(c: Case, { name, model, effort, price }: (typeof configs)
     row.words = row.output.split(/\s+/).length;
     row.points = row.output.split('\n').filter((line) => line.trim()).length;
   } catch (error) {
-    row.error = error instanceof Error ? error.message : String(error);
+    row.error = errorMessage(error);
     // A rejected key or an empty account fails every call the same way.
     if (/key was rejected|credit balance/i.test(row.error)) stopped = row.error;
   }
@@ -342,7 +343,7 @@ async function reviewCase(c: Case, model: string): Promise<void> {
     review.answers = parsed.answers.map(({ label: given, score, problem }) => ({ config: review.order[given.trim().slice(-1).charCodeAt(0) - 65], score, problem }));
     review.wrongFacts = parsed.wrongFacts;
   } catch (error) {
-    review.error = error instanceof Error ? error.message : String(error);
+    review.error = errorMessage(error);
     // A judge this account can't use would leave every answer unreviewed, so don't pay for more.
     if (error instanceof Anthropic.APIError && [400, 401, 403, 404].includes(error.status ?? 0)) stopped = review.error;
   }

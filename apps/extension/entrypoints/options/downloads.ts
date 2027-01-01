@@ -1,3 +1,4 @@
+import { errorMessage } from '@glossa/core';
 import { useEffect, useState } from 'preact/hooks';
 
 /**
@@ -70,7 +71,7 @@ window.addEventListener('beforeunload', (event) => {
 export function startDownload(
   key: string,
   run: (onProgress: (done: number, total: number) => void, signal: AbortSignal) => Promise<unknown>,
-  { what, describe = (error) => (error instanceof Error ? error.message : String(error)) }: { what?: string; describe?: (error: unknown) => string } = {},
+  { what, describe = errorMessage }: { what?: string; describe?: (error: unknown) => string } = {},
 ): void {
   if (running.has(key)) return;
   const abort = new AbortController();

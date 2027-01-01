@@ -3,13 +3,13 @@ import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import '@/assets/page.css';
 import '@/entrypoints/options/style.css';
-import { apiLanguage, languageName } from '@glossa/core';
+import { apiLanguage, errorMessage, languageName } from '@glossa/core';
 import { PageHeader } from '@/components/Logo';
 import { Field, More, Section, Segments, Switch } from '@/entrypoints/options/field';
 import { LookPage } from '@/entrypoints/options/look';
 import { AiSection, TranslationSection } from '@/entrypoints/options/translation-ai';
 import { LanguagePicker } from '@/components/LanguagePicker';
-import { getSecrets, getSettings, updateSecrets, updateSettings, type Secrets, type Settings } from '@/lib/settings';
+import { EMPTY_SECRETS, getSecrets, getSettings, updateSecrets, updateSettings, type Secrets, type Settings } from '@/lib/settings';
 import { startBackground } from './background';
 import { BrowserExtension } from './browser-extension';
 import { DownloadProgress, gigabytes, megabytes, type Progress } from './download';
@@ -114,7 +114,7 @@ function Listening({ settings, save }: ListeningProps) {
   const refresh = () => speechStatus().then(setStatus, (e: unknown) => setError(String(e)));
   const run = (action: Promise<unknown>) => {
     setError(null);
-    action.catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))).finally(() => void refresh());
+    action.catch((e: unknown) => setError(errorMessage(e))).finally(() => void refresh());
   };
   useEffect(() => {
     void refresh();
@@ -360,7 +360,7 @@ function BuiltInTranslator({ from, to }: { from: string; to: string }) {
     setProgress(null);
     setStatus({ ...status, availability: 'downloading' });
     downloadTranslator(pair)
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
+      .catch((e: unknown) => setError(errorMessage(e)))
       .finally(() => void refresh());
   };
   return (
@@ -505,7 +505,7 @@ async function main(): Promise<void> {
   // Without a credential store (no Secret Service on some Linux desktops), the rest still works.
   const secrets = await getSecrets().then(
     (value) => ({ value, error: undefined }),
-    (error: unknown) => ({ value: { anthropicApiKey: '', openaiCompatibleApiKey: '', deeplApiKey: '', libreTranslateApiKey: '' }, error: String(error) }),
+    (error: unknown) => ({ value: EMPTY_SECRETS, error: String(error) }),
   );
   const gemma = await gemmaStatus().catch(() => null);
   render(<App initial={settings} initialSecrets={secrets.value} secretsError={secrets.error} gemma={gemma} />, document.getElementById('root')!);

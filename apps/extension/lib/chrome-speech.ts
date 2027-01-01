@@ -1,4 +1,4 @@
-import { decodePcm, localSpeechTag, LongLine, spokenText, startLocalOnly, type SpokenLine } from '@glossa/core';
+import { decodePcm, errorMessage, localSpeechTag, LongLine, spokenText, startLocalOnly, type SpokenLine } from '@glossa/core';
 import type { AsrEvent, PageAudio } from './asr';
 
 /**
@@ -132,7 +132,7 @@ export class ChromeSpeechSession {
       try {
         startLocalOnly(recognition, track);
       } catch (error) {
-        this.fail(error instanceof Error ? error.message : String(error));
+        this.fail(errorMessage(error));
       }
     });
     startLocalOnly(recognition, track);

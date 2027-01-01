@@ -25,7 +25,7 @@ export { romajiSpans } from './text/romaji';
 export { LineQueue, type LineQueueOptions } from './subtitles/line-queue';
 export { isPartOfSentence } from './subtitles/split-sentence';
 export { learnerDelayTarget, LiveLine, translatablePart, type LiveText } from './asr/live';
-export { endsSentence, joinRows, joinSentences, joinSpokenLines, joinText, lineLength, lineLimits, LONGEST_LINE, startsSpeaker, unfinished, type SentenceOptions } from './asr/sentences';
+export { endsSentence, joinRows, joinSentences, joinSpokenLines, joinText, lineLength, lineLimits, startsSpeaker, unfinished, type SentenceOptions } from './asr/sentences';
 export {
   addTranscribedCues,
   Endpointer,
@@ -46,7 +46,7 @@ export { withoutWeights } from './asr/onnx-weights';
 export { SentenceEnds } from './asr/sentence-end';
 export { collapse, hearGaps, piecesToSegments, readTokens, transduce, type SpeechPiece, type TransducerNetworks } from './asr/parakeet';
 export { melPicture } from './asr/mel';
-export { VOICE_FRAME, VoiceDetector } from './asr/voice';
+export { VoiceDetector } from './asr/voice';
 export { KeptAudio } from './asr/kept-audio';
 export { ReadinessGate, type ReadinessAction, type ReadinessOptions } from './asr/readiness';
 export { isWebmInit, WebmDemuxer, type WebmFrame, type WebmTrack } from './asr/webm';
@@ -94,10 +94,8 @@ export {
 } from './providers/openai-compatible';
 export { LlmExplainer, LlmGlosser, LlmTranslator, cleanTranslation, parseGlossReply, parseLinesReply, stripThinking } from './providers/llm';
 export {
-  TRANSLATOR_SYSTEM_PROMPT,
   DICTIONARY_SYSTEM_PROMPT,
   glossSystemPrompt,
-  TUTOR_SYSTEM_PROMPT,
   buildDictionaryPrompt,
   buildExplainPrompt,
   buildGlossPrompt,
@@ -122,5 +120,5 @@ export {
 
 export { contrast, mixColors, readableOn, strongestOn, toRgb } from './color';
 
-export { decodeRow, detectionInput, recognitionInput, textBoxes, ROW_HEIGHT, type Box, type ImageTensor, type Pixels, type ReadRow } from './picture/read';
-export { ChangeWatch, edgeMask, maskOverlap, sameLine, subtitleIn, textRows, titleIn, TITLE_HEIGHT, type FoundRow, type PictureRow, type PictureText } from './picture/subtitle';
+export { decodeRow, detectionInput, recognitionInput, textBoxes, type Box, type ImageTensor, type Pixels, type ReadRow } from './picture/read';
+export { ChangeWatch, edgeMask, sameLine, subtitleIn, textRows, titleIn, TITLE_HEIGHT, type FoundRow, type PictureRow, type PictureText } from './picture/subtitle';

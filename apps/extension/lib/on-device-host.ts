@@ -1,3 +1,4 @@
+import { errorMessage } from '@glossa/core';
 import { browser } from '#imports';
 import { AsrSession } from './asr-capture';
 import { isAheadAudio, isAheadPlayhead, isPageAudio, type AsrEnvelope, type AsrEvent, type AsrRequest } from './asr';
@@ -76,7 +77,7 @@ async function startAsr({ tabId, streamId, src, cookies, fromTab, language, pack
   (session instanceof ChromeSpeechSession ? session.start(streamId, language, phrases) : session.start({ streamId, src, cookies, fromTab, language, pack })).catch(
     (error: unknown) => {
       if (asr !== session) return; // stopped while it was starting
-      emit({ kind: 'error', message: error instanceof Error ? error.message : String(error) });
+      emit({ kind: 'error', message: errorMessage(error) });
       session.stop();
     },
   );

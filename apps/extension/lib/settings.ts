@@ -159,7 +159,8 @@ export const DEFAULT_SETTINGS: Settings = {
   hideUpcoming: true,
 };
 
-const EMPTY_SECRETS: Secrets = {
+/** Before any key is entered, and where the stored ones can't be read. */
+export const EMPTY_SECRETS: Secrets = {
   anthropicApiKey: '',
   openaiCompatibleApiKey: '',
   deeplApiKey: '',

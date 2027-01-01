@@ -2,7 +2,7 @@ import { baseLanguage, BrowserTranslator, chineseReadings, DeepLTranslator, LlmT
 import { createAi } from '@/lib/ai';
 import { extensionOnly } from '@/lib/extension-only';
 import { handleMessages } from '@/lib/messages';
-import { getSecrets, sealStoredSecrets, updateSecrets } from '@/lib/settings';
+import { EMPTY_SECRETS, getSecrets, sealStoredSecrets, updateSecrets } from '@/lib/settings';
 import { changeWords } from '@/lib/vocab-store';
 import { gemma, gemmaOrBuiltIn, quickGemma } from './gemma';
 import { sharingError, syncSharedWords } from './shared-words';
@@ -32,7 +32,7 @@ export function startBackground(): void {
     },
     // Without a credential store (no Secret Service on some Linux desktops) there are no keys, but servers that need
     // none (Ollama, LibreTranslate) still work. The settings window shows the store's error.
-    secrets: () => getSecrets().catch(() => ({ anthropicApiKey: '', openaiCompatibleApiKey: '', deeplApiKey: '', libreTranslateApiKey: '' })),
+    secrets: () => getSecrets().catch(() => EMPTY_SECRETS),
     isUnreachable: (error) => error instanceof TypeError || /error sending request|connection refused/i.test(String(error)),
     unreachableAdvice: 'Glossa couldn’t reach the server. Check the URL in Settings and that the server is running.',
   });

@@ -109,7 +109,7 @@ export function edgeMask({ data, width, height }: { data: Uint8ClampedArray | Ui
 }
 
 /** How alike two masks are: the part of their edges that both have, from 0 to 1. Two empty ones are alike. */
-export function maskOverlap(a: Uint8Array, b: Uint8Array): number {
+function maskOverlap(a: Uint8Array, b: Uint8Array): number {
   let both = 0;
   let either = 0;
   for (let i = 0; i < a.length; i++) {

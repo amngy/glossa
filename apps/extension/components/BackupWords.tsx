@@ -1,4 +1,4 @@
-import { parseWordList, serializeWordList, toBackup } from '@glossa/core';
+import { errorMessage, parseWordList, serializeWordList, toBackup } from '@glossa/core';
 import { useRef, useState } from 'preact/hooks';
 import { sendMessage } from '@/lib/messages';
 import { getKnown, getVocab, getWordList } from '@/lib/vocab-store';
@@ -13,7 +13,7 @@ export function BackupWords({ empty, save }: { empty: boolean; save: (name: stri
     setResult(null);
     action().then(
       (text) => setResult(text ? { ok: true, text } : null),
-      (error: unknown) => setResult({ ok: false, text: error instanceof Error ? error.message : String(error) }),
+      (error: unknown) => setResult({ ok: false, text: errorMessage(error) }),
     );
   };
 

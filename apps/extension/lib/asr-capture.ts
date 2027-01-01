@@ -1,5 +1,5 @@
 import { browser } from '#imports';
-import { decodePcm, Endpointer, fromBase64, liveGuess, mixToMono, segmentsToCues, VoiceDetector, type SpokenLine } from '@glossa/core';
+import { decodePcm, Endpointer, errorMessage, fromBase64, liveGuess, mixToMono, segmentsToCues, VoiceDetector, type SpokenLine } from '@glossa/core';
 import type { AheadAudio, AsrEvent, AsrWorkerReply, AsrWorkerRequest, PageAudio } from './asr';
 import { DirectAudioReader, type DirectFrames } from './direct-audio';
 
@@ -226,7 +226,7 @@ export class AsrSession {
     });
     this.direct = reader;
     reader.run().catch((error: unknown) => {
-      if (!this.stopped) this.fail(error instanceof Error ? error.message : String(error));
+      if (!this.stopped) this.fail(errorMessage(error));
     });
   }
 

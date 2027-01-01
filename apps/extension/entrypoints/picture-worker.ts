@@ -1,5 +1,5 @@
 import { defineUnlistedScript } from '#imports';
-import { decodeRow, detectionInput, recognitionInput, textBoxes, withoutWeights, type FoundRow, type ImageTensor } from '@glossa/core';
+import { decodeRow, detectionInput, errorMessage, recognitionInput, textBoxes, withoutWeights, type FoundRow, type ImageTensor } from '@glossa/core';
 import * as ort from 'onnxruntime-web/wasm';
 import { modelThreads } from '@/lib/pack-env';
 import { PICTURE_READER, readPackFile } from '@/lib/packs';
@@ -80,7 +80,7 @@ export default defineUnlistedScript({
         try {
           scope.postMessage({ id, rows: await read(image, all) });
         } catch (error) {
-          scope.postMessage({ id, error: error instanceof Error ? error.message : String(error) });
+          scope.postMessage({ id, error: errorMessage(error) });
         }
       });
     };

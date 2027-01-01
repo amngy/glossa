@@ -1,3 +1,4 @@
+import { errorMessage } from '@glossa/core';
 import { defineUnlistedScript } from '#imports';
 import type { TranslatorReply, TranslatorRequest } from '@/lib/local-translator';
 import { readModel } from '@/lib/translation-models';
@@ -79,7 +80,7 @@ export default defineUnlistedScript({
         (text) => scope.postMessage({ id: data.id, text: text as string }),
         (error: unknown) =>
           // After a WebAssembly error the engine can't be used again.
-          scope.postMessage({ id: data.id, error: error instanceof Error ? error.message : String(error), broken: error instanceof WebAssembly.RuntimeError }),
+          scope.postMessage({ id: data.id, error: errorMessage(error), broken: error instanceof WebAssembly.RuntimeError }),
       );
     };
   },

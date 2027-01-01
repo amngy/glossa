@@ -1,8 +1,7 @@
+import { errorMessage } from '@glossa/core';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { extensionStatus, openBrowser, openInFirefox, unpackExtension, type ExtensionStatus } from './native';
-
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 function CopyButton({ text, children }: { text: string; children: ComponentChildren }) {
   const [copied, setCopied] = useState(false);
@@ -38,7 +37,7 @@ function Firefox() {
           type="button"
           onClick={() => {
             setError(null);
-            openInFirefox().then(setFile, (e: unknown) => setError(message(e)));
+            openInFirefox().then(setFile, (e: unknown) => setError(errorMessage(e)));
           }}
         >
           Add to Firefox
@@ -70,13 +69,13 @@ export function BrowserExtension() {
   const [status, setStatus] = useState<ExtensionStatus | null>(null);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const refresh = () => extensionStatus().then(setStatus, (e: unknown) => setError(message(e)));
+  const refresh = () => extensionStatus().then(setStatus, (e: unknown) => setError(errorMessage(e)));
   useEffect(() => void refresh(), []);
   if (!status?.included) return error ? <p class="error">{error}</p> : null;
 
   const run = (action: Promise<unknown>) => {
     setError(null);
-    return action.catch((e: unknown) => setError(message(e)));
+    return action.catch((e: unknown) => setError(errorMessage(e)));
   };
   const setUp = () =>
     run(

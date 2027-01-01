@@ -1,5 +1,5 @@
 import { browser, defineBackground } from '#imports';
-import { baseLanguage, BrowserLanguageModel, chineseReadings, DeepLTranslator, packVoiceInput, toBase64 } from '@glossa/core';
+import { baseLanguage, BrowserLanguageModel, chineseReadings, DeepLTranslator, errorMessage, packVoiceInput, toBase64 } from '@glossa/core';
 import { createAi } from '@/lib/ai';
 import { spend } from '@/lib/budget';
 import { applyUpdate, updateWaiting } from '@/lib/app-update';
@@ -191,7 +191,7 @@ export default defineBackground(() => {
     if (!ahead && !isYouTube(tab.url) && !(await browser.permissions.contains(TAB_CAPTURE))) return void browser.action.openPopup().catch(() => {});
     const tabId = tab.id;
     startTranscribing(tab, settings, language, asrStart, directSrc).catch((error: unknown) => {
-      const event = { kind: 'error', message: error instanceof Error ? error.message : String(error) } as const;
+      const event = { kind: 'error', message: errorMessage(error) } as const;
       void browser.tabs.sendMessage(tabId, { glossaAsr: true, tabId, event } satisfies AsrEnvelope).catch(() => {});
     });
   });

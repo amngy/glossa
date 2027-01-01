@@ -1,3 +1,4 @@
+import { errorMessage } from '@glossa/core';
 import { browser } from '#imports';
 import type { DictionaryEntry, ExplainRequest, FoundRow, GlossRequest, LinesRequest, AnswerRequest, VideoAnswer, ReadingToken, TranslationRequest, WordChange } from '@glossa/core';
 import type { AsrStatus } from './asr';
@@ -47,8 +48,10 @@ export interface MessageMap {
   onDeviceDelete: { request: { model: string }; response: null };
   /** Whether the subtitle reader is installed, so the overlay can offer it. */
   pictureReady: { request: null; response: boolean };
-  /** The rows of text in a PNG (data URL) of part of a video frame, in fractions of that part. */
-  /** `all`: every piece of text, not only the biggest few. */
+  /**
+   * The rows of text in a PNG (data URL) of part of a video frame, in fractions of that part.
+   * `all`: every piece of text, not only the biggest few.
+   */
   readPicture: { request: { image: string; all?: boolean }; response: FoundRow[] };
   /** Readings for a line: furigana (Japanese, from the "Japanese readings" pack) or pinyin (Chinese). */
   readings: { request: { text: string; lang: string }; response: ReadingToken[] };
@@ -148,7 +151,7 @@ export function handleMessages(handlers: MessageHandlers, mayServePages: () => P
     }).then(
       (data) => sendResponse({ ok: true, data } satisfies Reply),
       (reason: unknown) => {
-        const error = reason instanceof Error ? reason.message : String(reason);
+        const error = errorMessage(reason);
         sendResponse({ ok: false, error: forPage ? withoutFolders(error) : error } satisfies Reply);
       },
     );
