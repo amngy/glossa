@@ -9,13 +9,16 @@ import { Field, More, Section, Segments, Switch } from '@/entrypoints/options/fi
 import { LookPage } from '@/entrypoints/options/look';
 import { AiSection, TranslationSection } from '@/entrypoints/options/translation-ai';
 import { LanguagePicker } from '@/components/LanguagePicker';
-import { EMPTY_SECRETS, getSecrets, getSettings, updateSecrets, updateSettings, type Secrets, type Settings } from '@/lib/settings';
+import { EMPTY_SECRETS, getSecrets, getSettings, hasStoredSettings, updateSecrets, updateSettings, type Secrets, type Settings } from '@/lib/settings';
 import { startBackground } from './background';
 import { BrowserExtension } from './browser-extension';
 import { DownloadProgress, gigabytes, megabytes, type Progress } from './download';
 import { gemmaStatus, type GemmaStatus } from './gemma';
 import { GemmaSetup } from './gemma-setup';
 import './settings.css';
+import { secondPart } from './pc';
+import { Downloading, Setup } from './setup';
+import { download as downloadAll, finished, type Downloads, type Wanted } from './setup-downloads';
 import { cancelTranslatorDownload, downloadTranslator, onTranslatorProgress, provideTranslator, translatorStatus, type TranslatorStatus } from './translator';
 import { Words } from './words';
 import {
@@ -62,10 +65,6 @@ function RunningOn({ running: { graphics, secondGraphics, problem } }: { running
   );
 }
 
-/** What Parakeet knows (src-tauri/src/speech/parakeet.rs). */
-const SECOND_MODEL_LANGUAGES = 'bg cs da de el en es et fi fr hr hu it lt lv mt nl pl pt ro ru sk sl sv uk'.split(' ');
-
-
 const speakersHint = 'Best with clear turns, as in interviews and shows. Needs about 1 GB more graphics memory.';
 
 /** Removes what speech recognition downloaded, after asking once more. */
@@ -102,10 +101,15 @@ function Downloads({ bytes, remove }: { bytes: number; remove: () => void }) {
 interface ListeningProps {
   settings: Settings;
   save: (patch: Partial<Settings>) => Promise<unknown>;
+  runSetup: () => void;
+  /** The setup's downloads are still running. */
+  busy: boolean;
+  /** Changes when one of them starts or ends. */
+  changed: string;
 }
 
 /** The first page: the languages, starting and stopping, and behind “More options” how speech is recognised. */
-function Listening({ settings, save }: ListeningProps) {
+function Listening({ settings, save, runSetup, busy, changed: downloaded }: ListeningProps) {
   const language = settings.spokenLanguage;
   const [status, setStatus] = useState<SpeechStatus | null>(null);
   const [prefs, setPrefs] = useState(getPrefs());
@@ -127,6 +131,10 @@ function Listening({ settings, save }: ListeningProps) {
     ];
     return () => unlisten.forEach((stop) => void stop.then((f) => f()));
   }, []);
+  useEffect(() => {
+    setPrefs(getPrefs());
+    void refresh();
+  }, [downloaded]);
   /** A choice changed: listening goes on with it. */
   const restart = () => (status?.listening ? startListening() : Promise.resolve());
   const savePrefs = (patch: Partial<DesktopPrefs>, restarts = true) => {
@@ -148,9 +156,8 @@ function Listening({ settings, save }: ListeningProps) {
   };
   const downloading = <DownloadProgress progress={progress} stop={cancelSpeechDownload} />;
   const complete = status.ready && status.missingBytes === 0;
-  const base = language.split('-')[0]!;
   /** The model that checks each sentence again, for this language. */
-  const second = base === 'ja' ? 'japanese' : !language || SECOND_MODEL_LANGUAGES.includes(base) ? 'second' : null;
+  const second = secondPart(language);
   const secondHint = `Fewer mistakes. Needs about ${second === 'japanese' ? '2 GB' : '1 GB'} more memory.`;
   const card = status.graphics.kind !== 'none';
   const running = status.listening ? status.running : null;
@@ -177,6 +184,9 @@ function Listening({ settings, save }: ListeningProps) {
         <Field label="Translate into">
           <LanguagePicker label="Translate into" value={settings.nativeLanguage} onPick={(nativeLanguage) => void save({ nativeLanguage })} />
         </Field>
+        <button class="link" type="button" onClick={runSetup}>
+          {busy ? 'Show the setup’s downloads' : 'Run setup again'}
+        </button>
       </Section>
 
       <Section title="Subtitles" intro="Glossa writes down what plays on this PC. The sound is never saved or sent anywhere.">
@@ -328,7 +338,7 @@ function KeyboardLookup() {
 }
 
 /** The built-in translator's download for the languages chosen. */
-function BuiltInTranslator({ from, to }: { from: string; to: string }) {
+function BuiltInTranslator({ from, to, changed }: { from: string; to: string; changed: string }) {
   const [status, setStatus] = useState<TranslatorStatus | null>(null);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -346,6 +356,7 @@ function BuiltInTranslator({ from, to }: { from: string; to: string }) {
     });
     return () => void unlisten.then((stop) => stop());
   }, [from, to]);
+  useEffect(() => void refresh(), [changed]);
 
   if (!from) return <p class="muted">Choose the language you listen to under Watching, and Glossa shows what to download for it.</p>;
   if (!needed) return <p class="muted">You listen to the language you translate into, so there’s nothing to translate.</p>;
@@ -391,11 +402,31 @@ type PageId = (typeof PAGES)[number]['id'];
 
 const pageFromHash = (): PageId => PAGES.find((page) => page.id === location.hash.slice(1))?.id ?? 'watching';
 
-function App({ initial, initialSecrets, secretsError, gemma }: { initial: Settings; initialSecrets: Secrets; secretsError?: string; gemma: GemmaStatus | null }) {
+/** Set once the setup has been finished or closed, so that it opens by itself only on a new install. */
+const SETUP_DONE_KEY = 'glossa-desktop:setup-done';
+
+/** Whether this is a new install: nothing was ever set or downloaded. */
+async function isNew(): Promise<boolean> {
+  if (localStorage.getItem(SETUP_DONE_KEY) || (await hasStoredSettings())) return false;
+  const speech = await speechStatus().catch(() => null);
+  return !!speech && !speech.ready;
+}
+
+interface AppProps {
+  initial: Settings;
+  initialSecrets: Secrets;
+  secretsError?: string;
+  gemma: GemmaStatus | null;
+  firstRun: boolean;
+}
+
+function App({ initial, initialSecrets, secretsError, gemma, firstRun }: AppProps) {
   const [settings, setSettings] = useState(initial);
   const [secrets, setSecrets] = useState(initialSecrets);
   const [keyError, setKeyError] = useState(secretsError);
   const [page, setPage] = useState<PageId>(pageFromHash);
+  const [setupShown, setSetupShown] = useState<'questions' | 'downloads' | null>(firstRun ? 'questions' : null);
+  const [downloads, setDownloads] = useState<Downloads>({});
   useEffect(() => {
     const onHashChange = () => setPage(pageFromHash());
     window.addEventListener('hashchange', onHashChange);
@@ -416,8 +447,39 @@ function App({ initial, initialSecrets, secretsError, gemma }: { initial: Settin
       (error: unknown) => setKeyError(String(error)),
     );
   };
+  const leaveSetup = () => {
+    localStorage.setItem(SETUP_DONE_KEY, '1');
+    setSetupShown(null);
+    // Once they've ended and been seen, their report goes.
+    if (finished(downloads)) setDownloads({});
+  };
+  const finishSetup = (patch: Partial<Settings>, keys: Partial<Secrets>, wanted: Wanted) => {
+    if (Object.keys(keys).length > 0) changeSecret(keys);
+    const anything = wanted.speech || wanted.second || wanted.translator || wanted.gemma;
+    downloadAll(wanted, save(patch), setDownloads);
+    if (!anything) return leaveSetup();
+    localStorage.setItem(SETUP_DONE_KEY, '1');
+    setSetupShown('downloads');
+  };
+  if (setupShown) {
+    return (
+      <div class="options options-narrow">
+        {keyError && <p class="error">{keyError}</p>}
+        {setupShown === 'questions' ? (
+          <Setup settings={settings} secrets={secrets} finish={finishSetup} leave={leaveSetup} />
+        ) : (
+          <Downloading downloads={downloads} language={settings.spokenLanguage} leave={leaveSetup} />
+        )}
+      </div>
+    );
+  }
+
   const setup = { settings, secrets, change, changeSecret, saved: () => saving.current };
-  const builtIn = <BuiltInTranslator from={settings.spokenLanguage} to={settings.nativeLanguage} />;
+  const states = Object.values(downloads);
+  const busy = !finished(downloads);
+  /** What the pages look at again when it changes. */
+  const changed = states.map((state) => state.step).join();
+  const builtIn = <BuiltInTranslator from={settings.spokenLanguage} to={settings.nativeLanguage} changed={changed} />;
   const japanese = settings.spokenLanguage.split('-')[0] === 'ja';
 
   return (
@@ -435,9 +497,28 @@ function App({ initial, initialSecrets, secretsError, gemma }: { initial: Settin
         {/* Every page stays, hidden, so that a download's progress is still there on coming back. */}
         <main>
           {keyError && <p class="error">{keyError}</p>}
+          {states.some((state) => state.step === 'failed') && (
+            <p class="error">
+              A download from the setup didn’t finish.{' '}
+              <button class="link" type="button" onClick={() => setSetupShown('downloads')}>
+                See which
+              </button>
+            </p>
+          )}
           <div hidden={page !== 'watching'}>
             <div class="pages">
-              <Listening settings={settings} save={save} />
+              <Listening
+                settings={settings}
+                save={save}
+                busy={busy}
+                changed={changed}
+                runSetup={() => {
+                  // A second round beside the first would only fail: the app downloads one of each at a time.
+                  if (busy) return setSetupShown('downloads');
+                  setDownloads({});
+                  setSetupShown('questions');
+                }}
+              />
             </div>
           </div>
           <div hidden={page !== 'look'}>
@@ -465,7 +546,7 @@ function App({ initial, initialSecrets, secretsError, gemma }: { initial: Settin
                 {...setup}
                 gemma={
                   gemma?.supported && (
-                    <GemmaSetup status={gemma} translates={settings.translator === 'ai'} translate={() => change({ translator: 'ai' })}>
+                    <GemmaSetup status={gemma} changed={changed} translates={settings.translator === 'ai'} translate={() => change({ translator: 'ai' })}>
                       {builtIn}
                     </GemmaSetup>
                   )
@@ -508,7 +589,8 @@ async function main(): Promise<void> {
     (error: unknown) => ({ value: EMPTY_SECRETS, error: String(error) }),
   );
   const gemma = await gemmaStatus().catch(() => null);
-  render(<App initial={settings} initialSecrets={secrets.value} secretsError={secrets.error} gemma={gemma} />, document.getElementById('root')!);
+  const firstRun = await isNew();
+  render(<App initial={settings} initialSecrets={secrets.value} secretsError={secrets.error} gemma={gemma} firstRun={firstRun} />, document.getElementById('root')!);
 }
 
 void main();

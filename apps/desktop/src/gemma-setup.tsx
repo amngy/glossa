@@ -10,7 +10,14 @@ const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} seconds`;
  * Gemma in the settings: what it is, the download, and how it does on this PC. `translate` makes it the translator
  * for the lines, which a download does too; `children` is the built-in translator's download, which steps in for it.
  */
-export function GemmaSetup({ status: first, translates, translate, children }: { status: GemmaStatus; translates: boolean; translate: () => void; children: ComponentChildren }) {
+export function GemmaSetup({ status: first, changed, translates, translate, children }: {
+  status: GemmaStatus;
+  /** Changes when a download of the setup starts or ends. */
+  changed: string;
+  translates: boolean;
+  translate: () => void;
+  children: ComponentChildren;
+}) {
   const [status, setStatus] = useState(first);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -22,6 +29,7 @@ export function GemmaSetup({ status: first, translates, translate, children }: {
     const unlisten = onGemmaProgress(setProgress);
     return () => void unlisten.then((stop) => stop());
   }, []);
+  useEffect(() => void refresh(), [changed]);
 
   const run = (label: string, work: () => Promise<unknown>) => {
     setError(null);

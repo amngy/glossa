@@ -3,6 +3,7 @@ import { LanguagePicker } from '@/components/LanguagePicker';
 import { sendMessage } from '@/lib/messages';
 import { keyFor, typedKey } from '@/lib/settings';
 import { chooseQuality, onWindows, qualityOf } from '@/lib/setup';
+import { askForApp } from '@/lib/native-app';
 import { AiServiceSetup } from './ai-server';
 import { AppGemmaSetup } from './app-gemma';
 import { Field, More, Section } from './field';
@@ -53,6 +54,7 @@ export function HomePage({ settings, secrets, change, changeSecret, saved, targe
 
       <Section title="Translations and explanations">
         <QualityChoices
+          appGemma={{ ask: askForApp, setup: <AppGemmaSetup /> }}
           settings={settings}
           secrets={secrets}
           own={quality === 'own'}

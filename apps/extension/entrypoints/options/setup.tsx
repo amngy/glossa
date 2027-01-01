@@ -8,7 +8,8 @@ import { hasReadings } from '@/lib/bundles';
 import { OPENAI_PRESETS } from '@/lib/ai-presets';
 import { requiredOrigins } from '@/lib/permissions';
 import { keyFor, typedKey, type Secrets, type Settings } from '@/lib/settings';
-import { chooseQuality, describeComputer, isSlow, qualityOf, readComputer, usesBuiltInTranslator, type Computer, type Quality } from '@/lib/setup';
+import { chooseQuality, describeComputer, isSlow, keysToStore, qualityOf, readComputer, usesBuiltInTranslator, type Computer, type Quality } from '@/lib/setup';
+import { askForApp } from '@/lib/native-app';
 import { AiServiceSetup } from './ai-server';
 import { canDownload, downloadAll, ItemList, useBundle } from './bundle';
 import { AppGemmaSetup } from './app-gemma';
@@ -127,12 +128,8 @@ export function Setup({ settings, secrets, firstRun, change, changeSecret, leave
       // Only for a language newly named: readings switched off since stay off.
       ...(language !== settings.usualLanguage && hasReadings(language) && { showReadings: true }),
     });
-    // Only keys that were typed here: an emptied field never removes a stored one.
-    const typed = answers.secrets;
-    if (typed.anthropicApiKey && typed.anthropicApiKey !== secrets.anthropicApiKey) changeSecret({ anthropicApiKey: typed.anthropicApiKey });
-    if (typed.openaiCompatibleApiKey && typed.openaiCompatibleApiKey !== secrets.openaiCompatibleApiKey) {
-      changeSecret(typedKey('openaiCompatible', typed.openaiCompatibleApiKey, draft.ai.baseUrl));
-    }
+    const keys = keysToStore(answers.secrets, secrets, draft);
+    if (Object.keys(keys).length > 0) changeSecret(keys);
   };
 
   const finish = (download: boolean) => {
@@ -218,6 +215,7 @@ export function Setup({ settings, secrets, firstRun, change, changeSecret, leave
       {step === 'quality' && (
         <Card step={step} title="What matters more to you?">
           <QualityChoices
+            appGemma={{ ask: askForApp, setup: <AppGemmaSetup /> }}
             settings={draft}
             secrets={answers.secrets}
             own={qualityOf(settings) === 'own'}

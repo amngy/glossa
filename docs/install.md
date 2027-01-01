@@ -9,7 +9,7 @@ The [website](https://amngy.github.io/glossa/) walks you through this with pictu
 1. From the [latest release](https://github.com/amngy/glossa/releases/latest), download the file ending in
    `-windows.exe`. It's the whole app, with no installer, so keep it anywhere.
 2. Start it. The app isn't signed, so Windows may warn you: **More info → Run anyway**.
-3. In the settings that open, choose the language you listen to and press **Download**.
+3. The setup opens: answer its three questions and press **Download and finish**.
 
 ## Desktop app (Windows)
 

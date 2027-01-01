@@ -74,6 +74,7 @@ pub fn run() {
         .manage(translate::Translate::default())
         .manage(gemma::Gemma::default())
         .invoke_handler(tauri::generate_handler![
+            speech::pc_check,
             speech::speech_status,
             speech::speech_download,
             speech::speech_cancel_download,

@@ -1,6 +1,6 @@
 import { baseLanguage, normalizeOpenAIBaseUrl } from '@glossa/core';
 import { OPENAI_PRESETS } from './ai-presets';
-import { DEFAULT_SETTINGS, keyFor, type Secrets, type Settings } from './settings';
+import { DEFAULT_SETTINGS, keyFor, type Secrets, type Settings, typedKey } from './settings';
 
 /** The choices of the guided setup that stand for several settings, and what it suggests for this computer. */
 
@@ -93,3 +93,18 @@ export function readComputer(): Computer {
 
 /** The language a download is about: none while it's the viewer's own, which needs no translator. */
 export const needsTranslation = (language: string, native: string): boolean => !!language && baseLanguage(language) !== baseLanguage(native);
+
+/**
+ * The keys typed in a setup that are worth storing: only those for the service it ended up with. A key typed for
+ * another one would replace the key that works, or be sent to a server it wasn't typed for.
+ */
+export function keysToStore(typed: Secrets, stored: Secrets, draft: Settings): Partial<Secrets> {
+  if (qualityOf(draft) !== 'online') return {};
+  const { provider, baseUrl } = draft.ai;
+  if (provider === 'anthropic') {
+    return typed.anthropicApiKey && typed.anthropicApiKey !== stored.anthropicApiKey ? { anthropicApiKey: typed.anthropicApiKey } : {};
+  }
+  // Empty unless it was typed for this server, so an emptied field never removes a stored key either.
+  const key = keyFor('openaiCompatible', typed, baseUrl);
+  return key && key !== keyFor('openaiCompatible', stored, baseUrl) ? typedKey('openaiCompatible', key, baseUrl) : {};
+}

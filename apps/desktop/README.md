@@ -12,9 +12,12 @@ your computer and shows each line at the bottom of the screen, with the same wor
 
 ## Use
 
-1. On the first start, choose the language you listen to and press **Download** (745 to 845 MB, once).
-2. Under **Translation and AI**, press **Download** for the built-in translator (11 to 100 MB), or pick another one.
-   For better translations and for explanations, let Glossa run [Gemma](#gemma-on-your-pc).
+1. On the first start, a setup asks which language you want to read, which you listen to, and whether you'd rather
+   stay private or get better translations from an online AI. If you let it, it also checks your PC's graphics card,
+   memory and processor, and suggests what fits.
+2. Change the suggestions if you like, then press **Download and finish**. Speech recognition is 745 to 845 MB, and
+   the [built-in translator](#the-built-in-translator) 11 to 100 MB, once each. A PC with a good graphics card is also
+   offered [Gemma](#gemma-on-your-pc) and a second check of each sentence. **Run setup again** is under **Watching**.
 3. Play something. Words show up grey while they're spoken and turn white once they're settled.
 
 Glossa has no window of its own. Its icon by the clock has **Start** or **Stop listening**, **History**,

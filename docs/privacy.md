@@ -73,7 +73,8 @@ from the sound, their translation, an open word card, and what you type into Glo
   on your computer only, and answers only with a random key that changes each time it's loaded.
 - **Settings, downloaded models**, the sites where you ticked **Always on**, and the language you chose for a site.
 - **Checking the computer**, if you ask the setup to: processor cores, memory and graphics card, as far as the browser
-  tells. Read on the spot; only whether to suggest the small speech pack is kept. Nothing about it is sent.
+  tells. Read on the spot; only whether to suggest the small speech pack is kept. The Windows app reads the same
+  three from Windows and keeps nothing of them. Nothing about your computer is sent.
 - Glossa asks for permission to reach a server only when you press a button that needs it,
   such as **Connect and try it**.
 
