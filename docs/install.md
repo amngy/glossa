@@ -40,11 +40,9 @@ Glossa isn't in the browser extension stores.
 
 **Without it, in Firefox (140 or newer) or LibreWolf:**
 
-- If the release has a file ending in `-firefox.xpi`, download it. On Firefox's **Add-ons and themes** page, click
-  the gear, choose **Install Add-on From File** and pick it.
-- With only `-firefox.zip`: open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on** and
-  choose the zip. Firefox removes it when it closes, so load it again after a restart. Your settings and downloads
-  are kept.
+Download the file ending in `-firefox.zip` from the release. Open `about:debugging#/runtime/this-firefox`, click
+**Load Temporary Add-on** and choose the zip. Firefox removes it when it closes, so load it again after a restart. Your
+settings and downloads are kept.
 
 **Then:** on the settings page that opens, press **Agree and start** (not in Firefox) and pick your language, and open a YouTube video with subtitles. In Firefox,
 also download your languages under **Settings → Translation and AI**.

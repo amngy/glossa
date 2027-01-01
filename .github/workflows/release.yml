@@ -1,17 +1,49 @@
 name: Release
 
+# Publishes a version once its pull request is merged: when main's version has no tag yet, this builds everything, puts
+# it on GitHub with the text from CHANGELOG.md, and then sends the extension to the stores. docs/development.md says how
+# a version pull request is made.
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths: [package.json]
+  # To try again when the fix for a failed release didn't change the version. Does nothing if main's version is out.
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 # Any run on main can fill the caches and nothing checks what comes out of them, so a release builds without them.
 cache-mode: none
 
 jobs:
-  release:
+  version:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      # Empty if main's version is already out.
+      new: ${{ steps.version.outputs.new }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: version
+        run: |
+          version="$(node scripts/release.mjs check)"
+          tag="$(git ls-remote --tags origin "refs/tags/v$version")"
+          if [ -n "$tag" ]; then
+            echo "::notice::$version is already released, so there is nothing to do."
+          else
+            echo "new=$version" >> "$GITHUB_OUTPUT"
+          fi
+
+  extension:
+    needs: version
+    if: needs.version.outputs.new
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -21,11 +53,6 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      # The extension's and the app's versions come from their own files, so the tag must match them.
-      - run: |
-          for file in apps/extension/package.json apps/desktop/package.json apps/desktop/src-tauri/tauri.conf.json; do
-            test "$GITHUB_REF_NAME" = "v$(node -p "require('./$file').version")"
-          done
       # A release must not offer a download that isn't there yet (speech-models.yml puts it there).
       - run: |
           for file in encoder.int8.onnx decoder.int8.onnx joiner.int8.onnx tokens.txt; do
@@ -35,63 +62,25 @@ jobs:
       - run: pnpm test
       - run: pnpm typecheck
       - run: pnpm --filter @glossa/extension zip
+      # Without the key that pins the ID, which the Chrome Web Store refuses.
+      - run: pnpm --filter @glossa/extension zip:store
       - run: pnpm --filter @glossa/extension zip:firefox
-      - run: gh release create "$GITHUB_REF_NAME" apps/extension/.output/*-chrome.zip apps/extension/.output/*-firefox.zip --verify-tag --generate-notes --notes-start-tag "$(gh release view --json tagName --jq .tagName)"
-        env:
-          GH_TOKEN: ${{ github.token }}
-
-  # Firefox only keeps extensions signed by Mozilla. "Unlisted": it's signed, but has no page on
-  # addons.mozilla.org. Needs the secrets AMO_JWT_ISSUER and AMO_JWT_SECRET, from
-  # https://addons.mozilla.org/developers/addon/api/key/. Without them this job does nothing.
-  # Mozilla signs each version only once, so a job that failed after the upload can't be run again: download
-  # the signed file from https://addons.mozilla.org/developers/ and add it to the release by hand.
-  firefox:
-    needs: release
-    runs-on: ubuntu-latest
-    env:
-      HAS_KEYS: ${{ secrets.AMO_JWT_ISSUER != '' && secrets.AMO_JWT_SECRET != '' }}
-    steps:
-      - if: env.HAS_KEYS != 'true'
-        run: echo "::notice::No Mozilla keys in this repository's secrets, so there is no signed extension for Firefox."
-      - if: env.HAS_KEYS == 'true'
-        uses: actions/checkout@v7
+      - uses: actions/upload-artifact@v7
         with:
-          persist-credentials: false
-      - if: env.HAS_KEYS == 'true'
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - if: env.HAS_KEYS == 'true'
-        uses: actions/setup-node@v7
+          name: release-extension
+          path: |
+            apps/extension/.output/*-chrome.zip
+            apps/extension/.output/*-firefox.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
         with:
-          node-version: 24
-      - if: env.HAS_KEYS == 'true'
-        run: pnpm install --frozen-lockfile && pnpm --filter @glossa/extension build:firefox
-      # Not `pnpm dlx`, which pins web-ext but not what it depends on, and all of that sees the keys.
-      - if: env.HAS_KEYS == 'true'
-        run: pnpm --dir .github/web-ext --ignore-workspace install --frozen-lockfile
-      # Mozilla asks for the source of bundled code. The README says how to build it.
-      - if: env.HAS_KEYS == 'true'
-        run: git archive --format=zip --output="$RUNNER_TEMP/source.zip" HEAD
-      - if: env.HAS_KEYS == 'true'
-        run: >
-          .github/web-ext/node_modules/.bin/web-ext sign --channel unlisted --source-dir apps/extension/.output/firefox-mv3
-          --upload-source-code "$RUNNER_TEMP/source.zip" --artifacts-dir "$RUNNER_TEMP/signed" --approval-timeout 1800000
-        env:
-          WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
-          WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
-      - if: env.HAS_KEYS == 'true'
-        run: |
-          signed="glossa-${GITHUB_REF_NAME#v}-firefox.xpi"
-          mv "$RUNNER_TEMP"/signed/*.xpi "$signed"
-          gh release upload "$GITHUB_REF_NAME" "$signed"
-        env:
-          GH_TOKEN: ${{ github.token }}
+          name: store-chrome
+          path: apps/extension/.output/*-chrome-store.zip
+          if-no-files-found: error
 
-  # The Windows app. It waits for the Firefox job because it carries the signed extension if there is one, but
-  # is built without it if that job failed. Keys added after the release: re-run the Firefox job, which runs this
-  # one again and replaces the app.
   windows:
-    needs: [release, firefox]
-    if: ${{ !cancelled() && needs.release.result == 'success' }}
+    needs: version
+    if: needs.version.outputs.new
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -102,15 +91,119 @@ jobs:
         with:
           node-version: 24
       - run: pnpm install --frozen-lockfile
-      - run: gh release download "$GITHUB_REF_NAME" --pattern '*-firefox.xpi' --dir apps/extension/.output || echo "No signed extension for this version; the app leaves Firefox out."
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
       - run: pnpm --filter @glossa/desktop app
-      - run: |
-          app="glossa-desktop-${GITHUB_REF_NAME#v}-windows.exe"
-          cp apps/desktop/src-tauri/target/release/glossa-desktop.exe "$app"
-          gh release upload "$GITHUB_REF_NAME" "$app" --clobber
+      - run: cp apps/desktop/src-tauri/target/release/glossa-desktop.exe "glossa-desktop-$VERSION-windows.exe"
         shell: bash
         env:
+          VERSION: ${{ needs.version.outputs.new }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-windows
+          path: glossa-desktop-*-windows.exe
+          if-no-files-found: error
+
+  # Only once everything is built, so a release never lacks a file. This also makes the tag.
+  publish:
+    needs: [version, extension, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          path: files
+          merge-multiple: true
+      - run: |
+          node scripts/release.mjs notes > notes.md
+          gh release create "v$VERSION" files/* --target "$GITHUB_SHA" --title "v$VERSION" --notes-file notes.md --latest
+        env:
+          VERSION: ${{ needs.version.outputs.new }}
           GH_TOKEN: ${{ github.token }}
+
+  # The stores' keys are secrets of the environment "stores", which only main may use. A store without keys is left out.
+  chrome:
+    needs: [version, publish]
+    runs-on: ubuntu-latest
+    environment: stores
+    env:
+      HAS_KEYS: ${{ secrets.CHROME_SERVICE_ACCOUNT != '' && secrets.CHROME_PUBLISHER_ID != '' }}
+    steps:
+      - if: env.HAS_KEYS != 'true'
+        run: echo "::notice::No Chrome Web Store keys, so this version wasn't sent there. docs/development.md says how to add them."
+      - if: env.HAS_KEYS == 'true'
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - if: env.HAS_KEYS == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: store-chrome
+      - if: env.HAS_KEYS == 'true'
+        run: node scripts/publish-chrome.mjs ./*-chrome-store.zip "$VERSION"
+        env:
+          VERSION: ${{ needs.version.outputs.new }}
+          CHROME_SERVICE_ACCOUNT: ${{ secrets.CHROME_SERVICE_ACCOUNT }}
+          CHROME_PUBLISHER_ID: ${{ secrets.CHROME_PUBLISHER_ID }}
+
+  # Mozilla takes each version only once. If this job fails after the upload, finish at
+  # https://addons.mozilla.org/developers/ instead of running it again.
+  firefox:
+    needs: [version, publish]
+    runs-on: ubuntu-latest
+    environment: stores
+    env:
+      HAS_KEYS: ${{ secrets.AMO_JWT_ISSUER != '' && secrets.AMO_JWT_SECRET != '' }}
+    steps:
+      - if: env.HAS_KEYS != 'true'
+        run: echo "::notice::No Mozilla keys, so this version wasn't sent to Firefox Add-ons. docs/development.md says how to add them."
+      # With the older versions, to see whether the pictures changed.
+      - if: env.HAS_KEYS == 'true'
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - if: env.HAS_KEYS == 'true'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - if: env.HAS_KEYS == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - if: env.HAS_KEYS == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: release-extension
+          path: files
+      # Not `pnpm dlx`, which pins web-ext but not what it depends on, and all of that sees the keys.
+      - if: env.HAS_KEYS == 'true'
+        run: pnpm --dir .github/web-ext --ignore-workspace install --frozen-lockfile
+      # Mozilla asks for the source of bundled code. The notes in store/firefox/listing.json say how to build it.
+      - if: env.HAS_KEYS == 'true'
+        run: |
+          unzip -q files/*-firefox.zip -d "$RUNNER_TEMP/extension"
+          git archive --format=zip --output="$RUNNER_TEMP/source.zip" HEAD
+          node scripts/release.mjs firefox > "$RUNNER_TEMP/listing.json"
+      # A timeout of 0: a review can take days, so this doesn't wait for it.
+      - if: env.HAS_KEYS == 'true'
+        run: >
+          .github/web-ext/node_modules/.bin/web-ext sign --channel listed --source-dir "$RUNNER_TEMP/extension"
+          --amo-metadata "$RUNNER_TEMP/listing.json" --upload-source-code "$RUNNER_TEMP/source.zip"
+          --artifacts-dir "$RUNNER_TEMP/signed" --approval-timeout 0
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+      - if: env.HAS_KEYS == 'true'
+        run: |
+          before="$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude "v$VERSION")"
+          if git diff --quiet "$before" HEAD -- 'store/firefox/*.png'; then
+            echo "The pictures are the same as in $before."
+          else
+            node scripts/publish-firefox-pictures.mjs
+          fi
+        env:
+          VERSION: ${{ needs.version.outputs.new }}
+          WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}

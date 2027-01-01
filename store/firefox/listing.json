@@ -1,0 +1,38 @@
+{
+  "name": {
+    "en-US": "Glossa: click any subtitle word"
+  },
+  "summary": {
+    "en-US": "Follow videos in another language: two subtitles at once, and click any word to see what it means."
+  },
+  "description": {
+    "en-US": "Glossa adds subtitles for watching videos in another language, whether you're learning it or just want to follow along.\n\n• The language spoken, with a translation under each line\n• Click any word to see what it means. The video waits for you\n• Save words and keep them for later, or export them to Anki\n• Ask an AI model to explain a sentence, if you want to\n• Ask the video what you missed\n• No subtitles? Glossa can listen to the video and write them on your computer\n\nWorks on YouTube and many other video sites. Disney+, Netflix and Prime Video are experimental. On Crunchyroll, Glossa has to write the subtitles itself. On YouTube it uses YouTube's own translation where there is one.\n\nFree and open source. No account, no ads, no tracking, and Glossa has no server. To translate, the word or line goes to the dictionary (Wiktionary) and to the translator or AI model you pick. Some translators run on your computer and send nothing. Downloads such as speech models happen only when you press a button.\n\nGlossa is an independent project. It isn't affiliated with or endorsed by YouTube, Netflix, Disney, Amazon or Crunchyroll."
+  },
+  "homepage": {
+    "en-US": "https://amngy.github.io/glossa/"
+  },
+  "version": {
+    "compatibility": [
+      "firefox"
+    ],
+    "approval_notes": [
+      "No account is needed. Firefox shows the data consent when the add-on is installed.",
+      "To try it: open a YouTube video that has captions and click a word in Glossa's subtitles.",
+      "",
+      "Source: the attached zip is the whole repository at tag v{version}",
+      "(https://github.com/amngy/glossa). The code is bundled and minified.",
+      "",
+      "Build (Linux, Node 24, pnpm 11.7.0, Rust 1.89 or newer through rustup):",
+      "  pnpm install --frozen-lockfile",
+      "  pnpm --filter @glossa/extension build:firefox",
+      "Output: apps/extension/.output/firefox-mv3",
+      "",
+      "translator/translator.wasm records the path of Cargo's folder. To get the same bytes as the",
+      "uploaded package, build with CARGO_HOME=/home/runner/.cargo. Without it only that file differs.",
+      "",
+      "API keys are optional, typed by the user, kept encrypted in the browser and sent only to the",
+      "service the user chose. Lint warnings for innerHTML, dynamic import() and Function(\"return this\")",
+      "come from the built code and bundled libraries."
+    ]
+  }
+}

@@ -58,6 +58,9 @@ Several Claude sessions may run at once in this folder.
 - Before editing a file another session is working on, message that session first.
 - Work on a branch (`feat/`, `fix/`, `docs/`, `chore/`) and open a PR with `Closes #N`; the owner merges.
   Don't push to `main` unless the owner asks.
+- A PR that changes something people notice adds a line to `changes/` (see its README). When a bundle of them is ready, open
+  the version PR with `node scripts/release.mjs prepare`: merging it publishes the release and sends it to the stores, so
+  never change a version number in any other PR. Steps: `docs/development.md` → Releases.
 - **Commit messages are the record.** Subject: imperative, ≤ 72 chars. Body: why (the problem, not the
   patch), measurements where they exist (`25/40 → 30/40`, `40 s → 0.2 s per line`), what was rejected
   and why, and what was *not* verified.
