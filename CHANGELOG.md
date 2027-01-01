@@ -3,6 +3,16 @@
 What changed in each version of Glossa: the browser extension and the Windows app share one number. New features raise the
 middle number (0.9.0), fixes and small changes the last one (0.8.1).
 
+## 0.9.0 (2027-01-01)
+
+- **New:** **Gemma in the browser.** If you have Glossa's Windows app, the browser extension can use its Gemma for much better translations and for explanations. Free, no key, and nothing leaves your PC.
+- **New:** **Guided setup in the Windows app.** On the first start, a few questions set it up and download what you need in one go. It can check your PC and suggest what fits.
+- **New:** **Glossa hears which language is spoken.** You no longer have to pick it before transcribing a video. It takes a 23 MB download and a few seconds of speech, and offers the download for that language if you don't have it yet. If it's wrong, correct it next to the subtitles. A language you picked before stays picked.
+- **New:** **Guided setup.** After adding Glossa, a few questions set it up and show what it will download. Run it again from the settings.
+- **Better:** **Fewer options.** Chrome's own speech recognition, the tiny speech pack and the exact size slider are gone. If you used Chrome's recognition, add your language under **Your downloads**. A tiny pack you installed keeps working.
+- **Better:** The browser extension's settings are three pages instead of six, with everything few people need under Advanced.
+- **Better:** Each language is one download button: speech, translator and readings together.
+
 ## 0.8.1 (2027-01-01)
 
 - **Changed: where Japanese lines end.** In the browser extension, a small model that is part of Glossa now looks at the
