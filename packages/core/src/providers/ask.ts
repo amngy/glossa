@@ -1,3 +1,4 @@
+import { errorMessage } from '../error-message';
 import type { Cue } from '../subtitles/types';
 import { stripThinking } from './llm';
 import { languageName } from '../text/language';
@@ -152,7 +153,7 @@ async function writeAnswer(model: ChatModel, request: AnswerRequest, room: numbe
   } catch (error) {
     if (signal?.aborted) throw error;
     // The lines are still worth showing: a request this long can be over a limit that a short one is under.
-    const why = error instanceof Error ? error.message : String(error);
+    const why = errorMessage(error);
     return { unwritten: /context|too long|too large|too many tokens/i.test(why) ? TOO_LONG : `No answer was written. ${why}` };
   }
 }

@@ -1,4 +1,4 @@
-import { apiLanguage, languageName } from '@glossa/core';
+import { apiLanguage, errorMessage, languageName } from '@glossa/core';
 import { useEffect, useState } from 'preact/hooks';
 import { languageOptions } from '@/lib/languages';
 import { requestOrigins } from '@/lib/permissions';
@@ -10,8 +10,6 @@ import { readAhead, useKept } from './kept';
 const megabytes = (bytes: number) => `${Math.max(1, Math.round(bytes / 1e6))} MB`;
 /** One at a time. */
 const DOWNLOAD = 'translator';
-const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
-
 /** "ja-en" → "Japanese → English" */
 function modelName(model: string): string {
   const name = (part: string) => (part === 'hbs' ? 'Serbian, Croatian, Bosnian' : languageName(part.replace('_', '-')));
@@ -64,10 +62,10 @@ export function LocalTranslatorSetup({ from: initial, to }: { from: string; to: 
         await downloadTranslator(...pair, signal, onProgress);
         if (isLastDownload()) await releaseOrigins(TRANSLATION_MODEL_ORIGINS);
       },
-      { what: from, describe: (reason) => (reason instanceof TypeError ? 'Couldn’t reach GitHub. Check your internet connection and try again.' : errorText(reason)) },
+      { what: from, describe: (reason) => (reason instanceof TypeError ? 'Couldn’t reach GitHub. Check your internet connection and try again.' : errorMessage(reason)) },
     );
   };
-  const remove = (model: string) => void removeModel(model).then(refresh, (reason: unknown) => setRemoveError(errorText(reason)));
+  const remove = (model: string) => void removeModel(model).then(refresh, (reason: unknown) => setRemoveError(errorMessage(reason)));
 
   const languages = `${languageName(from)} to ${languageName(to)}`;
   return (

@@ -30,7 +30,7 @@ const TEXT = 0.3;
 const SURE = 0.6;
 /** The detector marks the middle of a row; this widens the box to all of it. */
 const UNCLIP = 1.5;
-export const ROW_HEIGHT = 48;
+const ROW_HEIGHT = 48;
 
 /** A bilinear sample of one channel. */
 function sample({ data, width, height }: Pixels, x: number, y: number, channel: number): number {

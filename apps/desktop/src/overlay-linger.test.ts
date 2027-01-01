@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { PICTURE_KEY, SubtitleController, TRANSCRIPT_KEY } from '@/components/overlay/controller';
-import { initialState } from '@/components/overlay/state';
+import { SubtitleController } from '@/components/overlay/controller';
+import { initialState, PICTURE_KEY, TRANSCRIPT_KEY } from '@/components/overlay/state';
 import { DEFAULT_SETTINGS } from '@/lib/settings';
 import { createStore } from '@/lib/store';
 

@@ -6,15 +6,23 @@ import type { Cue, SpokenLine } from '@glossa/core';
  * background worker to the tab's content script. No audio leaves the device.
  */
 
-export type AsrRequest =
+/** Where the sound to transcribe comes from. */
+export type AudioSource =
+  /** The tab's sound as it plays; `streamId` is from `tabCapture.getMediaStreamId`. */
+  | { from: 'tab'; streamId: string }
+  /** The page captures its video's sound as it plays and sends it as `PageAudio`. */
+  | { from: 'page' }
+  /** Look-ahead on YouTube (#44): the page sends what its player has loaded as `AheadAudio`. */
+  | { from: 'player' }
   /**
-   * Without `streamId`, the audio comes from the page as `AheadAudio` (look-ahead on YouTube, #44), or,
-   * with `src`, is read ahead from that video file (a plain `<video src>`).
-   * `cookies`: the file is on the site the viewer is on, so its server may ask for their login.
-   * With `fromTab`, the page captures its video's sound and sends it as `PageAudio`.
-   * `pack` is a speech pack id or CHROME_SPEECH. `phrases` bias Chrome's recognizer (the video title, saved words).
+   * Look-ahead in a video file (a plain `<video src>`), which the offscreen document reads itself. `cookies`: the
+   * file is on the site the viewer is on, so its server may ask for their login. Only the background worker sets it.
    */
-  | { type: 'asr-start'; tabId: number; streamId?: string; src?: string; cookies?: boolean; fromTab?: boolean; language: string; pack: string; phrases?: string[]; /** The YouTube video in the tab. */ video?: string | null }
+  | { from: 'file'; src: string; cookies?: boolean };
+
+export type AsrRequest =
+  /** `pack` is a speech pack id or CHROME_SPEECH. `phrases` bias Chrome's recognizer (the video title, saved words). */
+  | { type: 'asr-start'; tabId: number; source: AudioSource; language: string; pack: string; phrases?: string[]; /** The YouTube video in the tab. */ video?: string | null }
   /** `tabId`: only if that tab is listened to. `video`: not if it's still on this YouTube video. */
   | { type: 'asr-stop'; tabId?: number; video?: string | null }
   /** Which tab is listened to. */

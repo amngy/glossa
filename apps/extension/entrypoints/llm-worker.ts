@@ -1,5 +1,5 @@
 import { defineUnlistedScript } from '#imports';
-import { stripThinking } from '@glossa/core';
+import { errorMessage, stripThinking } from '@glossa/core';
 import { deleteModelAllInfoInCache, hasModelInCache, MLCEngine, type InitProgressReport } from '@mlc-ai/web-llm';
 import type { OffscreenReply, OffscreenRequest, OnDeviceStatus, WorkerReply, WorkerRequest } from '@/lib/on-device';
 import { findOnDeviceModel, webLlmAppConfig, type OnDeviceModel } from '@/lib/on-device-models';
@@ -23,7 +23,7 @@ export default defineUnlistedScript({
         (error: unknown) =>
           scope.postMessage({
             id,
-            reply: { ok: false, error: error instanceof Error ? error.message : String(error) } satisfies OffscreenReply,
+            reply: { ok: false, error: errorMessage(error) } satisfies OffscreenReply,
           } satisfies WorkerReply),
       );
     };
@@ -120,7 +120,7 @@ function load(build: string): Promise<void> {
         scheduleUnload();
       },
       (error: unknown) => {
-        errors.set(build, error instanceof Error ? error.message : String(error));
+        errors.set(build, errorMessage(error));
         throw error;
       },
     )

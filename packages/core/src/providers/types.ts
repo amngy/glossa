@@ -120,13 +120,6 @@ export interface ChatModel {
   complete(system: string, prompt: string, options?: ChatOptions): Promise<string>;
 }
 
-/** One recognised stretch of speech. Times are seconds from the start of the audio given. */
-export interface SpeechSegment {
-  start: number;
-  end: number;
-  text: string;
-}
-
 export class ProviderError extends Error {
   constructor(
     message: string,

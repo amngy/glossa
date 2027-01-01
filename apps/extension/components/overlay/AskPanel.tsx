@@ -1,8 +1,7 @@
-import { answerRoom, askDestination, linesForQuestion, type Cue } from '@glossa/core';
+import { answerRoom, askDestination, errorMessage, linesForQuestion, type Cue } from '@glossa/core';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { sendMessage } from '@/lib/messages';
 import type { Settings } from '@/lib/settings';
-import { errorMessage } from './controller';
 import { ReplayIcon } from './icons';
 
 /** "What did I miss?" shows what was said in this long before where the viewer is. */
@@ -30,13 +29,13 @@ interface AnswerRow {
 }
 
 /** Each named line with the one before and after it: "The summer after." alone says nothing. */
-export function withNeighbours(cues: readonly Cue[], picked: readonly number[]): AnswerRow[] {
+function withNeighbours(cues: readonly Cue[], picked: readonly number[]): AnswerRow[] {
   const wanted = [...new Set(picked.flatMap((i) => [i - 1, i, i + 1]))].filter((i) => cues[i]).sort((a, b) => a - b);
   return wanted.map((index, n) => ({ cue: cues[index]!, picked: picked.includes(index), gap: n > 0 && wanted[n - 1] !== index - 1 }));
 }
 
 /** The places of the lines said in the last two minutes before `now`. */
-export function missedLines(cues: readonly Cue[], now: number): number[] {
+function missedLines(cues: readonly Cue[], now: number): number[] {
   return cues.flatMap((cue, i) => (cue.start <= now && cue.end > now - MISSED_SECONDS ? [i] : []));
 }
 

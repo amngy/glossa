@@ -52,7 +52,7 @@ function findPlayer(): DisneyPlayer | undefined {
  * (entrypoints/video.content/disney-plus.ts): the address of the title's HLS playlist, read from the
  * playback response; the player's position in the title, since `video.currentTime` counts from somewhere
  * else; and seeks, which only the player's own API does. It follows asbplayer (MIT,
- * github.com/killergerbah/asbplayer). Experimental: nobody has checked it on a live account yet (#83).
+ * github.com/killergerbah/asbplayer). Experimental: so far tried on one episode.
  */
 export default defineContentScript({
   // No `matches`: WXT would add disneyplus.com to the install-time permissions. lib/video-sites.ts registers it.

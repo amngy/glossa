@@ -1,6 +1,6 @@
 import { defineUnlistedScript } from '#imports';
 import { LogitsProcessor, LogitsProcessorList, pipeline, type Tensor } from '@huggingface/transformers';
-import { loopingRound, quietestSplit } from '@glossa/core';
+import { errorMessage, loopingRound, quietestSplit } from '@glossa/core';
 import type { AsrWorkerReply, AsrWorkerRequest } from '@/lib/asr';
 import { usePacksForModels } from '@/lib/pack-env';
 import { PARAKEET_EUROPEAN, PARAKEET_JAPANESE, PARAKEET_V3 } from '@/lib/packs';
@@ -60,7 +60,7 @@ export default defineUnlistedScript({
     let engine: Promise<Hear | ((samples: Float32Array, language: string) => ReturnType<Hear>)> | undefined;
 
     const fail = (error: unknown, id?: number) =>
-      scope.postMessage({ type: 'error', id, message: error instanceof Error ? error.message : String(error) });
+      scope.postMessage({ type: 'error', id, message: errorMessage(error) });
 
     /** Recognises one utterance. Where Whisper gets into a loop, its two halves usually go well. */
     async function hear(whisper: Transcriber, samples: Float32Array, language: string, maySplit = true): Promise<Chunk[]> {

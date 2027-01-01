@@ -2,7 +2,7 @@ import '@/assets/page.css';
 import './style.css';
 import { browser, type Browser } from '#imports';
 import { render } from 'preact';
-import { languageName } from '@glossa/core';
+import { errorMessage, languageName } from '@glossa/core';
 import { useEffect, useState } from 'preact/hooks';
 import { OPENAI_PRESETS } from '@/lib/ai-presets';
 import { applyUpdate, updateWaiting } from '@/lib/app-update';
@@ -178,7 +178,7 @@ function Transcribe({ tab, settings, spoken }: { tab: Browser.tabs.Tab; settings
       await startTranscribing(tab, settings, language, undefined, aheadReady ? directSrc : null);
       window.close();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : String(error));
+      setMessage(errorMessage(error));
     }
   };
 

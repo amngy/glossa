@@ -4,7 +4,7 @@ import { getSettings } from './settings';
 import { getVideoSites, videoSitesItem } from './site-list';
 
 /** The content script for any page's videos (entrypoints/video.content). */
-export const VIDEO_SCRIPT = '/content-scripts/video.js';
+const VIDEO_SCRIPT = '/content-scripts/video.js';
 const SCRIPT_ID = 'glossa-video';
 /**
  * Page-context hooks that read a site's subtitle list (entrypoints/*-hook.content.ts), by site. They must

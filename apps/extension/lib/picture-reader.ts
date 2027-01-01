@@ -1,4 +1,4 @@
-import { ChangeWatch, edgeMask, subtitleIn, textRows, titleIn, TITLE_HEIGHT, type FoundRow, type PictureText } from '@glossa/core';
+import { ChangeWatch, edgeMask, errorMessage, subtitleIn, textRows, titleIn, TITLE_HEIGHT, type FoundRow, type PictureText } from '@glossa/core';
 import type { VideoBox } from '@/components/overlay/state';
 
 /** How often the picture is looked at. Looking is cheap; reading only follows a change. */
@@ -159,7 +159,7 @@ export class PictureReader {
       const rows = await this.sink.read(frameImage(video), true);
       if (!this.stopped && video.paused && video.currentTime === at) this.sink.page(textRows(rows));
     } catch (error) {
-      if (!this.stopped) this.sink.problem(error instanceof Error ? error.message : String(error));
+      if (!this.stopped) this.sink.problem(errorMessage(error));
       this.stop();
     } finally {
       this.paging = false;
@@ -221,7 +221,7 @@ export class PictureReader {
         this.narrow(found);
       }
     } catch (error) {
-      if (!this.stopped) this.sink.problem(error instanceof Error ? error.message : String(error));
+      if (!this.stopped) this.sink.problem(errorMessage(error));
       this.stop();
     } finally {
       this.reading = false;

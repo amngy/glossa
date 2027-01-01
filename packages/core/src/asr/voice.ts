@@ -4,8 +4,10 @@
  * and no WebAssembly. The weights are the project's own `silero_vad_16k.safetensors`.
  */
 
+import { FourierTransform } from './fourier';
+
 /** Samples per answer. */
-export const VOICE_FRAME = 512;
+const VOICE_FRAME = 512;
 /** Samples from before the frame that it hears again. */
 const CONTEXT = 64;
 const WINDOW = 256;
@@ -78,10 +80,7 @@ function convolve(steps: Float32Array[], weight: Float32Array, bias: Float32Arra
 }
 
 const HANN = Float64Array.from({ length: WINDOW }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / WINDOW));
-const COS = Float64Array.from({ length: WINDOW / 2 }, (_, i) => Math.cos((2 * Math.PI * i) / WINDOW));
-const SIN = Float64Array.from({ length: WINDOW / 2 }, (_, i) => Math.sin((2 * Math.PI * i) / WINDOW));
-/** Where the Fourier transform puts each sample first: its number with the 8 bits reversed. */
-const PLACE = Uint8Array.from({ length: WINDOW }, (_, i) => parseInt(i.toString(2).padStart(8, '0').split('').reverse().join(''), 2));
+const FOURIER = new FourierTransform(WINDOW);
 
 /**
  * How loud each pitch is in the windows of `sound` that start at `at` and one hop later. The network's first layer is
@@ -92,26 +91,10 @@ function loudness(sound: Float32Array, at: number): [Float32Array, Float32Array]
   const re = new Float64Array(WINDOW);
   const im = new Float64Array(WINDOW);
   for (let i = 0; i < WINDOW; i++) {
-    re[PLACE[i]!] = sound[at + i]! * HANN[i]!;
-    im[PLACE[i]!] = sound[at + HOP + i]! * HANN[i]!;
+    re[FOURIER.place[i]!] = sound[at + i]! * HANN[i]!;
+    im[FOURIER.place[i]!] = sound[at + HOP + i]! * HANN[i]!;
   }
-  for (let half = 1; half < WINDOW; half *= 2) {
-    const turn = WINDOW / 2 / half;
-    for (let start = 0; start < WINDOW; start += half * 2) {
-      for (let k = 0; k < half; k++) {
-        const a = start + k;
-        const b = a + half;
-        const cos = COS[k * turn]!;
-        const sin = SIN[k * turn]!;
-        const x = re[b]! * cos + im[b]! * sin;
-        const y = im[b]! * cos - re[b]! * sin;
-        re[b] = re[a]! - x;
-        im[b] = im[a]! - y;
-        re[a]! += x;
-        im[a]! += y;
-      }
-    }
-  }
+  FOURIER.run(re, im);
   const first = new Float32Array(BINS);
   const second = new Float32Array(BINS);
   for (let k = 0; k < BINS; k++) {

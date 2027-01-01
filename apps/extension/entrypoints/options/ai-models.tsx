@@ -1,5 +1,6 @@
 import { browser } from '#imports';
 import {
+  errorMessage,
   browserLanguageModelAvailability,
   downloadBrowserLanguageModel,
   isBrowserLanguageModelSupported,
@@ -15,7 +16,7 @@ import { More } from './field';
 import { useKept } from './kept';
 
 function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return errorMessage(error);
 }
 
 function Progress({ label, fraction }: { label: string; fraction: number }) {

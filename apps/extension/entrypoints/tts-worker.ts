@@ -1,3 +1,4 @@
+import { errorMessage } from '@glossa/core';
 import { defineUnlistedScript } from '#imports';
 import { pipeline } from '@huggingface/transformers';
 import { usePacksForModels } from '@/lib/pack-env';
@@ -46,7 +47,7 @@ export default defineUnlistedScript({
           scope.postMessage({ id, audio, sampleRate: sampling_rate, last: i === pieces.length - 1 });
         }
       } catch (error) {
-        scope.postMessage({ id, error: error instanceof Error ? error.message : String(error) });
+        scope.postMessage({ id, error: errorMessage(error) });
       }
     };
   },

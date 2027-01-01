@@ -8,12 +8,14 @@ import { press } from '@/lib/overlay-root';
 import { MAX_SUBTITLE_POSITION, SCREEN_EDGE_POSITION } from '@/lib/settings';
 import { useStore, type Store } from '@/lib/store';
 import { vocabKey } from '@/lib/vocab-store';
-import { LIVE_INDEX, PREVIOUS_LINE_SECONDS, PAGE_INDEX, PICTURE_KEY, TRANSCRIPT_KEY, type SubtitleController } from './controller';
+import type { SubtitleController } from './controller';
 import { AskPanel } from './AskPanel';
 import { AskIcon, CloseIcon, DownloadIcon, FileIcon, HistoryIcon, ListIcon, MouseIcon, NextIcon, PauseLineIcon, PictureTextIcon, PreviousIcon, ReplayIcon, SettingsIcon, SparkleIcon, TranslateIcon } from './icons';
 import { clock, LineList } from './LineList';
 import { controlScale, useLook } from './look';
-import type { CardAnchor, CardState, GlossPiece, LineTranslation, OverlayState , VideoBox } from './state';
+import { readingSpans } from './readings';
+import { PREVIOUS_LINE_SECONDS } from './spoken-line';
+import { LIVE_INDEX, PAGE_INDEX, PICTURE_KEY, TRANSCRIPT_KEY, type CardAnchor, type CardState, type GlossPiece, type LineTranslation, type OverlayState, type VideoBox } from './state';
 import { WordCard } from './WordCard';
 import { findWord, positionOf } from './word-focus';
 
@@ -215,7 +217,7 @@ export function Line({
   useEffect(() => {
     let current = true;
     setSpans([]);
-    if (wantReadings) void controller.readingSpans(cue.text, lang).then((found) => current && setSpans(found));
+    if (wantReadings) void readingSpans(cue.text, lang, state.settings.japaneseReadings).then((found) => current && setSpans(found));
     return () => {
       current = false;
     };
@@ -306,10 +308,10 @@ function Retry({ message, onClick }: { message: string; onClick: () => void }) {
 }
 
 function lineTranslation(index: number, state: OverlayState, controller: SubtitleController): LineTranslation | undefined {
-  const fromTrack = controller.translationFromTrack(index);
+  const fromTrack = controller.translations.fromTrack(index);
   const own = state.lineTranslations.get(index);
   // The site's translation fills in while the viewer's own translator is still working (or failed).
-  return fromTrack && (!controller.prefersOwnTranslator() || own?.state !== 'done') ? { state: 'done', value: fromTrack } : own;
+  return fromTrack && (!controller.translations.prefersOwn() || own?.state !== 'done') ? { state: 'done', value: fromTrack } : own;
 }
 
 /**
@@ -797,7 +799,7 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
           </div>
         )}
         {cue && (
-          <div class={`glossa-room${growing && translates(state) && controller.hasTranslator() ? ' glossa-room-translated' : ''}`}>
+          <div class={`glossa-room${growing && translates(state) && controller.translations.hasTranslator() ? ' glossa-room-translated' : ''}`}>
             <div class="glossa-current" style={inPicture ? { translate: `${inPicture.aside} 0` } : undefined}>
               {!inPicture && <Line cue={cue} index={cueIndex} state={state} controller={controller} anchorFor={anchorFor} settledLength={live?.settledLength} tabStop />}
               <Gloss index={cueIndex} state={state} />
@@ -836,7 +838,7 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
               now={() => controller.now()}
               settings={settings}
               timeOf={(cue) => clock(cue.start)}
-              translationOf={(index) => controller.translationOf(index)}
+              translationOf={(index) => controller.translations.of(index)}
               onPlay={(index) => controller.playFromAsk(index)}
               onOpenSettings={() => controller.openSettings()}
             />

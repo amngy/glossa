@@ -1,11 +1,11 @@
 import { baseLanguage } from '@glossa/core';
-import type { WordPosition } from './state';
+import { PAGE_INDEX, type WordPosition } from './state';
 
 /** Languages written right to left, where the next word is on the left. */
 const RIGHT_TO_LEFT = /^(ar|arc|ckb|dv|fa|he|iw|ku|ps|sd|ug|ur|yi)$/;
 
-// Not the other text of a paused picture (a `cueIndex` from PAGE_INDEX down): keys move through the lines.
-const wordsIn = (root: Element): HTMLElement[] => [...root.querySelectorAll<HTMLElement>('.glossa-word')].filter((word) => !(Number(word.dataset.cue) <= -10));
+// Not the other text of a paused picture (from PAGE_INDEX down): keys move through the lines.
+const wordsIn = (root: Element): HTMLElement[] => [...root.querySelectorAll<HTMLElement>('.glossa-word')].filter((word) => !(Number(word.dataset.cue) <= PAGE_INDEX));
 
 export const positionOf = (word: HTMLElement): WordPosition => ({ cueIndex: Number(word.dataset.cue), start: Number(word.dataset.start) });
 
@@ -53,4 +53,19 @@ export function wordForKey(root: Element, from: HTMLElement, key: string, lang: 
     default:
       return undefined;
   }
+}
+
+/** `element`, or what has the focus in the overlay if that's where `element` is. The desktop app has no root around it. */
+export function focusInside(root: ShadowRoot | null, element: EventTarget | null): EventTarget | null {
+  return root && element === root.host ? (root.activeElement ?? element) : element;
+}
+
+/** Moves the focus from this part of the overlay to what had it before. */
+export function giveFocusBack(root: ShadowRoot | null, before: Element | null, from: string): void {
+  const focused = document.activeElement;
+  const inOverlay = focusInside(root, focused);
+  if (!(inOverlay instanceof HTMLElement) || !inOverlay.closest(from)) return; // the viewer moved it elsewhere
+  // The site's player had it, usually: its shortcuts work on.
+  if (before instanceof HTMLElement && before !== focused && before !== document.body) before.focus({ preventScroll: true });
+  if (document.activeElement === focused) inOverlay.blur();
 }

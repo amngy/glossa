@@ -1,3 +1,4 @@
+import { errorMessage } from '@glossa/core';
 import { render } from 'preact';
 import { Overlay } from '@/components/overlay/Overlay';
 import '@/components/overlay/style.css';
@@ -88,7 +89,7 @@ async function main(): Promise<void> {
     if (!ready || !spokenLanguage) return openSettingsWindow();
     await startListening();
   };
-  const failed = (error: unknown) => controller.receive({ kind: 'error', message: error instanceof Error ? error.message : String(error) });
+  const failed = (error: unknown) => controller.receive({ kind: 'error', message: errorMessage(error) });
   await onToggleListening(async () => {
     try {
       if ((await speechStatus()).listening) await stopListening();

@@ -1,3 +1,4 @@
+import { errorMessage } from '@glossa/core';
 import { browser, storage } from '#imports';
 import { setUpByApp } from './app-update';
 import { oneAtATime, syncWords, type SharedWords, type SharingStatus } from './word-sync';
@@ -8,7 +9,7 @@ import { oneAtATime, syncWords, type SharedWords, type SharingStatus } from './w
  * and the browser lets only this extension do it.
  */
 
-export const WORDS_HOST = 'com.glossa.words';
+const WORDS_HOST = 'com.glossa.words';
 const NATIVE_MESSAGING = { permissions: ['nativeMessaging' as const] };
 
 /** The viewer's choice. Without one, words are shared if the desktop app set this extension up. */
@@ -112,7 +113,7 @@ export const syncSharedWords = oneAtATime(async () => {
     await lastSync.setValue({ at: Date.now() });
   } catch (error) {
     const { at } = await lastSync.getValue();
-    await lastSync.setValue({ at, error: error instanceof Error ? error.message : String(error) });
+    await lastSync.setValue({ at, error: errorMessage(error) });
   } finally {
     words?.close();
   }

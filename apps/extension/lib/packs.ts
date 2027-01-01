@@ -20,7 +20,7 @@ export interface Pack {
   description: string;
   /** Download size in MB, shown before the viewer installs. */
   sizeMB: number;
-  /** Where the files come from, shown before the viewer installs and listed in the README's Privacy section. */
+  /** Where the files come from, shown before the viewer installs and listed in docs/privacy.md. */
   host: string;
   baseUrl: string;
   files: readonly PackFile[];
@@ -148,7 +148,7 @@ function whisperPack(size: 'tiny' | 'base', revision: string, sizeMB: number, de
   };
 }
 
-export const WHISPER_TINY = whisperPack('tiny', 'ff4177021cc41f7db950912b73ea4fdf7d01d8e7', 43.6, 'Turns a video’s sound into subtitles on your device, in nearly every language. Fastest, least accurate.', [
+const WHISPER_TINY = whisperPack('tiny', 'ff4177021cc41f7db950912b73ea4fdf7d01d8e7', 43.6, 'Turns a video’s sound into subtitles on your device, in nearly every language. Fastest, least accurate.', [
   ['config.json', 2243, '46aeea0a406afbeb563fc8e59ca10609203df4299af6a83f73752fef369efd2d'],
   ['generation_config.json', 3772, 'f5c67e5a4f7102f8cb4d058bc95da276bbc19eeec997267c3bb0f25ef68facd1'],
   ['preprocessor_config.json', 339, 'a6a76d28c93edb273669eb9e0b0636a2bddbb1272c3261e47b7ca6dfdbac1b8d'],
