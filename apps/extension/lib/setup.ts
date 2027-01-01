@@ -1,6 +1,6 @@
 import { baseLanguage, normalizeOpenAIBaseUrl } from '@glossa/core';
 import { OPENAI_PRESETS } from './ai-presets';
-import type { Secrets, Settings } from './settings';
+import { keyFor, type Secrets, type Settings } from './settings';
 
 /** The choices of the guided setup that stand for several settings, and what it suggests for this computer. */
 
@@ -28,11 +28,15 @@ export function chooseQuality(settings: Settings, secrets: Secrets, quality: 'pr
   const { ai } = settings;
   if (quality === 'private') return { translator: 'browser', ai: online(ai) ? { ...ai, provider: 'none' } : ai };
   if (online(ai)) return { translator: 'ai', ai };
-  // The service used before, if there was one.
-  if (isHostedService(ai.baseUrl)) return { translator: 'ai', ai: { ...ai, provider: 'openai-compatible' } };
-  if (secrets.anthropicApiKey) return { translator: 'ai', ai: { ...ai, provider: 'anthropic', model: '' } };
-  const first = OPENAI_PRESETS.find((preset) => preset.needsKey)!;
-  return { translator: 'ai', ai: { ...ai, provider: 'openai-compatible', baseUrl: first.baseUrl, model: first.model } };
+  // The service there's a key for, else the one used before, else the first.
+  const services = OPENAI_PRESETS.filter((preset) => preset.needsKey);
+  const before = services.find((preset) => isHostedService(ai.baseUrl) && normalizeOpenAIBaseUrl(preset.baseUrl) === normalizeOpenAIBaseUrl(ai.baseUrl));
+  const usable = before && keyFor('openaiCompatible', secrets, ai.baseUrl);
+  if (!usable && secrets.anthropicApiKey) return { translator: 'ai', ai: { ...ai, provider: 'anthropic', model: ai.model.startsWith('claude') ? ai.model : '' } };
+  const service = before ?? services[0]!;
+  // A model name left over from another service would fail there.
+  const model = before && ai.model && !ai.model.startsWith('claude') ? ai.model : service.model;
+  return { translator: 'ai', ai: { ...ai, provider: 'openai-compatible', baseUrl: service.baseUrl, model } };
 }
 
 /** What a web page can learn about the computer. Read and used here only; never stored or sent. */

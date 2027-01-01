@@ -25,6 +25,10 @@ describe('the setup', () => {
     // The service chosen before comes back.
     expect(chooseQuality({ ...DEFAULT_SETTINGS, ...back }, EMPTY_SECRETS, 'online').ai.baseUrl).toBe(online.ai.baseUrl);
     expect(chooseQuality(DEFAULT_SETTINGS, { ...EMPTY_SECRETS, anthropicApiKey: 'k' }, 'online').ai.provider).toBe('anthropic');
+    // Claude chosen after ChatGPT leaves ChatGPT's address behind: Claude still comes back.
+    const afterClaude = { ...DEFAULT_SETTINGS, ai: { ...online.ai, provider: 'none' as const, model: '' } };
+    expect(chooseQuality(afterClaude, { ...EMPTY_SECRETS, anthropicApiKey: 'k' }, 'online').ai.provider).toBe('anthropic');
+    expect(chooseQuality(afterClaude, EMPTY_SECRETS, 'online').ai.model).toBe(online.ai.model);
   });
 
   it('suggests the small speech pack only to a slow computer', () => {

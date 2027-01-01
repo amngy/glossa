@@ -3,7 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { chromeSpeechAvailability, installChromeSpeech } from '@/lib/chrome-speech';
 import { sendMessage } from '@/lib/messages';
 import { installPack, isPackInstalled, PACKS, removePack, type Pack } from '@/lib/packs';
-import { releaseOrigins } from '@/lib/site-list';
+import { giveBackAccess } from './access';
 import { DOWNLOAD_ENDED, isLastDownload, startDownload, useDownload } from './downloads';
 import { readAhead, useKept } from './kept';
 
@@ -25,8 +25,11 @@ export const packAccess = (pack: Pack) => ({
 /** Downloads `pack`, once the browser has allowed what `packAccess` names. */
 export function startPackDownload(pack: Pack): void {
   startDownload(packKey(pack), async (onProgress) => {
-    await installPack(pack, (fraction) => onProgress(fraction, 1));
-    if (pack.origins && isLastDownload()) await releaseOrigins(pack.origins);
+    try {
+      await installPack(pack, (fraction) => onProgress(fraction, 1));
+    } finally {
+      await giveBackAccess();
+    }
   });
 }
 

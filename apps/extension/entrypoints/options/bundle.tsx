@@ -7,9 +7,10 @@ import { needsTranslation } from '@/lib/setup';
 import { rememberDownload } from '@/lib/setup-state';
 import { TRANSLATION_MODEL_ORIGINS, translatorStatus } from '@/lib/translation-models';
 import { DOWNLOAD_ENDED, isDownloading, startDownload, useDownload } from './downloads';
+import { giveBackAccess } from './access';
 import { useKept } from './kept';
 import { packAccess, packKey, startPackDownload, usePackInstalled } from './packs';
-import { startTranslatorDownload, TRANSLATOR_DOWNLOAD } from './translator';
+import { startTranslatorDownload, TRANSLATOR_DOWNLOAD, translatorLanguage } from './translator';
 
 /** The downloads one language needs, shown together and fetched with one click. */
 
@@ -80,7 +81,10 @@ export interface BundleOptions {
 
 /** What `language` needs. */
 export function useBundle({ language, finder = !language, native, slow, builtIn }: BundleOptions): Item[] {
-  const speech = speechPackFor(language, slow);
+  const best = speechPackFor(language);
+  const bestInstalled = usePackInstalled(best);
+  // A slow computer that has the large pack already keeps using it.
+  const speech = bestInstalled ? best : speechPackFor(language, slow);
   const finderInstalled = usePackInstalled(LANGUAGE_FINDER);
   const readings = language ? readingsPackFor(language) : undefined;
   const speechInstalled = usePackInstalled(speech);
@@ -155,7 +159,7 @@ export const canDownload = (item: Item): boolean => item.installed === false && 
 
 /**
  * Fetches `items`, and asks for `alsoOrigins`. Call it straight from a click: the browser asks once, for all of it.
- * Resolves to false if the viewer said no to something a download needs.
+ * Resolves to false if the viewer's no kept a download from starting.
  */
 export function downloadAll(items: Item[], alsoOrigins: string[] = []): Promise<boolean> {
   const permissions = new Set<'tabCapture'>();
@@ -171,7 +175,7 @@ export function downloadAll(items: Item[], alsoOrigins: string[] = []): Promise<
   // The browser's own translator has to be asked while the click still counts.
   if (translator && !import.meta.env.FIREFOX) {
     const { from, to } = translator.translate!;
-    startDownload('browser-translator', () => new BrowserTranslator().translate({ text: 'a', from, to }));
+    startDownload('browser-translator', () => new BrowserTranslator().translate({ text: 'a', from, to }).finally(giveBackAccess));
   }
   const asked =
     permissions.size || origins.size
@@ -184,18 +188,23 @@ export function downloadAll(items: Item[], alsoOrigins: string[] = []): Promise<
       // Packs from sites that let anyone fetch them come either way; the popup asks for the rest again later.
       if (pack && (granted || !pack.origins)) startPackDownload(pack);
     }
-    return granted;
+    return granted || !items.some((item) => item.pack?.origins || (item.translate && import.meta.env.FIREFOX));
   });
 }
 
 function ItemRow({ item, chosen, choose }: { item: Item; chosen: boolean; choose?: (on: boolean) => void }) {
-  const { download, error } = useDownload(itemKey(item));
+  const running = useDownload(itemKey(item));
+  // One key serves every language's translator in Firefox, so its news may be about another one.
+  const shared = item.translate && import.meta.env.FIREFOX;
+  const other = !!shared && !!running.download?.what && running.download.what !== item.language;
+  const download = other ? undefined : running.download;
+  const error = shared && translatorLanguage() !== item.language ? undefined : running.error;
   const size = item.mb === undefined ? '' : megabytes(item.mb);
   return (
     <div class="bundle-item">
       <span class="bundle-label">{item.label}</span>
       <div>
-        {choose && canDownload(item) && !download ? (
+        {choose && canDownload(item) && !download && !other ? (
           <label class="switch">
             <input type="checkbox" checked={chosen} onChange={(event) => choose(event.currentTarget.checked)} />
             <span>{item.title}</span>
@@ -209,6 +218,7 @@ function ItemRow({ item, chosen, choose }: { item: Item; chosen: boolean; choose
         </span>
         {item.warning && <span class="error small block">{item.warning}</span>}
         {item.installed && <span class="ok small block">Installed.</span>}
+        {other && !item.installed && <span class="muted small block">Can start once the other language is done.</span>}
         {download && (
           <div class="progress">
             <progress value={download.total ? download.done : undefined} max={download.total || 1} />
@@ -231,34 +241,38 @@ export function ItemList({ items, skipped, choose }: { items: Item[]; skipped?: 
   );
 }
 
-/** One language's downloads with their button. */
-export function LanguageDownloads({ onDone, ...options }: BundleOptions & { onDone?: () => void }) {
+/** One language's downloads with their button. `only`: tick just this one, for a link about it. */
+export function LanguageDownloads({ onDone, only, ...options }: BundleOptions & { only?: Item['id']; onDone?: () => void }) {
   const items = useBundle(options);
+  const [changed, setSkipped] = useState<ReadonlySet<string> | null>(null);
   const [refused, setRefused] = useState(false);
   // Followed here as well as in the rows, so that the button goes while its downloads run.
   useDownload('');
-  const wanted = items.filter((item) => canDownload(item) && !isDownloading(itemKey(item)));
+  const skipped = changed ?? new Set(only && items.some((item) => item.id === only) ? items.filter((item) => item.id !== only).map((item) => item.id) : []);
+  const open = items.filter((item) => canDownload(item) && !isDownloading(itemKey(item)));
+  const wanted = open.filter((item) => !skipped.has(item.id));
   const total = wanted.reduce((sum, item) => sum + (item.mb ?? 0), 0);
+  const choose = (id: string, on: boolean) => setSkipped(new Set(on ? [...skipped].filter((one) => one !== id) : [...skipped, id]));
 
   const download = () => {
     setRefused(false);
-    void downloadAll(wanted).then((granted) => {
-      if (granted) onDone?.();
+    void downloadAll(wanted).then((started) => {
+      if (started) onDone?.();
       else setRefused(true);
     });
   };
 
   return (
     <>
-      <ItemList items={items} />
-      {wanted.length > 0 && (
+      <ItemList items={items} skipped={skipped} choose={open.length > 1 ? choose : undefined} />
+      {open.length > 0 && (
         <div class="row">
-          <button class="button primary" type="button" onClick={download}>
+          <button class="button primary" type="button" disabled={wanted.length === 0} onClick={download}>
             Download{total >= 1 ? ` (${megabytes(total)})` : ''}
           </button>
         </div>
       )}
-      {refused && <p class="error">Your browser didn’t allow it. Press Download again and choose Allow.</p>}
+      {refused && <p class="error">Your browser didn’t allow all of it. Press Download again and choose Allow.</p>}
     </>
   );
 }

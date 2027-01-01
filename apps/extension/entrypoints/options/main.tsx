@@ -36,6 +36,8 @@ interface Route {
   target: Target;
   /** The language a link is about. */
   from: string;
+  /** The link is about a missing translation only. */
+  translation?: boolean;
 }
 
 /**
@@ -57,7 +59,7 @@ function routeFromHash(): Route {
   const from = new URLSearchParams(query).get('from') ?? '';
   if (name === 'setup' || name === 'get') return { page: name, target: '', from };
   // A link for a missing language leads to its download.
-  if (from) return { page: 'glossa', target: 'downloads', from };
+  if (from) return { page: 'glossa', target: 'downloads', from, translation: name === 'translation' };
   const [page, target] = LINKS[name] ?? [PAGES.find((one) => one.id === name)?.id ?? 'glossa', ''];
   return { page, target, from };
 }
@@ -136,6 +138,7 @@ function Options() {
     </p>
   );
   const leaveSetup = () => {
+    firstRun.current = false;
     void setupPending.setValue(false);
     location.hash = 'glossa';
   };
@@ -185,7 +188,7 @@ function Options() {
           {notice}
           {failed}
           {route.page === 'glossa' && (
-            <HomePage settings={settings} secrets={secrets} change={change} changeSecret={changeSecret} saved={() => saving.current} target={route.target} from={route.from} />
+            <HomePage settings={settings} secrets={secrets} change={change} changeSecret={changeSecret} saved={() => saving.current} target={route.target} from={route.from} translation={route.translation} />
           )}
           {route.page === 'subtitles' && <SubtitlesPage settings={settings} change={change} />}
           {route.page === 'words' && <SavedWords />}

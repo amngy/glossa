@@ -77,7 +77,7 @@ export function Setup({ settings, secrets, firstRun, change, changeSecret, leave
     sites: { youtube: true, streaming: false, other: false },
     subtitles: settings.autoTranscribe ? 'often-not' : '',
     autoStart: firstRun || settings.autoTranscribe,
-    checkComputer: false,
+    checkComputer: settings.slowComputer,
   }));
   const [computer, setComputer] = useState<Computer | null>(null);
   const [skipped, setSkipped] = useState<ReadonlySet<string> | null>(null);
@@ -93,7 +93,7 @@ export function Setup({ settings, secrets, firstRun, change, changeSecret, leave
   const toSummary = () => {
     const found = answers.checkComputer ? readComputer() : null;
     setComputer(found);
-    if (found) set({ slowComputer: isSlow(found) });
+    set({ slowComputer: !!found && isSlow(found) });
     setSkipped(null);
     setStep('summary');
   };
@@ -117,7 +117,8 @@ export function Setup({ settings, secrets, firstRun, change, changeSecret, leave
       ai: draft.ai,
       slowComputer: draft.slowComputer,
       ...(autoStartAsked && { autoTranscribe: answers.autoStart }),
-      ...(language && hasReadings(language) && { showReadings: true }),
+      // Only for a language newly named: readings switched off since stay off.
+      ...(language !== settings.usualLanguage && hasReadings(language) && { showReadings: true }),
     });
     // Only keys that were typed here: an emptied field never removes a stored one.
     const typed = answers.secrets;
@@ -203,7 +204,7 @@ export function Setup({ settings, secrets, firstRun, change, changeSecret, leave
               Not sure, or several
             </button>
           )}
-          {buttons(() => go(1), () => (answer({ subtitles: '' }), set({ usualLanguage: '' }), go(1)))}
+          {buttons(() => go(1), () => (answer({ subtitles: '' }), set({ usualLanguage: settings.usualLanguage }), go(1)))}
         </Card>
       )}
 
@@ -236,7 +237,7 @@ export function Setup({ settings, secrets, firstRun, change, changeSecret, leave
             <Choice name="computer" checked={answers.checkComputer} onSelect={() => answer({ checkComputer: true })} title="Check my computer" description="You can change every suggestion." />
             <Choice name="computer" checked={!answers.checkComputer} onSelect={() => answer({ checkComputer: false })} title="No, suggest the usual" description="Fine for most computers." />
           </div>
-          {buttons(toSummary, () => (answer({ checkComputer: false }), setComputer(null), setSkipped(null), setStep('summary')))}
+          {buttons(toSummary, () => (set({ slowComputer: settings.slowComputer }), setComputer(null), setSkipped(null), setStep('summary')))}
         </Card>
       )}
 
@@ -284,7 +285,7 @@ export function Setup({ settings, secrets, firstRun, change, changeSecret, leave
           {qualityOf(draft) === 'online' && !hasKey(draft.ai, answers.secrets) && (
             <p class="muted small">No key yet, so nothing is translated. Go back to add it, or add it later in Settings.</p>
           )}
-          {refused && <p class="error">Nothing was downloaded: your browser didn’t allow it. Press the button again and choose Allow.</p>}
+          {refused && <p class="error">Your browser didn’t allow all of the downloads. Press the button again and choose Allow.</p>}
           <div class="setup-buttons">
             <button class="button primary" type="button" onClick={() => finish(wanted.length > 0)}>
               {wanted.length > 0 ? 'Download and finish' : 'Finish'}

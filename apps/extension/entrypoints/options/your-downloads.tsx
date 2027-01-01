@@ -13,7 +13,7 @@ import { PackRow, usePackInstalled } from './packs';
  * What's downloaded, by language: those named in the setup, the one listened to last, and any added here. `from` is the
  * one a video page asked for.
  */
-export function YourDownloads({ settings, from }: { settings: Settings; from: string }) {
+export function YourDownloads({ settings, from, translation }: { settings: Settings; from: string; translation?: boolean }) {
   const [added, setAdded] = useState('');
   const [known, setKnown] = useKept<string[]>('download-languages', []);
   useEffect(() => {
@@ -30,7 +30,13 @@ export function YourDownloads({ settings, from }: { settings: Settings; from: st
       {languages.map((language) => (
         <div key={language} class="language-downloads">
           <h3>{languageName(language)}</h3>
-          <LanguageDownloads language={language} native={settings.nativeLanguage} slow={settings.slowComputer} builtIn={settings.translator === 'browser'} />
+          <LanguageDownloads
+            language={language}
+            native={settings.nativeLanguage}
+            slow={settings.slowComputer}
+            builtIn={settings.translator === 'browser'}
+            only={translation && language === from ? 'translator' : undefined}
+          />
         </div>
       ))}
       <PackRow pack={LANGUAGE_FINDER} />

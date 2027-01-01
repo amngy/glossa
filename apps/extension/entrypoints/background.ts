@@ -14,7 +14,7 @@ import { sharingStatus, startSharingWords, syncSharedWords } from '@/lib/shared-
 import { speak } from '@/lib/speech';
 import { syncServerRules } from '@/lib/server-rules';
 import { setupPending } from '@/lib/setup-state';
-import { getSecrets, getSettings, sealStoredSecrets, updateSecrets, updateSettings, watchSettings } from '@/lib/settings';
+import { getSecrets, getSettings, hasStoredSettings, sealStoredSecrets, updateSecrets, updateSettings, watchSettings } from '@/lib/settings';
 import { originPattern } from '@/lib/permissions';
 import { likelySpokenLanguage, spokenLanguageFor } from '@/lib/spoken-language';
 import { captionLanguage, findDirectVideo, findsLanguage, isYouTube, startByItself, startTranscribing, TAB_CAPTURE, usesLookAhead, WHICH_VIDEO, youTubeVideo } from '@/lib/transcribe';
@@ -65,9 +65,11 @@ export default defineBackground(() => {
 
   browser.runtime.onInstalled.addListener(async ({ reason }) => {
     if (reason !== 'install') return;
+    // Not where settings are there already: Firefox reports a temporary add-on as new each time it's loaded again.
+    const fresh = !(await hasStoredSettings());
     // Persist defaults (e.g. the detected native language), then let the settings page lead through the setup.
     await updateSettings(await getSettings());
-    await setupPending.setValue(true);
+    if (fresh) await setupPending.setValue(true);
     await browser.runtime.openOptionsPage();
   });
 

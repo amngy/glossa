@@ -24,7 +24,7 @@ const SHORTCUTS = [
 export type Target = '' | 'downloads' | 'translator';
 
 /** The first page: the languages, who translates, the downloads, and behind "Advanced" everything else. */
-export function HomePage({ settings, secrets, change, changeSecret, saved, target, from }: SetupPageProps & { target: Target; from: string }) {
+export function HomePage({ settings, secrets, change, changeSecret, saved, target, from, translation }: SetupPageProps & { target: Target; from: string; translation?: boolean }) {
   const { ai } = settings;
   const changeAi = (patch: Partial<typeof ai>) => change({ ai: { ...ai, ...patch } });
   const quality = qualityOf(settings);
@@ -79,7 +79,7 @@ export function HomePage({ settings, secrets, change, changeSecret, saved, targe
       </Section>
 
       <div id="downloads">
-        <YourDownloads settings={settings} from={from} />
+        <YourDownloads settings={settings} from={from} translation={translation} />
       </div>
 
       <div>
@@ -93,7 +93,7 @@ export function HomePage({ settings, secrets, change, changeSecret, saved, targe
         <div id="translator">
           <TranslationSection settings={settings} secrets={secrets} change={change} changeSecret={changeSecret} saved={saved} from={settings.spokenLanguage || settings.usualLanguage} />
         </div>
-        <AiSection settings={settings} secrets={secrets} change={change} changeSecret={changeSecret} saved={saved} online={false} />
+        <AiSection settings={settings} secrets={secrets} change={change} changeSecret={changeSecret} saved={saved} online={quality !== 'online'} />
         <SpeechSettings settings={settings} change={change} />
         <VideoSites />
         <Section title="Keyboard shortcuts" intro="While watching a video.">

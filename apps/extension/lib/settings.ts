@@ -185,6 +185,9 @@ function withDefaults(stored: Partial<Settings> | null): Settings {
   };
 }
 
+/** Whether Glossa has run in this profile before. */
+export const hasStoredSettings = async (): Promise<boolean> => Object.keys((await settingsItem.getValue()) ?? {}).length > 0;
+
 export async function getSettings(): Promise<Settings> {
   return withDefaults(await settingsItem.getValue());
 }
