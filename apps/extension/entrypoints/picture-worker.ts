@@ -16,7 +16,7 @@ export default defineUnlistedScript({
 
     async function file(name: string): Promise<ArrayBuffer> {
       const bytes = await readPackFile(PICTURE_READER, name);
-      if (!bytes) throw new Error('The subtitle reader isn’t installed. Install it in Settings → Videos without subtitles.');
+      if (!bytes) throw new Error('The subtitle reader isn’t installed. Install it in Settings → Your downloads.');
       return bytes;
     }
 

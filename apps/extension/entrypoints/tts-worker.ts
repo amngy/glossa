@@ -21,7 +21,7 @@ export default defineUnlistedScript({
 
     async function load() {
       const voice = await readPackFile(VOICE_PACK, 'voices/F1.bin');
-      if (!voice) throw new Error('The extra voice isn’t installed. Install it in Settings → Watching.');
+      if (!voice) throw new Error('The extra voice isn’t installed. Install it in Settings → Your downloads.');
       const synthesize = (await pipeline('text-to-speech', VOICE_PACK.id, {
         device: 'wasm',
         // The 8-bit denoiser sounds like the full one and is faster; the other two don't survive quantization.

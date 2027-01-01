@@ -13,6 +13,7 @@ import { translateLocally } from '@/lib/local-translator-host';
 import { sharingStatus, startSharingWords, syncSharedWords } from '@/lib/shared-words';
 import { speak } from '@/lib/speech';
 import { syncServerRules } from '@/lib/server-rules';
+import { setupPending } from '@/lib/setup-state';
 import { getSecrets, getSettings, sealStoredSecrets, updateSecrets, updateSettings, watchSettings } from '@/lib/settings';
 import { originPattern } from '@/lib/permissions';
 import { spokenLanguageFor } from '@/lib/spoken-language';
@@ -64,8 +65,9 @@ export default defineBackground(() => {
 
   browser.runtime.onInstalled.addListener(async ({ reason }) => {
     if (reason !== 'install') return;
-    // Persist defaults (e.g. the detected native language), then let the user review them.
+    // Persist defaults (e.g. the detected native language), then let the settings page lead through the setup.
     await updateSettings(await getSettings());
+    await setupPending.setValue(true);
     await browser.runtime.openOptionsPage();
   });
 

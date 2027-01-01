@@ -20,11 +20,12 @@ export function needsSpokenLanguage(url: string | undefined): boolean {
   return LISTED_BY_LANGUAGE.test(host(url));
 }
 
-/** The language spoken on this page: the one last picked on its site, else the last one picked anywhere. */
+/** The language spoken on this page: the one last picked on its site, else the last one picked anywhere, else the one named in the setup. */
 export async function spokenLanguageFor(url: string | undefined, settings: Settings): Promise<string> {
   return (
     (await spokenLanguages.getValue())[host(url)] ||
     settings.spokenLanguage ||
+    settings.usualLanguage ||
     (baseLanguage(settings.nativeLanguage) === 'ja' ? 'en' : 'ja')
   );
 }

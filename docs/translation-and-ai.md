@@ -2,8 +2,9 @@
 
 # Translation and AI options
 
-Set these up on the settings page (toolbar popup, or the gear under the subtitles), under **Translation and AI**. Changes
-count as soon as you make them. For DeepL, an online AI service or a server, press **Connect and try it** once: the
+The settings page (toolbar popup, or the gear under the subtitles) asks one thing first: **Free and private** (the
+built-in translator, no online AI) or **Best translations** (an online AI translates and explains). Everything below is
+under **Advanced**. Changes count as soon as you make them. For DeepL, an online AI service or a server, press **Connect and try it** once: the
 browser asks whether Glossa may reach it, and you see whether it works.
 
 ## Translation

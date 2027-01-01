@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 import { OwnColors, StylePicker } from '@/components/StylePicker';
 import { chooseStyle } from '@/components/overlay/subtitle-styles';
 import { MAX_SUBTITLE_POSITION, type Settings } from '@/lib/settings';
@@ -12,7 +13,16 @@ const SIZES = [
   [1.6, 'Very large'],
 ] as const;
 
-export function LookPage({ settings, change }: { settings: Settings; change: (patch: Partial<Settings>) => void }) {
+export function LookPage({
+  settings,
+  change,
+  extra,
+}: {
+  settings: Settings;
+  change: (patch: Partial<Settings>) => void;
+  /** More switches that few people need, listed with the colours. */
+  extra?: { about: string; used: boolean; children: ComponentChildren };
+}) {
   const style = chooseStyle(settings.subtitleStyle);
   const ownSize = !SIZES.some(([size]) => size === settings.fontScale);
   const used = !!settings.textColor || !!settings.panelColor || settings.panelOpacity !== style.panelOpacity || settings.subtitlePosition > 0 || ownSize;
@@ -21,7 +31,8 @@ export function LookPage({ settings, change }: { settings: Settings; change: (pa
       <Section title="Subtitles">
         <StylePicker settings={settings} onChange={change} colors={false} />
         <Segments label="Size" name="size" value={settings.fontScale} options={SIZES} onChange={(fontScale) => change({ fontScale })} />
-        <More about="Your own colors, background, position, exact size" used={used}>
+        <More about={`Your own colors, background, position, exact size${extra ? `, ${extra.about}` : ''}`} used={used || !!extra?.used}>
+          {extra?.children}
           <OwnColors settings={settings} onChange={change} />
           <Field label={`Background: ${Math.round(settings.panelOpacity * 100)}%`} hint="How solid the panel behind the subtitles is.">
             <input type="range" min="0" max="1" step="0.02" value={settings.panelOpacity} onInput={(event) => change({ panelOpacity: Number(event.currentTarget.value) })} />

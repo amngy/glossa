@@ -29,7 +29,7 @@ function KeyField({ label, value, hint, onChange }: { label: string; value: stri
 }
 
 /** Asks for access to the chosen servers if that's still needed, then tries them out. */
-function TryButton({ label, settings, saved, run, disabled }: { label: string; settings: Settings; saved: SetupPageProps['saved']; run: () => Promise<string>; disabled?: boolean }) {
+export function TryButton({ label, settings, saved, run, disabled }: { label: string; settings: Settings; saved: SetupPageProps['saved']; run: () => Promise<string>; disabled?: boolean }) {
   const [result, setResult] = useState<{ kind: 'ok' | 'error' | 'muted'; text: string } | null>(null);
   const origins = requiredOrigins(settings);
   /** Whether the browser lets Glossa talk to the server; asked again after each try. */
@@ -174,8 +174,11 @@ export function TranslationSection({ settings, secrets, change, changeSecret, sa
   );
 }
 
-/** `gemma` is the desktop app's setup for the model it runs itself; none where it can't. */
-export function AiSection({ settings, secrets, change, changeSecret, saved, gemma }: SetupPageProps & { gemma?: ComponentChildren }) {
+/**
+ * `gemma` is the desktop app's setup for the model it runs itself; none where it can't. The extension chooses an online
+ * service above its advanced settings, so it leaves that choice out here (`online={false}`).
+ */
+export function AiSection({ settings, secrets, change, changeSecret, saved, gemma, online = true }: SetupPageProps & { gemma?: ComponentChildren; online?: boolean }) {
   const { ai } = settings;
   const changeAi = (patch: Partial<Settings['ai']>) => change({ ai: { ...ai, ...patch } });
   const changeKey = (key: string) => changeSecret(typedKey('openaiCompatible', key, ai.baseUrl));
@@ -238,6 +241,7 @@ export function AiSection({ settings, secrets, change, changeSecret, saved, gemm
             </p>
           )}
         </Choice>
+        {online && (
         <Choice
           name="ai"
           checked={service}
@@ -259,8 +263,10 @@ export function AiSection({ settings, secrets, change, changeSecret, saved, gemm
             changeAnthropicKey={(anthropicApiKey) => changeSecret({ anthropicApiKey })}
           />
         </Choice>
+        )}
       </div>
-      {ai.provider !== 'none' && (
+      {!online && service && <p class="muted small">An online service is chosen at the top of this page. Choosing here replaces it.</p>}
+      {ai.provider !== 'none' && (online || !service) && (
         <TryButton
           key={`${ai.provider}${ai.baseUrl}`}
           label={ai.provider === 'anthropic' || ai.provider === 'openai-compatible' ? 'Connect and try it' : 'Try it'}
@@ -270,20 +276,11 @@ export function AiSection({ settings, secrets, change, changeSecret, saved, gemm
           disabled={service && !(ai.provider === 'anthropic' ? secrets.anthropicApiKey : secrets.openaiCompatibleApiKey)}
         />
       )}
-      {service && (
+      {online && service && (
         <p class="muted small">
           Your key stays {import.meta.env.DESKTOP ? 'on this computer, in its credential store,' : 'in this browser'} and is sent only to the service it belongs to.
         </p>
       )}
     </Section>
-  );
-}
-
-export function TranslationAiPage(props: SetupPageProps & { from: string }) {
-  return (
-    <>
-      <TranslationSection {...props} />
-      <AiSection {...props} />
-    </>
   );
 }

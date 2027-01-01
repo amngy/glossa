@@ -114,6 +114,8 @@ export function forgetError(key: string): void {
   if (errors.delete(key)) changed();
 }
 
+export const isDownloading = (key: string): boolean => running.has(key);
+
 /** The download under `key`, if it's running, and why the last one failed. */
 export function useDownload(key: string): { download?: Download; error?: string } {
   const [, update] = useState({});

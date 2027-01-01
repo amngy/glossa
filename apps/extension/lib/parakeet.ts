@@ -11,7 +11,7 @@ const count = (value: number) => new Tensor('int32', [value], [1]);
 
 async function open(pack: Pack, name: string): Promise<ort.InferenceSession> {
   const bytes = await readPackFile(pack, name);
-  if (!bytes) throw new Error('The speech pack isn’t installed completely. Remove it in Settings → Videos without subtitles and install it again.');
+  if (!bytes) throw new Error('The speech pack isn’t installed completely. Remove it in Settings → Your downloads → One by one and install it again.');
   const file = new Uint8Array(bytes);
   // Without `disable_prepacking`, the runtime keeps a second copy of the weights and is no faster.
   const extra = { session: { disable_prepacking: '1' } };

@@ -87,7 +87,7 @@ export async function readModel(model: string): Promise<Record<string, Uint8Arra
   const parts: Record<string, Uint8Array> = {};
   for (const { part, name } of translationModelFiles(MODELS, model)) {
     const bytes = await withStore<ArrayBuffer>('readonly', (store) => store.get(name));
-    if (!bytes) throw new Error('This language isn’t downloaded. Download it in Glossa’s settings, under Translation.');
+    if (!bytes) throw new Error('This language isn’t downloaded. Download it in Glossa’s settings, under Your downloads.');
     parts[part] = new Uint8Array(bytes);
   }
   return parts;
