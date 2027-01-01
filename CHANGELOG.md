@@ -3,6 +3,16 @@
 What changed in each version of Glossa: the browser extension and the Windows app share one number. New features raise the
 middle number (0.9.0), fixes and small changes the last one (0.8.1).
 
+## 0.8.1 (2027-01-01)
+
+- **Changed: where Japanese lines end.** In the browser extension, a small model that is part of Glossa now looks at the
+  words as well as the pauses to decide where a line made from sound ends. Lines may break in other places than before.
+- **Removed: the old desktop companion**, the one set up with PowerShell. The Windows app and the extension's own speech
+  downloads do its job. If you had installed it, you can delete its folder (about 6 GB).
+- **Fixed:** after you choose another Claude model, explanations come from that model, not from the old one's saved answers.
+- **Fixed:** when the Windows app can't reach Wiktionary, it says so instead of sending you to the settings.
+- **Tidied up:** much of the code behind the subtitles, downloads and AI answers is simpler now. Nothing should look different.
+
 ## 0.8.0 (2027-01-01)
 
 - **New: text in the picture.** Subtitles burned into the video, large titles and text on a paused frame become clickable

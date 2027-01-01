@@ -24,7 +24,7 @@ async function call(method, path = '', body) {
 
 const { previews: old, status, current_version: current } = await call('GET');
 if (process.argv.includes('--check')) {
-  console.log(`addons.mozilla.org: the keys work. Glossa is "${status}", with version ${current?.version ?? 'none'} public.`);
+  console.log(`addons.mozilla.org: the keys work. Newest version: ${current?.version ?? 'none'}. Status: ${status} ("nominated" means waiting for review).`);
   process.exit();
 }
 const pictures = readdirSync(folder).filter((name) => name.endsWith('.png')).sort();
