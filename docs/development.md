@@ -113,6 +113,8 @@ apps/extension       Browser extension (WXT + Preact, Manifest V3)
   entrypoints/disney-plus-hook.content.ts  Runs in Disney+'s page; reads the playlist address and the player's clock
   entrypoints/crunchyroll-hook.content.ts  Runs in Crunchyroll's page; reads each episode's subtitle list
   components/overlay/                   The overlay shared by both: subtitles, toolbar, word card, base controller
+                                        controller.ts follows the video and keeps the recognised lines; its parts are
+                                        beside it (cards, translations, glosses, the line being spoken, picture, keys)
   entrypoints/background.ts             Answers the other parts' requests: provider calls, cache, API keys
   lib/ai.ts                             Those for translations, dictionaries and AI, shared with the desktop app and the player
   entrypoints/offscreen, llm-worker.ts  Glossa's on-device model: a hidden page running WebLLM in a worker
