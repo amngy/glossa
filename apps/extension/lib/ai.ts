@@ -2,7 +2,6 @@ import {
   AnthropicChatModel,
   answerRoom,
   askVideo,
-  DeepLTranslator,
   LibreTranslateTranslator,
   listOpenAIModels,
   LlmDictionary,
@@ -28,6 +27,8 @@ export interface AiPlatform {
   onDeviceModel: (id: string) => ChatModel | Promise<ChatModel>;
   /** The same for live lines, or null while it isn't loaded or is too slow for them. Left out where it's always used. */
   quickOnDeviceModel?: () => Promise<ChatModel | null>;
+  /** Left out where DeepL can't be asked. Its code then stays out of the build. */
+  deepl?: (apiKey: string) => Translator;
   /** A translator to use instead of the usual one for the viewer's choice. */
   translator?: (settings: Settings, request: TranslationRequest) => Promise<Translator> | undefined;
   secrets?: () => Promise<Secrets>;
@@ -106,9 +107,11 @@ export function createAi(platform: AiPlatform) {
     if (own) return own;
     switch (settings.translator) {
       case 'deepl': {
+        // Its API doesn't allow requests from web pages (no CORS); the extension and the desktop app aren't web pages.
+        if (!platform.deepl) throw new Error('DeepL doesn’t accept requests from web pages. Choose another translator in settings.');
         const { deeplApiKey } = await secrets();
         if (!deeplApiKey) throw new Error('Add your DeepL API key in Glossa’s settings.');
-        return new DeepLTranslator(deeplApiKey);
+        return platform.deepl(deeplApiKey);
       }
       case 'libretranslate': {
         const url = settings.libreTranslateUrl;

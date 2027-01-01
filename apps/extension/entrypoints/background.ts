@@ -1,5 +1,5 @@
 import { browser, defineBackground } from '#imports';
-import { baseLanguage, BrowserLanguageModel, chineseReadings, packVoiceInput } from '@glossa/core';
+import { baseLanguage, BrowserLanguageModel, chineseReadings, DeepLTranslator, packVoiceInput } from '@glossa/core';
 import { createAi } from '@/lib/ai';
 import { spend } from '@/lib/budget';
 import { applyUpdate, updateWaiting } from '@/lib/app-update';
@@ -31,6 +31,7 @@ export default defineBackground(() => {
   const ai = createAi({
     builtInModel: () => builtInModel,
     onDeviceModel: (id) => new OnDeviceChatModel(id),
+    deepl: (apiKey) => new DeepLTranslator(apiKey),
     // The browser's own network errors say nothing about what to do.
     isUnreachable: (error) => error instanceof TypeError && /fetch|network/i.test(error.message),
     unreachableAdvice: 'Glossa couldn’t reach the server. Check the URL in settings and that the server is running, then save settings again to grant access.',

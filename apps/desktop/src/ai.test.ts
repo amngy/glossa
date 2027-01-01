@@ -17,6 +17,7 @@ const start = (platform: Partial<AiPlatform> = {}) =>
   createAi({
     builtInModel: () => ({ name: 'Built-in', complete }),
     onDeviceModel: () => ({ name: 'On device', complete }),
+    deepl: () => ({ name: 'DeepL', translate: async () => 'Hi.' }),
     secrets: async () => ({ anthropicApiKey: '', openaiCompatibleApiKey: '', deeplApiKey: '', libreTranslateApiKey: '' }),
     isUnreachable: (error) => error instanceof TypeError,
     unreachableAdvice: 'Check the server.',
@@ -90,6 +91,7 @@ describe('answers', () => {
     await expect(ai.testAi(null)).rejects.toThrow('Add your Anthropic API key');
     await choose({}, 'deepl');
     await expect(ai.testTranslator(null)).rejects.toThrow('Add your DeepL API key');
+    await expect(start({ deepl: undefined }).translate(line)).rejects.toThrow('DeepL doesn’t accept requests from web pages');
   });
 
   it('does not blame a server in the settings when Wiktionary is out of reach', async () => {

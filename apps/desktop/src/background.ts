@@ -1,4 +1,4 @@
-import { baseLanguage, BrowserTranslator, chineseReadings, LlmTranslator } from '@glossa/core';
+import { baseLanguage, BrowserTranslator, chineseReadings, DeepLTranslator, LlmTranslator } from '@glossa/core';
 import { createAi } from '@/lib/ai';
 import { extensionOnly } from '@/lib/extension-only';
 import { handleMessages } from '@/lib/messages';
@@ -24,6 +24,7 @@ export function startBackground(): void {
     },
     onDeviceModel: gemma,
     quickOnDeviceModel: quickGemma,
+    deepl: (apiKey) => new DeepLTranslator(apiKey),
     translator(settings, request) {
       // The app's own, which stands where the browser's would (translator.ts).
       if (settings.translator === 'browser') return Promise.resolve(new BrowserTranslator());
