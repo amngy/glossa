@@ -6,9 +6,8 @@ import {
   type Cue,
   type SubtitleTrack,
 } from '@glossa/core';
-import { fallbackLanguage, MOVING_MS, sampleText, SubtitleController, TRANSCRIPT_KEY } from '@/components/overlay/controller';
-import { PICTURE_KEY } from '@/components/overlay/picture';
-import type { TrackOption, VideoBox } from '@/components/overlay/state';
+import { fallbackLanguage, MOVING_MS, sampleText, SubtitleController } from '@/components/overlay/controller';
+import { PICTURE_KEY, TRANSCRIPT_KEY, type TrackOption, type VideoBox } from '@/components/overlay/state';
 import { detectLanguage } from '@/lib/detect-language';
 
 /** `TrackOption.key` of a subtitle file the viewer loaded. */

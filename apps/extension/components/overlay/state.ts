@@ -1,6 +1,15 @@
 import type { Cue, DictionaryEntry, SubtitleTrack } from '@glossa/core';
 import type { Settings } from '@/lib/settings';
 
+/** `TrackOption.key` of the lines recognised from the video's audio. */
+export const TRANSCRIPT_KEY = 'transcript';
+/** `TrackOption.key` of the lines read from the video's picture. */
+export const PICTURE_KEY = 'picture';
+/** The `cueIndex` and `lineTranslations` key of the line still being recognised, which isn't in the track yet. */
+export const LIVE_INDEX = -2;
+/** A piece of text in a paused frame has this `cueIndex`, and those after it count down from it. */
+export const PAGE_INDEX = -10;
+
 export type Async<T> =
   | { state: 'idle' }
   /** `draft`: an earlier translation (of the live or a shorter line) shown until this one arrives. */

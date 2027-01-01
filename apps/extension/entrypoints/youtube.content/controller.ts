@@ -14,10 +14,9 @@ import {
   type Cue,
   type SubtitleTrack,
 } from '@glossa/core';
-import { SubtitleController, TRANSCRIPT_KEY } from '@/components/overlay/controller';
-import { PICTURE_KEY } from '@/components/overlay/picture';
+import { SubtitleController } from '@/components/overlay/controller';
 import { sendMessage } from '@/lib/messages';
-import type { TrackOption } from '@/components/overlay/state';
+import { PICTURE_KEY, TRANSCRIPT_KEY, type TrackOption } from '@/components/overlay/state';
 import type { AheadAudio } from '@/lib/asr';
 import {
   FROM_PAGE,
