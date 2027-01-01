@@ -85,6 +85,7 @@ Actions tab.
 each version first, and it goes live once approved.
 
 The keys are secrets of the GitHub environment `stores`, which only `main` may use. A store without keys is skipped.
+**Store keys** in the Actions tab tries them and says which version each store has; it changes nothing.
 
 - `CHROME_SERVICE_ACCOUNT`: the JSON key file of a Google Cloud service account that is
   [added to the developer dashboard](https://developer.chrome.com/docs/webstore/service-accounts). `CHROME_PUBLISHER_ID`:

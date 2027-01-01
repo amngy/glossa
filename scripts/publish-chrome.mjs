@@ -1,5 +1,5 @@
 // Uploads a package to the Chrome Web Store and sends it to Google for review; once approved it goes live by itself.
-// Run by release.yml: node scripts/publish-chrome.mjs <zip> <version>
+// Run by release.yml: node scripts/publish-chrome.mjs <zip> <version>. Without them it only says what the store has.
 // https://developer.chrome.com/docs/webstore/using-api. The API can't change the store page's texts and pictures.
 import { createSign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -31,6 +31,11 @@ const status = () => call(`${API}/v2/${ITEM}:fetchStatus`, { headers });
 const versionOf = (revision) => revision?.distributionChannels?.[0]?.crxVersion;
 
 const { publishedItemRevisionStatus: published, submittedItemRevisionStatus: submitted } = await status();
+if (!zip) {
+  const say = (revision) => (revision ? `${versionOf(revision)} (${revision.state})` : 'nothing');
+  console.log(`Chrome Web Store: the keys work. Published: ${say(published)}. Sent in: ${say(submitted)}.`);
+  process.exit();
+}
 if ([published, submitted].some((revision) => versionOf(revision) === version && !['REJECTED', 'CANCELLED'].includes(revision.state))) {
   console.log(`${version} is already in the Chrome Web Store or on its way.`);
   process.exit();

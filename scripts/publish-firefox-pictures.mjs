@@ -1,5 +1,5 @@
 // Replaces the pictures on Glossa's addons.mozilla.org page with the .png files in store/firefox, in the order of their
-// names. Run by release.yml when they changed. https://mozilla.github.io/addons-server/topics/api/addons.html
+// names. Run by release.yml when they changed. With --check it only says what the store has. https://mozilla.github.io/addons-server/topics/api/addons.html
 import { createHmac, randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 
@@ -22,7 +22,11 @@ async function call(method, path = '', body) {
   return text && JSON.parse(text);
 }
 
-const { previews: old } = await call('GET');
+const { previews: old, status, current_version: current } = await call('GET');
+if (process.argv.includes('--check')) {
+  console.log(`addons.mozilla.org: the keys work. Glossa is "${status}", with version ${current?.version ?? 'none'} public.`);
+  process.exit();
+}
 const pictures = readdirSync(folder).filter((name) => name.endsWith('.png')).sort();
 if (!pictures.length) throw new Error('There are no pictures in store/firefox.');
 // The new ones first: if something fails, the page still has pictures.
