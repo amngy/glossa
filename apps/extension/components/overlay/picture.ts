@@ -5,10 +5,8 @@ import { sendMessage } from '@/lib/messages';
 import { languageOfPicture } from '@/lib/picture-language';
 import { frameImage, PictureReader, pictureRect } from '@/lib/picture-reader';
 import type { Store } from '@/lib/store';
-import type { OverlayState, VideoBox } from './state';
+import { PICTURE_KEY, type OverlayState, type VideoBox } from './state';
 
-/** `TrackOption.key` of the lines read from the picture. */
-export const PICTURE_KEY = 'picture';
 /** After this long without a line, the toolbar says that none was found. */
 const PICTURE_NOTHING_MS = 15_000;
 const FRAME_READING = 'Reading the picture…';

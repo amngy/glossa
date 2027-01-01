@@ -178,7 +178,7 @@ function History({ store, controller }: { store: Store<OverlayState>; controller
               now={() => lines.at(-1)!.start}
               settings={state.settings}
               timeOf={(cue) => clockTime.format((cue as HistoryLine).heardAt)}
-              translationOf={(index) => controller.translationOf(index)}
+              translationOf={(index) => controller.translations.of(index)}
               onOpenSettings={() => controller.openSettings()}
             />
           </div>

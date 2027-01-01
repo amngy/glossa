@@ -147,7 +147,7 @@ export function LineList({
   const lines = useMemo(() => {
     const all = cues.map((_, i) => i);
     if (!searching) return all;
-    const inTranslation = (i: number) => translated && findText(controller.translationOf(i) ?? '', query).length > 0;
+    const inTranslation = (i: number) => translated && findText(controller.translations.of(i) ?? '', query).length > 0;
     return all.filter((i) => findText(cues[i]!.text, query).length > 0 || inTranslation(i));
   }, [cues, query, searching, translated, translationTrack, searching && state.lineTranslations]);
   const blocks = useMemo(() => Array.from({ length: Math.ceil(lines.length / BLOCK) }, (_, i) => lines.slice(i * BLOCK, (i + 1) * BLOCK)), [lines]);
@@ -378,7 +378,7 @@ export function LineList({
                   current={line === lineIndex}
                   ahead={hideUpcoming && line > watched}
                   tabStop={line === stop}
-                  translation={translated ? controller.translationOf(line) : undefined}
+                  translation={translated ? controller.translations.of(line) : undefined}
                   selectedStart={card?.anchor.listRow && card.cueIndex === line ? card.wordStart : undefined}
                   state={state}
                 />
