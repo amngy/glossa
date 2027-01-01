@@ -13,6 +13,7 @@ import { AskPanel } from './AskPanel';
 import { AskIcon, CloseIcon, DownloadIcon, FileIcon, HistoryIcon, ListIcon, MouseIcon, NextIcon, PauseLineIcon, PictureTextIcon, PreviousIcon, ReplayIcon, SettingsIcon, SparkleIcon, TranslateIcon } from './icons';
 import { clock, LineList } from './LineList';
 import { controlScale, useLook } from './look';
+import { readingSpans } from './readings';
 import { PREVIOUS_LINE_SECONDS } from './spoken-line';
 import { LIVE_INDEX, PAGE_INDEX, PICTURE_KEY, TRANSCRIPT_KEY, type CardAnchor, type CardState, type GlossPiece, type LineTranslation, type OverlayState, type VideoBox } from './state';
 import { WordCard } from './WordCard';
@@ -216,7 +217,7 @@ export function Line({
   useEffect(() => {
     let current = true;
     setSpans([]);
-    if (wantReadings) void controller.readingSpans(cue.text, lang).then((found) => current && setSpans(found));
+    if (wantReadings) void readingSpans(cue.text, lang, state.settings.japaneseReadings).then((found) => current && setSpans(found));
     return () => {
       current = false;
     };

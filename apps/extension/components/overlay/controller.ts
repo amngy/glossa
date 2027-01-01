@@ -14,37 +14,29 @@ import {
   formatWebVtt,
   isBrowserTranslatorSupported,
   languageFromFileName,
-  languageName,
   nextCueChange,
   parseAssSubtitles,
   parseTextSubtitles,
   parseTtmlSubtitles,
   ReadinessGate,
-  romajiSpans,
-  rubySpans,
-  subtitleContext,
   type Cue,
-  type ExplainRequest,
-  type RubySpan,
   type SubtitleTrack,
-  noVoice,
 } from '@glossa/core';
 import { isAsrEnvelope, type AheadPlayhead, type AsrEvent, type PageAudio } from '@/lib/asr';
 import { detectLanguage } from '@/lib/detect-language';
-import { downloadPage, downloadsInSettings } from '@/lib/local-translator';
 import { sendMessage } from '@/lib/messages';
-import { speak as speakAloud } from '@/lib/speech';
 import { hearVideo } from '@/lib/page-audio';
 import { MAX_SUBTITLE_POSITION, SCREEN_EDGE_POSITION, updateSettings, watchSettings, type Settings, type TranslationDisplay } from '@/lib/settings';
 import type { Store } from '@/lib/store';
 import { loadTranscript, saveTranscript, watchTranscriptCount } from '@/lib/transcript-store';
-import { getKnown, getVocab, saveWord, setKnown, vocabKey, watchKnown, watchVocab } from '@/lib/vocab-store';
+import { getKnown, getVocab, vocabKey, watchKnown, watchVocab } from '@/lib/vocab-store';
+import { Cards } from './cards';
 import { Glosses } from './glosses';
 import { Keyboard } from './keyboard';
 import { LineTranslations } from './line-translations';
 import { PictureSubtitles } from './picture';
 import { SpokenLine } from './spoken-line';
-import { LIVE_INDEX, PAGE_INDEX, PICTURE_KEY, TRANSCRIPT_KEY, type CardAnchor, type CardState, type OverlayState, type TrackOption, type WordPosition } from './state';
+import { LIVE_INDEX, PAGE_INDEX, PICTURE_KEY, TRANSCRIPT_KEY, type CardAnchor, type OverlayState, type TrackOption, type WordPosition } from './state';
 import { giveFocusBack } from './word-focus';
 
 /** How often the video's position is sampled to place recognised lines on its timeline. */
@@ -62,8 +54,6 @@ const LINGER_SECONDS = 2;
 const TRANSCRIPT_LINGER_SECONDS = 4;
 const LISTENING_NOTICE = 'Listening. Lines show up a few seconds after they’re spoken.';
 const CLICK_NOTICE = 'Click the page once, so that Glossa can hear the video.';
-/** For words and explanations, which have the line itself, a few lines around it do. */
-const CARD_CONTEXT = { before: 3, after: 2, maxChars: 400 };
 /** Auto-pause fires this many seconds before a line ends, so the last word isn't cut off by the next line. */
 const AUTO_PAUSE_LEAD = 0.15;
 /** With look-ahead, the audio this many seconds past the playhead must be recognised, or playback waits briefly. */
@@ -105,6 +95,7 @@ export function fallbackLanguage(): string {
 /**
  * Connects a site's video to the overlay: follows playback and handles the viewer's actions.
  * Subclasses find the video and its subtitles; see YouTubeController and VideoController.
+ * What can stand alone is in a class of its own, which this creates: cards, translations, glosses, keys and so on.
  */
 export abstract class SubtitleController {
   protected video: HTMLVideoElement | null = null;
@@ -120,7 +111,6 @@ export abstract class SubtitleController {
   private hoverEndTimer: number | undefined;
   private pausedByHover = false;
   private resumeAfterCard = false;
-  private cardSequence = 0;
   /** Lines recognised from the video's audio so far, joined into sentences; the track is `transcript`. */
   protected transcript: SubtitleTrack | null = null;
   /** The recognised lines as the engine cut them, at pauses. */
@@ -133,6 +123,7 @@ export abstract class SubtitleController {
   readonly translations: LineTranslations;
   private readonly glosses: Glosses;
   private readonly spokenLine: SpokenLine;
+  readonly cards: Cards;
   protected transcribing = false;
   /** Transcription started without the viewer asking for this video (`autoTranscribe`). */
   protected startedByItself = false;
@@ -180,6 +171,14 @@ export abstract class SubtitleController {
     this.translations = new LineTranslations(store, { now: () => this.now(), trackPending: () => this.translationTrackPending });
     this.glosses = new Glosses(store, (index) => (index === LIVE_INDEX ? this.spokenLine.generation : this.translations.trackGeneration));
     this.spokenLine = new SpokenLine(ctx, store, this.translations, this.glosses, () => (this.video ? this.time(this.video) : undefined));
+    this.cards = new Cards({
+      ctx,
+      store,
+      translations: this.translations,
+      spokenLine: this.spokenLine,
+      now: () => this.now(),
+      source: (time) => this.source(time),
+    });
   }
 
   start(): void {
@@ -458,14 +457,6 @@ export abstract class SubtitleController {
   private cueAt(index: number): Cue | undefined {
     if (index <= PAGE_INDEX) return this.store.get().picturePage?.[PAGE_INDEX - index];
     return index === LIVE_INDEX ? this.store.get().live?.cue : this.store.get().track?.cues[index];
-  }
-
-  /** The lines around a card's line. */
-  private contextOf({ cueIndex, sentence }: { cueIndex: number; sentence: string }): ReturnType<typeof subtitleContext> | undefined {
-    const cues = this.store.get().track?.cues;
-    // Text somewhere in a picture has no lines before and after it.
-    if (cueIndex <= PAGE_INDEX) return undefined;
-    return cueIndex === LIVE_INDEX ? this.spokenLine.contextOf(sentence, CARD_CONTEXT) : cues && subtitleContext(cues, cueIndex, CARD_CONTEXT);
   }
 
   // -------------------------------------------- listening from the page
@@ -1000,131 +991,19 @@ export abstract class SubtitleController {
     this.pausedByHover = false;
   }
 
-  private updateCard(id: number, patch: Partial<CardState>): void {
-    const card = this.store.get().card;
-    if (card?.id === id) this.store.set({ card: { ...card, ...patch } });
-  }
-
   openWordCard(word: string, cueIndex: number, anchor: CardAnchor, wordStart?: number): void {
-    const { track, settings } = this.store.get();
     const cue = this.cueAt(cueIndex);
-    if (!track || !cue) return;
-
+    if (!this.store.get().track || !cue) return;
     this.pauseForCard();
-    const id = ++this.cardSequence;
-    const lang = (cueIndex <= PAGE_INDEX ? this.store.get().picturePageLang : undefined) ?? track.lang;
-    const needsTranslation = baseLanguage(lang) !== baseLanguage(settings.nativeLanguage);
-    this.store.set({
-      askOpen: false,
-      card: {
-        id,
-        kind: 'word',
-        word,
-        wordStart,
-        cueIndex,
-        sentence: cue.text,
-        lang,
-        anchor,
-        translation: needsTranslation ? { state: 'loading' } : { state: 'idle' },
-        entries: { state: 'loading' },
-        explanation: { state: 'idle' },
-      },
-    });
-
-    if (needsTranslation) {
-      if (settings.translator === 'browser' && !isBrowserTranslatorSupported()) {
-        this.updateCard(id, {
-          translation: {
-            state: 'error',
-            message: 'This browser has no built-in translator. Choose another translator in Glossa’s settings.',
-          },
-        });
-      } else {
-        this.translations.translate(word, lang, { sentence: cue.text, context: this.contextOf({ cueIndex, sentence: cue.text }) }).then(
-          (value) => this.updateCard(id, { translation: { state: 'done', value } }),
-          (error: unknown) => {
-            // Without the download, the check below says what to do.
-            const current = this.store.get().card?.translation;
-            if (!(current?.state === 'error' && current.page)) this.updateCard(id, { translation: { state: 'error', message: errorMessage(error) } });
-          },
-        );
-        if (settings.translator === 'browser') {
-          void this.translations.availability(lang).then((availability) => {
-            const current = this.store.get().card;
-            if (current?.id !== id || current.translation.state === 'done') return;
-            if (availability === 'downloadable' || availability === 'downloading') {
-              this.updateCard(id, {
-                translation: downloadsInSettings()
-                  ? { state: 'error', message: `${languageName(lang)} isn’t downloaded for the built-in translator yet.`, page: downloadPage(lang) }
-                  : { state: 'loading', message: 'Downloading the language pack (only needed once)…' },
-              });
-            }
-          });
-        }
-      }
-    }
-
-    sendMessage('lookup', { word, lang, to: settings.nativeLanguage }).then(
-      (value) => this.updateCard(id, { entries: { state: 'done', value } }),
-      (error: unknown) => this.updateCard(id, { entries: { state: 'error', message: errorMessage(error) } }),
-    );
-  }
-
-  /** Defines the card's word with the AI model, when the dictionary had no entry or failed. */
-  lookupWithAi(): void {
-    const { card } = this.store.get();
-    if (!card) return;
-    const id = card.id;
-    this.updateCard(id, { aiLookup: true, entries: { state: 'loading' } });
-    sendMessage('lookupAi', { word: card.word, lang: card.lang }).then(
-      (value) => this.updateCard(id, { entries: { state: 'done', value } }),
-      (error: unknown) => this.updateCard(id, { entries: { state: 'error', message: errorMessage(error) } }),
-    );
+    this.cards.openWord(word, cueIndex, cue.text, anchor, wordStart);
   }
 
   /** Opens a card explaining the whole line with AI, or as much as was understood of the line being recognised. */
   openLineCard(cueIndex: number, anchor: CardAnchor): void {
-    const { track } = this.store.get();
     const cue = this.cueAt(cueIndex);
-    if (!track || !cue) return;
+    if (!this.store.get().track || !cue) return;
     this.pauseForCard();
-    const id = ++this.cardSequence;
-    const translation = this.translations.of(cueIndex);
-    this.store.set({
-      askOpen: false,
-      card: {
-        id,
-        kind: 'sentence',
-        word: '',
-        cueIndex,
-        sentence: cue.text,
-        lang: track.lang,
-        anchor,
-        translation: translation ? { state: 'done', value: translation } : { state: 'idle' },
-        entries: { state: 'idle' },
-        explanation: { state: 'idle' },
-      },
-    });
-    this.explainCard();
-  }
-
-  explainCard(): void {
-    const { card, settings } = this.store.get();
-    if (!card) return;
-    const shared = {
-      sentence: card.sentence,
-      lang: card.lang,
-      explainIn: settings.nativeLanguage,
-      context: this.contextOf(card),
-    };
-    const request: ExplainRequest =
-      card.kind === 'word' ? { kind: 'word', word: card.word, ...shared } : { kind: 'sentence', ...shared };
-    const id = card.id;
-    this.updateCard(id, { explanation: { state: 'loading' } });
-    sendMessage('explain', request).then(
-      (value) => this.updateCard(id, { explanation: { state: 'done', value } }),
-      (error: unknown) => this.updateCard(id, { explanation: { state: 'error', message: errorMessage(error) } }),
-    );
+    this.cards.openLine(cueIndex, cue.text, anchor);
   }
 
   closeCard(resume = true): void {
@@ -1187,83 +1066,6 @@ export abstract class SubtitleController {
   private stopPlaybackHold(): void {
     this.stopPicking(false);
     this.closeCard(false);
-  }
-
-  async saveCard(): Promise<void> {
-    const { card, track } = this.store.get();
-    if (!card || card.kind !== 'word') return;
-    const time = track?.cues[card.cueIndex]?.start ?? (this.video ? this.time(this.video) : 0);
-    await saveWord({
-      word: card.word,
-      lang: card.lang,
-      translation: card.translation.state === 'done' ? card.translation.value : undefined,
-      definition:
-        card.entries.state === 'done' ? card.entries.value[0]?.senses[0]?.definition : undefined,
-      sentence: card.sentence,
-      sentenceTranslation: this.translations.of(card.cueIndex),
-      source: { ...this.source(time), time },
-    });
-  }
-
-  private readonly readingCache = new Map<string, Promise<RubySpan[]>>();
-
-  /** Where readings go in a line (pinyin, furigana or romaji); empty if they can't be had. */
-  readingSpans(text: string, lang: string): Promise<RubySpan[]> {
-    const romaji = baseLanguage(lang) === 'ja' && this.store.get().settings.japaneseReadings === 'romaji';
-    const key = `${romaji ? 'romaji' : 'ruby'}|${text}`;
-    let spans = this.readingCache.get(key);
-    if (!spans) {
-      spans = sendMessage('readings', { text, lang })
-        .then((tokens) => (romaji ? romajiSpans(text, tokens) : rubySpans(text, tokens)))
-        .catch(() => {
-          this.readingCache.delete(key);
-          return [];
-        });
-      this.readingCache.set(key, spans);
-    }
-    return spans;
-  }
-
-  async toggleKnown(): Promise<void> {
-    const { card, knownKeys } = this.store.get();
-    if (!card || card.kind !== 'word') return;
-    await setKnown(card.word, card.lang, !knownKeys.has(vocabKey(card.word, card.lang)));
-  }
-
-  /** The latest press of a Listen button; an earlier one's answer no longer counts. */
-  private speakRequest = 0;
-
-  async speak(text: string, lang: string, slow = false): Promise<void> {
-    const id = this.store.get().card?.id;
-    if (id === undefined) return;
-    const request = ++this.speakRequest;
-    // Shown until the sound starts: the offline voice takes many seconds to load.
-    this.updateCard(id, { speaking: slow ? 'slow' : 'normal', speechError: undefined });
-    let speechError: { message: string; page?: string } | undefined;
-    try {
-      // Firefox can hide the voices from pages (LibreWolf does), but not from Glossa's background page, so that speaks there.
-      if (import.meta.env.FIREFOX || !(await speakAloud(text, lang, slow))) {
-        // No system voice: the offline voice pack, if the viewer installed it.
-        const { spoken, pack, offline } = await sendMessage('speak', { text, lang, slow });
-        if (!spoken) speechError = noVoice(lang, pack, navigator.userAgent);
-        else if (offline && import.meta.env.FIREFOX) this.keepVoiceLoaded();
-      }
-    } catch (error) {
-      speechError = { message: errorMessage(error) };
-    }
-    if (request === this.speakRequest) this.updateCard(id, { speaking: undefined, speechError });
-  }
-
-  private voiceTimer: number | undefined;
-
-  /** Keeps Firefox's background page, which holds the loaded voice, for five minutes after the last Listen. */
-  private keepVoiceLoaded(): void {
-    clearInterval(this.voiceTimer);
-    const until = Date.now() + 5 * 60_000;
-    this.voiceTimer = this.ctx.setInterval(() => {
-      if (Date.now() > until) clearInterval(this.voiceTimer);
-      else void sendMessage('keepVoice', {}).catch(() => {});
-    }, 20_000);
   }
 
   /** Saves the transcribed lines as a WebVTT file, named after the video. Only offered for the transcript. */

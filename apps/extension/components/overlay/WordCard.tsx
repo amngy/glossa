@@ -25,7 +25,7 @@ function Definitions({
   const lookUpWithAi = aiEnabled && !card.aiLookup && (
     <>
       {' '}
-      <button class="glossa-link" onMouseDown={keepFocus} onClick={() => controller.lookupWithAi()}>
+      <button class="glossa-link" onMouseDown={keepFocus} onClick={() => controller.cards.lookupWithAi()}>
         Look up with AI
       </button>
     </>
@@ -80,7 +80,7 @@ function Definitions({
               {aiEnabled && !card.aiLookup && (
                 <>
                   {' '}
-                  <button class="glossa-link" onMouseDown={keepFocus} onClick={() => controller.lookupWithAi()}>
+                  <button class="glossa-link" onMouseDown={keepFocus} onClick={() => controller.cards.lookupWithAi()}>
                     Define in {languageName(nativeLanguage)} with AI
                   </button>
                 </>
@@ -109,7 +109,7 @@ function Explanation({ card, controller, aiEnabled }: { card: CardState; control
   switch (explanation.state) {
     case 'idle':
       return (
-        <button class="glossa-button" onMouseDown={keepFocus} onClick={() => controller.explainCard()}>
+        <button class="glossa-button" onMouseDown={keepFocus} onClick={() => controller.cards.explain()}>
           Explain with AI
         </button>
       );
@@ -121,7 +121,7 @@ function Explanation({ card, controller, aiEnabled }: { card: CardState; control
       return (
         <p class="glossa-error">
           {explanation.message}{' '}
-          <button class="glossa-link" onMouseDown={keepFocus} onClick={() => controller.explainCard()}>
+          <button class="glossa-link" onMouseDown={keepFocus} onClick={() => controller.cards.explain()}>
             Retry
           </button>
         </p>
@@ -187,7 +187,7 @@ export function WordCard({ card, state, controller }: { card: CardState; state: 
             title="Listen"
             aria-label="Listen"
             onMouseDown={keepFocus}
-            onClick={() => void controller.speak(spoken, card.lang)}
+            onClick={() => void controller.cards.speak(spoken, card.lang)}
           >
             <SpeakIcon />
           </button>
@@ -196,7 +196,7 @@ export function WordCard({ card, state, controller }: { card: CardState; state: 
             title="Listen slowly"
             aria-label="Listen slowly"
             onMouseDown={keepFocus}
-            onClick={() => void controller.speak(spoken, card.lang, true)}
+            onClick={() => void controller.cards.speak(spoken, card.lang, true)}
           >
             Slow
           </button>
@@ -207,7 +207,7 @@ export function WordCard({ card, state, controller }: { card: CardState; state: 
               aria-label={known ? 'Known' : 'Mark as known'}
               aria-pressed={known}
               onMouseDown={keepFocus}
-              onClick={() => void controller.toggleKnown()}
+              onClick={() => void controller.cards.toggleKnown()}
             >
               <CheckIcon />
             </button>
@@ -219,7 +219,7 @@ export function WordCard({ card, state, controller }: { card: CardState; state: 
               aria-label={saved ? 'Saved' : 'Save word'}
               aria-pressed={saved}
               onMouseDown={keepFocus}
-              onClick={() => void controller.saveCard()}
+              onClick={() => void controller.cards.save()}
             >
               <StarIcon filled={saved} />
             </button>
