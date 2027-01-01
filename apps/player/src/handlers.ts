@@ -21,10 +21,6 @@ export function startHandlers(): void {
     onDeviceModel: () => {
       throw new Error(`Glossa’s downloadable model: ${NOT_IN_PLAYER} Choose another AI model in settings.`);
     },
-    translator(settings) {
-      // DeepL's API doesn't allow requests from web pages (no CORS); the extension isn't a web page.
-      if (settings.translator === 'deepl') return Promise.reject(new Error('DeepL doesn’t accept requests from web pages. Choose another translator in settings.'));
-    },
     isUnreachable: (error) => error instanceof TypeError && /fetch|network|load failed/i.test(error.message),
     // Usually the server refuses the player's address (CORS), or it isn't running.
     unreachableAdvice:
