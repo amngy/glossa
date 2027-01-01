@@ -56,9 +56,40 @@ pnpm typecheck
 pnpm build
 pnpm --filter @glossa/extension zip   # a .zip of the build
 pnpm --filter @glossa/extension zip:store   # Chrome Web Store and Edge: without the key that pins the ID
-# Release: set the version in every package.json and in apps/desktop/src-tauri (tauri.conf.json, Cargo.toml,
-# Cargo.lock), merge, then push the tag v<version>
 ```
+
+## Releases
+
+Fixes and small changes go out together as 0.8.1, 0.8.2 and so on; new features raise the middle number. **Merging a pull
+request that changes the version publishes it.** Nothing else does.
+
+1. A pull request that changes something people notice adds a line to [`changes/`](../changes/README.md).
+2. When a bundle is ready: `node scripts/release.mjs prepare`. It picks the next number from those lines, writes it into
+   every file that has one, and moves the lines into [CHANGELOG.md](../CHANGELOG.md). It also lists what was merged, to see
+   if anything is missing. Smooth the text, and add a picture from `docs/media/` if it helps.
+3. Check that the README, `docs/`, the website and `store/firefox/` still fit, in the same pull request.
+4. Merge it. `release.yml` tests and builds everything, makes the tag and the GitHub release with the changelog's text, and
+   sends the extension to the stores. The website's download buttons follow by themselves.
+
+If a build fails, nothing is published. Run the failed jobs again, or merge a fix and start **Release** by hand in the
+Actions tab.
+
+### The stores
+
+| | By itself at each release | By hand |
+| --- | --- | --- |
+| Chrome Web Store | New version, title and short summary (from `wxt.config.ts`), sent for review | Description, pictures, privacy answers: Google's API can't change them |
+| Firefox Add-ons | New version with its source code, what's new, notes for reviewers, all texts and pictures in `store/firefox/` | Categories, privacy policy |
+
+`store/firefox/` is what counts: a text changed on addons.mozilla.org is overwritten at the next release. Both stores review
+each version first, and it goes live once approved.
+
+The keys are secrets of the GitHub environment `stores`, which only `main` may use. A store without keys is skipped.
+
+- `CHROME_SERVICE_ACCOUNT`: the JSON key file of a Google Cloud service account that is
+  [added to the developer dashboard](https://developer.chrome.com/docs/webstore/service-accounts). `CHROME_PUBLISHER_ID`:
+  from the dashboard's settings.
+- `AMO_JWT_ISSUER` and `AMO_JWT_SECRET`: from [Mozilla's page for API keys](https://addons.mozilla.org/developers/addon/api/key/).
 
 ### Building the store packages from source
 

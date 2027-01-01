@@ -38,6 +38,7 @@ pnpm sizes
 - **API keys** are read only by the background script (`lib/settings.ts` → `getSecrets`), which gives them to the settings
   page and to nobody else. Content scripts must never see them. Use `keyFor` for a server whose address the viewer types.
 - **Keep the default path free.** Glossa must stay useful with no keys and no paid services.
+- **Say what changed.** If people will notice your change, add a line to [`changes/`](changes/README.md).
 - **Small, focused pull requests** are easiest to review. For larger changes, open an issue first to
   discuss the approach.
 - **Match the surrounding code**: TypeScript strict mode, Preact function components, 2-space indentation

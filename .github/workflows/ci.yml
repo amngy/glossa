@@ -23,6 +23,8 @@ jobs:
         with:
           path: apps/extension/public/webllm
           key: webllm-${{ hashFiles('apps/extension/scripts/fetch-model-libs.mjs') }}
+      # Every file and the changelog have the same version.
+      - run: node scripts/release.mjs check
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
       - run: pnpm typecheck
