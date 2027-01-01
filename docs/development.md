@@ -96,13 +96,12 @@ packages/core        Platform-independent logic, no browser APIs
   src/subtitles      Parsing YouTube json3, WebVTT, SRT, ASS and TTML/DFXP; finding the active cue
   src/text           Word segmentation (Intl.Segmenter), language names, guessing a file's language from its name or add-on code
   src/providers      Translators, Wiktionary, AI models (Claude, OpenAI-compatible, the browser's built-in model), prompts
-  src/asr            Speech: finding voices, cutting audio at pauses, WebM demuxing, live lines, the companion protocol,
+  src/asr            Speech: finding voices, cutting audio at pauses, WebM demuxing, live lines,
                      and the network that finds where Japanese sentences end (trained with scripts/japanese-ends)
   src/vocab.ts       CSV and Anki export
   src/word-list.ts   Merging two copies of the saved words, and the file format of backups
 packages/translator  The built-in translator (Rust): Mozilla's Firefox models, in the desktop app and, as WebAssembly, in the
                      extension for Firefox. scripts/translation-models.py updates the list of models
-apps/companion       Desktop companion: GPU speech recognition over native messaging (Python, Windows installer)
 apps/desktop         Desktop app (Tauri, Windows): the extension's overlay over anything that plays, from the PC's sound; see its README
 apps/extension       Browser extension (WXT + Preact, Manifest V3)
   entrypoints/youtube-hook.content.ts   Runs in YouTube's page; sees caption requests, drives the player API

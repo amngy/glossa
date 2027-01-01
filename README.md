@@ -68,8 +68,6 @@ In the Windows app's settings, go to **Browser and keyboard** and press **Set up
   graphics card. AMD and Intel graphics are used if they're faster than the processor, but are untested so far.
 - **Not perfect.** Subtitles made from sound, translations and AI explanations contain mistakes.
 
-<a name="desktop-companion-optional-windows"></a>
-
 **More:** [Website](https://amngy.github.io/glossa/) · [Everything it can do](docs/features.md) · [Video sites](docs/sites.md) ·
 [Subtitles from sound](docs/sound-and-packs.md) · [Web player](docs/web-player.md) ·
 [Build it yourself](docs/development.md) · [Report a problem](https://github.com/amngy/glossa/issues) ·

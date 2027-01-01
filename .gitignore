@@ -15,18 +15,11 @@ web-ext.config.ts
 apps/extension/public/webllm/
 apps/extension/public/vad/
 
-# Written by apps/companion/install-windows.ps1
-apps/companion/glossa-companion.cmd
-apps/companion/com.glossa.companion.json
-
 # Translation check results (packages/core/eval)
 eval-results-*.json
 
 # Copied from onnxruntime-web at build time by apps/extension/scripts/fetch-model-libs.mjs
 apps/extension/public/ort/
-
-# Downloaded by apps/companion/install-windows.ps1 -Download
-apps/companion/nemotron/
 
 # Tauri build output and generated schemas (apps/desktop)
 apps/desktop/src-tauri/target/

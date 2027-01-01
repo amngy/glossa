@@ -54,14 +54,7 @@ export { isMp4Init, Mp4Demuxer, type Mp4Frame, type Mp4Track } from './asr/mp4';
 export { mp4AudioIndex, readTopBox, sampleAt, sampleRanges, type Mp4AudioIndex, type Mp4AudioResult, type Mp4TopBox } from './asr/mp4-file';
 export { localSpeechTag, speechPhrases, spokenText, startLocalOnly, videoTitle, type LocalRecognizer } from './asr/local-speech';
 
-export {
-  COMPANION_HOST,
-  decodePcm,
-  encodePcm,
-  parseCompanionReply,
-  type CompanionReply,
-  type CompanionRequest,
-} from './asr/companion';
+export { decodePcm, encodePcm } from './asr/pcm';
 
 export * from './providers/types';
 export { ASK_SYSTEM_PROMPT, answerRoom, askDestination, askVideo, findMoments, linesForQuestion, parseLineNumbers, type AnswerRequest, type MomentsRequest, type VideoAnswer } from './providers/ask';

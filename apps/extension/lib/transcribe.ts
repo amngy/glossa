@@ -116,11 +116,11 @@ export async function startTranscribing(
   if (!tab.incognito) void rememberSpokenLanguage(tab.url, language);
   if (language !== settings.spokenLanguage) void updateSettings({ spokenLanguage: language });
   if (isYouTube(tab.url)) await ensureOnYouTube(tabId);
-  if (usesLookAhead(tab, settings, directSrc) && (pack || settings.companion)) {
+  if (usesLookAhead(tab, settings, directSrc) && pack) {
     if (directSrc) {
       await startOnTab(tabId);
-      await asrStart({ tabId, src: directSrc, language, pack: pack ?? '' });
-    } else await asrStart({ tabId, language, pack: pack ?? '' });
+      await asrStart({ tabId, src: directSrc, language, pack });
+    } else await asrStart({ tabId, language, pack });
     return;
   }
   if (import.meta.env.FIREFOX) {
@@ -154,12 +154,12 @@ export async function startByItself(
   asrStart: (request: MessageMap['asrStart']['request']) => Promise<unknown>,
 ): Promise<boolean> {
   const pack = (await installedSpeechPack(language))?.id;
-  if (settings.lookAhead && (pack || settings.companion)) {
-    await asrStart({ tabId, language, pack: pack ?? '' });
+  if (settings.lookAhead && pack) {
+    await asrStart({ tabId, language, pack });
     return true;
   }
   const chrome = !import.meta.env.FIREFOX && settings.chromeSpeech;
-  if (!pack && !chrome && !settings.companion) return false;
+  if (!pack && !chrome) return false;
   const phrases = chrome ? speechPhrases(title, await getVocab(), language) : undefined;
   await asrStart({ tabId, fromTab: true, language, pack: (chrome ? CHROME_SPEECH : pack) ?? '', phrases });
   return true;

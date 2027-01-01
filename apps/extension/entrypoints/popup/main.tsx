@@ -127,7 +127,7 @@ function Transcribe({ tab, settings, spoken }: { tab: Browser.tabs.Tab; settings
   /** The video file the page plays, if it's a plain `<video src>` that look-ahead can read. */
   const [directSrc, setDirectSrc] = useState<string | null | undefined>(undefined);
   const tabId = tab.id;
-  // Look-ahead needs a speech pack or the companion, not Chrome speech.
+  // Look-ahead needs a speech pack, not Chrome speech.
   const ahead = usesLookAhead(tab, settings, directSrc);
   const fileServer = directSrc ? originPattern(directSrc) : null;
 
@@ -145,10 +145,9 @@ function Transcribe({ tab, settings, spoken }: { tab: Browser.tabs.Tab; settings
   if (tabId === undefined || pack === undefined || directSrc === undefined) return null;
 
   const engine = settings.chromeSpeech ? CHROME_SPEECH : pack?.id;
-  // The background worker sends the audio to the desktop companion if it answers, otherwise to `engine`.
-  const aheadReady = ahead && (!!pack || settings.companion);
+  const aheadReady = ahead && !!pack;
 
-  if (!engine && !aheadReady && !settings.companion) {
+  if (!engine) {
     return (
       <section class="popup-page">
         {!needsSpokenLanguage(tab.url) && <SpokenLanguageField {...spoken} />}

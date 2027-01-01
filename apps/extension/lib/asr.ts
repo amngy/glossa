@@ -12,10 +12,9 @@ export type AsrRequest =
    * with `src`, is read ahead from that video file (a plain `<video src>`).
    * `cookies`: the file is on the site the viewer is on, so its server may ask for their login.
    * With `fromTab`, the page captures its video's sound and sends it as `PageAudio`.
-   * `pack` is a speech pack id, CHROME_SPEECH, or COMPANION_HOST for the desktop companion.
-   * `notice` replaces the usual loading message. `phrases` bias Chrome's recognizer (the video title, saved words).
+   * `pack` is a speech pack id or CHROME_SPEECH. `phrases` bias Chrome's recognizer (the video title, saved words).
    */
-  | { type: 'asr-start'; tabId: number; streamId?: string; src?: string; cookies?: boolean; fromTab?: boolean; language: string; pack: string; notice?: string; phrases?: string[]; /** The YouTube video in the tab. */ video?: string | null }
+  | { type: 'asr-start'; tabId: number; streamId?: string; src?: string; cookies?: boolean; fromTab?: boolean; language: string; pack: string; phrases?: string[]; /** The YouTube video in the tab. */ video?: string | null }
   /** `tabId`: only if that tab is listened to. `video`: not if it's still on this YouTube video. */
   | { type: 'asr-stop'; tabId?: number; video?: string | null }
   /** Which tab is listened to. */

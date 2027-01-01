@@ -1,6 +1,5 @@
 import { browser, defineBackground } from '#imports';
-import { baseLanguage, chineseReadings, COMPANION_HOST, decodePcm, listOpenAIModels, LlmDictionary, LlmExplainer, LlmGlosser, LlmTranslator, LruCache, packVoiceInput, ProviderError, WiktionaryDictionary, answerRoom, askVideo } from '@glossa/core';
-import { COMPANION_STREAM, CompanionSpeechModel, type CompanionStreamMessage } from '@/lib/companion';
+import { baseLanguage, chineseReadings, listOpenAIModels, LlmDictionary, LlmExplainer, LlmGlosser, LlmTranslator, LruCache, packVoiceInput, ProviderError, WiktionaryDictionary, answerRoom, askVideo } from '@glossa/core';
 import { spend } from '@/lib/budget';
 import { applyUpdate, updateWaiting } from '@/lib/app-update';
 import { isAsrEnvelope, type AsrEnvelope } from '@/lib/asr';
@@ -27,7 +26,6 @@ export default defineBackground(() => {
   const listeningTab = () => askOffscreen<number | null>({ type: 'asr-status' });
   /** Any tab without `tabId`. Not one that is still on `video`. */
   const stopListening = (tabId?: number, video?: string | null) => void askOffscreen({ type: 'asr-stop', tabId, video }).catch(() => {});
-  const companion = new CompanionSpeechModel();
   const dictionary = new WiktionaryDictionary();
   // Best effort: the browser may stop this worker when idle, which clears the cache.
   const cache = new LruCache<string, Promise<unknown>>(1000);
@@ -77,22 +75,10 @@ export default defineBackground(() => {
   });
 
   async function asrStart({ tabId, streamId, src, fromTab, language, pack, phrases }: MessageMap['asrStart']['request'], address?: string): Promise<null> {
-    let notice: string | undefined;
-    // Audio goes to the companion if it answers (tab audio only if it has a live engine); otherwise to the pack.
-    if ((await getSettings()).companion) {
-      try {
-        const { live } = await companion.ping();
-        if (streamId && !live) throw new Error('No live engine.');
-        pack = COMPANION_HOST;
-      } catch {
-        if (!pack) throw new Error('The desktop companion can’t take this audio and no speech pack is installed. Install one in Settings → Videos without subtitles.');
-        notice = 'The desktop companion can’t take this audio, so the speech pack is used. Loading it…';
-      }
-    }
     const tab = await browser.tabs.get(tabId).catch(() => undefined);
     // These requests carry the normal windows' cookies, so never for a private window.
     const cookies = !!src && !!tab?.url && !tab.incognito && new URL(src).origin === new URL(tab.url).origin;
-    await askOffscreen({ type: 'asr-start', tabId, streamId, src, cookies, fromTab, language, pack, notice, phrases, video: youTubeVideo(address ?? tab?.url) });
+    await askOffscreen({ type: 'asr-start', tabId, streamId, src, cookies, fromTab, language, pack, phrases, video: youTubeVideo(address ?? tab?.url) });
     return null;
   }
 
@@ -268,9 +254,6 @@ export default defineBackground(() => {
       await askOffscreen({ type: 'asr-stop', tabId });
       return null;
     },
-    companionPing: () => companion.ping(),
-    // Native messaging is only open to extension pages and this worker, not the offscreen document.
-    companionTranscribe: ({ pcm, language }) => companion.transcribe(decodePcm(pcm), { language }),
     asrStatus: async () => ({ tabId: await listeningTab() }),
     async reopenTab({ tabId }) {
       // A copy first, so that closing the only tab doesn't close the window.
@@ -292,7 +275,7 @@ export default defineBackground(() => {
     if (server && !(await browser.permissions.contains({ origins: [server] }))) directSrc = null;
     // Without the audio permission, which YouTube doesn't need, the popup asks for it (a shortcut can't).
     const language = await spokenLanguageFor(tab.url, settings);
-    const ahead = usesLookAhead(tab, settings, directSrc) && (settings.companion || !!(await installedSpeechPack(language)));
+    const ahead = usesLookAhead(tab, settings, directSrc) && !!(await installedSpeechPack(language));
     if (!ahead && !isYouTube(tab.url) && !(await browser.permissions.contains(TAB_CAPTURE))) return void browser.action.openPopup().catch(() => {});
     const tabId = tab.id;
     startTranscribing(tab, settings, language, asrStart, directSrc).catch((error: unknown) => {
@@ -312,18 +295,6 @@ export default defineBackground(() => {
   browser.tabs.onRemoved.addListener((tabId) => stopListening(tabId));
   watchConsent((now) => {
     if (now !== 'agreed') stopListening();
-  });
-
-  // Live tab audio from the offscreen document, which can't use native messaging: the first message
-  // names the language, the rest carry audio. Closing the port ends the stream.
-  browser.runtime.onConnect.addListener((port) => {
-    if (port.name !== COMPANION_STREAM || port.sender?.id !== browser.runtime.id || fromWebPage(port.sender)) return;
-    let stream: ReturnType<CompanionSpeechModel['stream']> | null = null;
-    port.onMessage.addListener((message: CompanionStreamMessage) => {
-      if ('language' in message) stream ??= companion.stream(message.language, (reply) => port.postMessage(reply));
-      else stream?.push(message.pcm);
-    });
-    port.onDisconnect.addListener(() => stream?.stop());
   });
 
   // Recognised lines belong to the tab that was listened to.

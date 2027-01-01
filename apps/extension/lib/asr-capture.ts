@@ -1,9 +1,7 @@
-import { browser, type Browser } from '#imports';
-import { COMPANION_HOST, decodePcm, encodePcm, Endpointer, liveGuess, LongLine, mixToMono, segmentsToCues, VoiceDetector, type CompanionReply, type SpokenLine } from '@glossa/core';
+import { browser } from '#imports';
+import { decodePcm, Endpointer, liveGuess, mixToMono, segmentsToCues, VoiceDetector, type SpokenLine } from '@glossa/core';
 import { fromBase64, type AheadAudio, type AsrEvent, type PageAudio, type AsrWorkerReply, type AsrWorkerRequest } from './asr';
-import { COMPANION_STREAM, type CompanionStreamMessage } from './companion';
 import { DirectAudioReader, type DirectFrames } from './direct-audio';
-import { sendMessage } from './messages';
 
 /** Whisper's input rate. */
 const SAMPLE_RATE = 16000;
@@ -64,8 +62,6 @@ interface AheadStream {
  * → the speech model in a worker → lines with wall-clock times. The tab keeps playing for the viewer.
  * Without a stream, the page sends the audio instead (`feed`): frames YouTube's player has buffered
  * ahead of the playhead, decoded here, so lines carry media times and can be ready before they're spoken.
- * Those can go to the desktop companion instead; the background worker holds its connection.
- * Captured audio can go to the companion too, as one live stream that it cuts into lines itself.
  */
 export class AsrSession {
   private worker: Worker | null = null;
@@ -98,8 +94,6 @@ export class AsrSession {
   private whisper = false;
   private nextGuess = 0;
   private fromPage = false;
-  private companion = false;
-  private live: Browser.runtime.Port | null = null;
   private readonly ahead = new Map<number, AheadStream>();
   /** The video's time with the latest look-ahead audio. */
   private playhead = 0;
@@ -126,55 +120,21 @@ export class AsrSession {
    * Without `streamId`, the audio comes from the page: as it plays with `fromTab` (`hear`), else read ahead (`feed`),
    * or from the video file at `src`.
    */
-  async start({ streamId, src, cookies, fromTab, language, pack, notice }: { streamId?: string; src?: string; cookies?: boolean; fromTab?: boolean; language: string; pack: string; notice?: string }): Promise<void> {
+  async start({ streamId, src, cookies, fromTab, language, pack }: { streamId?: string; src?: string; cookies?: boolean; fromTab?: boolean; language: string; pack: string }): Promise<void> {
     this.language = language;
     this.whisper = pack.startsWith('whisper');
     this.fromPage = !streamId && !fromTab;
     if (this.fromPage && src) this.readDirect(src, cookies);
-    this.emit({ kind: 'loading', message: notice ?? 'Loading the speech model…' });
-    if (pack === COMPANION_HOST && streamId) this.openLive();
+    this.emit({ kind: 'loading', message: 'Loading the speech model…' });
     if (streamId) await this.capture(streamId);
     if (this.stopped) return;
     if (fromTab) this.emit({ kind: 'capture' });
-    if (pack === COMPANION_HOST) {
-      // The background worker already reached the companion, so its model is loaded.
-      this.companion = true;
-      this.onReply({ type: 'ready' });
-      return;
-    }
 
     const worker = new Worker(browser.runtime.getURL('/asr-worker.js'));
     this.worker = worker;
     worker.onmessage = (event: MessageEvent<AsrWorkerReply>) => this.onReply(event.data);
     worker.onerror = (event) => this.fail(`Speech recognition stopped: ${event.message}`);
     worker.postMessage({ type: 'load', pack } satisfies AsrWorkerRequest);
-  }
-
-  /** Live mode: the companion answers the streamed audio with partial and settled lines, timed from its first sample. */
-  private openLive(): void {
-    const port = browser.runtime.connect({ name: COMPANION_STREAM });
-    this.live = port;
-    let long = new LongLine(this.language);
-    port.onMessage.addListener((reply: CompanionReply) => {
-      if (this.stopped) return;
-      if (reply.type === 'partial') {
-        // An empty guess ends the line without a final one.
-        if (!reply.text) long = new LongLine(this.language);
-        const { lines, rest } = long.feed(reply.text, { now: Date.now() });
-        if (lines.length > 0) this.emit({ kind: 'lines', lines });
-        this.emit({ kind: 'partial', text: rest });
-      } else if (reply.type === 'error') this.fail(reply.message);
-      else if (reply.type === 'final') {
-        const started = this.wallOf(reply.start * SAMPLE_RATE);
-        const { lines } = long.feed(reply.text, { now: this.wallOf(reply.end * SAMPLE_RATE), started, final: true });
-        long = new LongLine(this.language);
-        if (lines.length > 0) this.emit({ kind: 'lines', lines });
-      }
-    });
-    port.onDisconnect.addListener(() => {
-      if (!this.stopped) this.fail('The desktop companion stopped.');
-    });
-    port.postMessage({ language: this.language } satisfies CompanionStreamMessage);
   }
 
   private async capture(streamId: string): Promise<void> {
@@ -203,7 +163,6 @@ export class AsrSession {
       if (this.stopped) return;
       if (this.firstBlockTime === null) this.firstBlockTime = event.data.time;
       const samples = this.hold ? new Float32Array(event.data.samples.length) : event.data.samples;
-      if (this.live) return this.live.postMessage({ pcm: encodePcm(samples) } satisfies CompanionStreamMessage);
       for (const utterance of this.endpointer.push(samples)) {
         this.enqueue({ samples: utterance.samples, startWall: this.wallOf(utterance.start) });
       }
@@ -363,7 +322,6 @@ export class AsrSession {
     clearTimeout(this.coverageTimer);
     this.direct?.stop();
     this.worker?.terminate();
-    this.live?.disconnect();
     for (const { decoder } of this.ahead.values()) if (decoder.state !== 'closed') decoder.close();
     this.streams?.getTracks().forEach((track) => track.stop());
     for (const context of this.contexts) void context.close();
@@ -400,20 +358,13 @@ export class AsrSession {
       this.skip();
     }
     const next = this.queue[0];
-    if (this.busy || !this.ready || !next || !(this.worker || this.companion)) return;
+    if (this.busy || !this.ready || !next || !this.worker) return;
     this.queue.shift();
     this.busy = true;
     this.roundStart = performance.now();
     this.roundSamples = next.samples.length;
     this.waiting.set(next.id, { startWall: next.startWall, startMedia: next.startMedia, buffer: next.buffer });
-    if (this.companion) {
-      sendMessage('companionTranscribe', { pcm: encodePcm(next.samples), language: this.language }).then(
-        ({ segments }) => this.onReply({ type: 'lines', id: next.id, chunks: segments }),
-        (error: unknown) => this.onReply({ type: 'error', id: next.id, message: error instanceof Error ? error.message : String(error) }),
-      );
-      return;
-    }
-    this.worker?.postMessage({ type: 'transcribe', id: next.id, samples: next.samples, language: this.language } satisfies AsrWorkerRequest, [
+    this.worker.postMessage({ type: 'transcribe', id: next.id, samples: next.samples, language: this.language } satisfies AsrWorkerRequest, [
       next.samples.buffer,
     ]);
   }

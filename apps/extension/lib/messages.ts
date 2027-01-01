@@ -1,5 +1,5 @@
 import { browser } from '#imports';
-import type { DictionaryEntry, ExplainRequest, FoundRow, GlossRequest, LinesRequest, AnswerRequest, VideoAnswer, ReadingToken, SpeechSegment, TranslationRequest, WordChange } from '@glossa/core';
+import type { DictionaryEntry, ExplainRequest, FoundRow, GlossRequest, LinesRequest, AnswerRequest, VideoAnswer, ReadingToken, TranslationRequest, WordChange } from '@glossa/core';
 import type { AsrStatus } from './asr';
 import type { OnDeviceStatus } from './on-device';
 import type { Secrets } from './settings';
@@ -77,10 +77,6 @@ export interface MessageMap {
   updateSecrets: { request: Partial<Secrets>; response: null };
   /** Pauses recognition while the viewer replays a part that was already transcribed, or an ad plays. */
   asrHold: { request: { hold: boolean }; response: null };
-  /** Starts the desktop companion if needed and returns its engines' names. Needs the nativeMessaging permission. */
-  companionPing: { request: null; response: { engine: string; live?: string } };
-  /** From the offscreen document: one utterance for the companion, `pcm` as from `encodePcm`. */
-  companionTranscribe: { request: { pcm: string; language: string }; response: { language: string; segments: SpeechSegment[] } };
   asrStatus: { request: null; response: AsrStatus };
   /** Opens the tab again, which tab capture sometimes needs (see lib/transcribe.ts). */
   reopenTab: { request: { tabId: number }; response: null };

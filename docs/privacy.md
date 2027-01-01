@@ -33,15 +33,13 @@ Only when you press the button. These servers see the download and nothing else.
 | Google or Microsoft | Chrome's and Edge's own translator languages; Chrome's speech recognition pack |
 | Hugging Face | Glossa's on-device AI model, the other speech packs, the extra voice |
 | jsDelivr | Japanese readings pack, subtitle reader |
-| PyPI, Hugging Face, GitHub | Installing the desktop companion |
 | GitHub, Hugging Face | Desktop app: speech engine, speech model and the optional models (for Japanese also the program that runs it); Gemma and the engine it runs in |
 
 ## Sound, subtitles and video sites
 
 - **Transcribed sound** is recognised on your computer. It's never sent or saved, also with **Always on YouTube**, which
-  is off until you turn it on. The desktop companion gets it on your computer, not over the network. Chrome's cloud
-  recognition is never used. The lines written from it are translated like other subtitles. Glossa stops listening when
-  you leave the page or switch it off.
+  is off until you turn it on. Chrome's cloud recognition is never used. The lines written from it are translated like
+  other subtitles. Glossa stops listening when you leave the page or switch it off.
 - **Subtitles in the picture** (optional) are read on your computer. The video's frames aren't saved or sent.
 - **Reading words aloud** happens on your computer. Voices that send text to an online service are never used.
 - **YouTube:** Glossa reads what the player downloaded, and asks YouTube for the translated subtitles (see above).

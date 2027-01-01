@@ -46,8 +46,6 @@ export interface Settings {
   liveDelay: number;
   /** Recognise speech with Chrome's on-device engine instead of a speech pack. Off until the viewer opts in. */
   chromeSpeech: boolean;
-  /** Send audio to the desktop companion (apps/companion) when it's reachable. Needs nativeMessaging. */
-  companion: boolean;
   translator: TranslatorChoice;
   libreTranslateUrl: string;
   ai: {
@@ -138,7 +136,6 @@ export const DEFAULT_SETTINGS: Settings = {
   waitForLines: true,
   liveDelay: 0,
   chromeSpeech: false,
-  companion: false,
   translator: 'browser',
   libreTranslateUrl: 'http://localhost:5000',
   ai: { provider: 'none', model: '', baseUrl: 'http://localhost:11434/v1', onDeviceModel: DEFAULT_ON_DEVICE_MODEL },
