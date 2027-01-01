@@ -26,6 +26,10 @@ describe('the setup', () => {
     expect(chooseQuality({ ...DEFAULT_SETTINGS, ...back }, EMPTY_SECRETS, 'online').ai.baseUrl).toBe(online.ai.baseUrl);
     expect(chooseQuality(DEFAULT_SETTINGS, { ...EMPTY_SECRETS, anthropicApiKey: 'k' }, 'online').ai.provider).toBe('anthropic');
     // Claude chosen after ChatGPT leaves ChatGPT's address behind: Claude still comes back.
+    const claude = { ...DEFAULT_SETTINGS, translator: 'ai' as const, ai: { ...online.ai, provider: 'anthropic' as const, model: '' } };
+    const both = { ...EMPTY_SECRETS, anthropicApiKey: 'k', openaiCompatibleApiKey: 'o', openaiCompatibleServer: 'https://api.openai.com' };
+    const off = { ...claude, ...chooseQuality(claude, both, 'private') };
+    expect(chooseQuality(off, both, 'online').ai.provider).toBe('anthropic');
     const afterClaude = { ...DEFAULT_SETTINGS, ai: { ...online.ai, provider: 'none' as const, model: '' } };
     expect(chooseQuality(afterClaude, { ...EMPTY_SECRETS, anthropicApiKey: 'k' }, 'online').ai.provider).toBe('anthropic');
     expect(chooseQuality(afterClaude, EMPTY_SECRETS, 'online').ai.model).toBe(online.ai.model);

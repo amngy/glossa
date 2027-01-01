@@ -1,6 +1,6 @@
 import { baseLanguage, normalizeOpenAIBaseUrl } from '@glossa/core';
 import { OPENAI_PRESETS } from './ai-presets';
-import { keyFor, type Secrets, type Settings } from './settings';
+import { DEFAULT_SETTINGS, keyFor, type Secrets, type Settings } from './settings';
 
 /** The choices of the guided setup that stand for several settings, and what it suggests for this computer. */
 
@@ -26,7 +26,12 @@ export function qualityOf({ translator, ai }: Settings): Quality {
 /** The settings for `private` or `online`. Keys stay stored, so switching back finds them. */
 export function chooseQuality(settings: Settings, secrets: Secrets, quality: 'private' | 'online'): Pick<Settings, 'translator' | 'ai'> {
   const { ai } = settings;
-  if (quality === 'private') return { translator: 'browser', ai: online(ai) ? { ...ai, provider: 'none' } : ai };
+  if (quality === 'private') {
+    if (!online(ai)) return { translator: 'browser', ai };
+    // Claude has no address of its own: one left over from another service would bring that one back instead.
+    const baseUrl = ai.provider === 'anthropic' ? DEFAULT_SETTINGS.ai.baseUrl : ai.baseUrl;
+    return { translator: 'browser', ai: { ...ai, provider: 'none', baseUrl } };
+  }
   if (online(ai)) return { translator: 'ai', ai };
   // The service there's a key for, else the one used before, else the first.
   const services = OPENAI_PRESETS.filter((preset) => preset.needsKey);
