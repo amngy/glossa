@@ -187,6 +187,12 @@ fn set_listening(app: &AppHandle, listening: bool) {
     }
 }
 
+/// The graphics card, memory and processor, for the setup's suggestions.
+#[tauri::command]
+pub fn pc_check() -> setup::Pc {
+    setup::pc()
+}
+
 #[tauri::command]
 pub fn speech_status(app: AppHandle, state: State<'_, Speech>) -> Result<Status, String> {
     let files = files(&app)?;

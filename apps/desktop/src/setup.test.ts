@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { speechPackFor } from '@/lib/bundles';
 import { WHISPER_BASE } from '@/lib/packs';
-import { DEFAULT_SETTINGS, EMPTY_SECRETS } from '@/lib/settings';
-import { chooseQuality, isSlow, qualityOf } from '@/lib/setup';
+import { DEFAULT_SETTINGS, EMPTY_SECRETS, typedKey } from '@/lib/settings';
+import { chooseQuality, isSlow, keysToStore, qualityOf } from '@/lib/setup';
 
 /** The guided setup's choices (the extension's lib/setup.ts, tested here because the extension has no test runner). */
 describe('the setup', () => {
@@ -43,4 +43,24 @@ describe('the setup', () => {
     expect(speechPackFor('ja').id).toBe('parakeet-japanese');
     expect(speechPackFor('ko')).toBe(WHISPER_BASE);
   });
+});
+
+it('stores a typed key only for the service the setup ended with', () => {
+  const at = (provider: 'anthropic' | 'openai-compatible', baseUrl: string) => ({
+    ...DEFAULT_SETTINGS,
+    translator: 'ai' as const,
+    ai: { ...DEFAULT_SETTINGS.ai, provider, baseUrl },
+  });
+  const openai = at('openai-compatible', 'https://api.openai.com/v1');
+  const router = at('openai-compatible', 'https://openrouter.ai/api/v1');
+  const stored = { ...EMPTY_SECRETS, ...typedKey('openaiCompatible', 'old', openai.ai.baseUrl) };
+  const typed = { ...EMPTY_SECRETS, anthropicApiKey: 'claude', ...typedKey('openaiCompatible', 'new', router.ai.baseUrl) };
+  expect(keysToStore(typed, stored, router)).toEqual(typedKey('openaiCompatible', 'new', router.ai.baseUrl));
+  // Skipped back to the service before: the new key neither replaces its key nor goes to it.
+  expect(keysToStore(typed, stored, openai)).toEqual({});
+  expect(keysToStore(typed, stored, at('anthropic', ''))).toEqual({ anthropicApiKey: 'claude' });
+  expect(keysToStore(typed, stored, DEFAULT_SETTINGS)).toEqual({});
+  // Left as it was, or emptied.
+  expect(keysToStore(stored, stored, openai)).toEqual({});
+  expect(keysToStore({ ...stored, openaiCompatibleApiKey: '' }, stored, openai)).toEqual({});
 });

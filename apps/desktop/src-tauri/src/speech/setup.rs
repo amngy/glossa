@@ -273,7 +273,8 @@ pub fn graphics() -> &'static Graphics {
         if !in_system32("vulkan-1.dll") {
             return Graphics::None;
         }
-        let cards = cards(forced).unwrap_or_else(|error| {
+        let wanted = move |vendor: u32, software: bool| forced || (!software && [AMD, INTEL].contains(&vendor));
+        let cards = cards(wanted).unwrap_or_else(|error| {
             eprintln!("Couldn't list the graphics cards: {error}");
             Vec::new()
         });
@@ -294,13 +295,55 @@ struct Card {
     driver: i64,
 }
 
-/// The AMD and Intel graphics, or with `any` all of them.
+const AMD: u32 = 0x1002;
+const INTEL: u32 = 0x8086;
+
+/// What the setup suggests things from. Read when it asks, and never stored or sent.
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Pc {
+    /// Processor threads; 0 if Windows didn't say.
+    cores: usize,
+    /// 0 if not known.
+    memory_bytes: u64,
+    /// The graphics card with the most memory of its own.
+    card: Option<PcCard>,
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+struct PcCard {
+    name: String,
+    memory_bytes: u64,
+}
+
+pub fn pc() -> Pc {
+    let best = cards(|_, software| !software).unwrap_or_default().into_iter().max_by_key(|card| card.memory);
+    Pc {
+        cores: std::thread::available_parallelism().map_or(0, std::num::NonZeroUsize::get),
+        memory_bytes: memory_bytes(),
+        card: best.map(|card| PcCard { name: card.name, memory_bytes: card.memory as u64 }),
+    }
+}
+
 #[cfg(windows)]
-fn cards(any: bool) -> windows::core::Result<Vec<Card>> {
+fn memory_bytes() -> u64 {
+    use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    let mut status = MEMORYSTATUSEX { dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
+    // SAFETY: the structure says how long it is, as Windows wants it.
+    unsafe { GlobalMemoryStatusEx(&mut status) }.map_or(0, |()| status.ullTotalPhys)
+}
+
+#[cfg(not(windows))]
+fn memory_bytes() -> u64 {
+    0
+}
+
+/// The graphics that `wanted` keeps, told each one's maker and whether it's only software.
+#[cfg(windows)]
+fn cards(wanted: impl Fn(u32, bool) -> bool) -> windows::core::Result<Vec<Card>> {
     use windows::core::Interface;
     use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIDevice, IDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE};
-    const AMD: u32 = 0x1002;
-    const INTEL: u32 = 0x8086;
     let mut cards = Vec::new();
     unsafe {
         let factory: IDXGIFactory1 = CreateDXGIFactory1()?;
@@ -309,7 +352,7 @@ fn cards(any: bool) -> windows::core::Result<Vec<Card>> {
             let Ok(adapter) = factory.EnumAdapters1(index) else { break };
             let about = adapter.GetDesc1()?;
             let software = about.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0;
-            if !any && (software || ![AMD, INTEL].contains(&about.VendorId)) {
+            if !wanted(about.VendorId, software) {
                 continue;
             }
             let name = String::from_utf16_lossy(&about.Description);
@@ -324,7 +367,7 @@ fn cards(any: bool) -> windows::core::Result<Vec<Card>> {
 }
 
 #[cfg(not(windows))]
-fn cards(_any: bool) -> Result<Vec<Card>, String> {
+fn cards(_wanted: impl Fn(u32, bool) -> bool) -> Result<Vec<Card>, String> {
     Ok(Vec::new())
 }
 
@@ -511,6 +554,14 @@ mod tests {
         let _ = fs::remove_file(&to);
         let _ = fs::remove_file(to.with_extension("part"));
         done.map(|()| file.unwrap())
+    }
+
+    #[test]
+    fn the_pc_check_reads_this_pc() {
+        let pc = pc();
+        println!("{pc:?}");
+        assert!(pc.cores > 0);
+        assert!(!cfg!(windows) || pc.memory_bytes > 1_000_000_000);
     }
 
     #[test]
