@@ -35,6 +35,8 @@ interface TranslationsHost {
   now(): number;
   /** A translated track is loading, so lines aren't translated one by one meanwhile. */
   trackPending(): boolean;
+  /** Says something in the toolbar for a few seconds. */
+  tell(message: string): void;
 }
 
 /** The translations of a track's lines: asks for the ones needed now and soon, and knows the site's own. */
@@ -112,7 +114,25 @@ export class LineTranslations {
     // Called synchronously from click handlers so the built-in translator
     // still sees the user gesture it needs to download a language pack.
     if (settings.translator === 'browser') return this.browserTranslator.translate(request);
+    if (settings.translator === 'ai' && settings.ai.provider === 'app') return this.withStandIn(request);
     return sendMessage('translate', request);
+  }
+
+  /** What the viewer was told about Gemma on this page. */
+  private readonly told = new Set<string>();
+
+  /** With Gemma from Glossa's Windows app. While it can't, the built-in translator translates, if it has the languages. */
+  private async withStandIn(request: TranslationRequest): Promise<string> {
+    const standIn = (await this.browserTranslator.availability(request.from, request.to)) === 'available';
+    try {
+      return await sendMessage('translate', { ...request, standIn });
+    } catch (error) {
+      if (!standIn) throw error;
+      const message = errorMessage(error);
+      if (!request.sentence && !this.told.has(message)) this.host.tell(message);
+      this.told.add(message);
+      return this.browserTranslator.translate(request);
+    }
   }
 
   set(index: number, value: LineTranslation): void {
@@ -245,7 +265,11 @@ export class LineTranslations {
           after: subtitleContext(cues, lines.at(-1)!.index, { before: 0 }).after,
         };
         const request = { lines: lines.map(({ cue }) => joinRows(cue.text)), from: track.lang, to: settings.nativeLanguage, context };
-        const values = await sendMessage('translateLines', request);
+        const values = await sendMessage('translateLines', request).catch((error: unknown) => {
+          // One by one, the built-in translator can step in.
+          if (settings.ai.provider === 'app') return null;
+          throw error;
+        });
         if (values) return values.forEach((value, i) => show(i, { state: 'done', value }));
       }
       for (let i = 0; i < lines.length; i++) if (lines[i]!.current()) await alone(i);

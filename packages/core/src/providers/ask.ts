@@ -185,7 +185,7 @@ export async function findMoments(model: ChatModel, { question: whole, cues, now
  */
 export function askDestination({ provider, model, baseUrl }: { provider: string; model: string; baseUrl: string }): string | null {
   if (provider === 'anthropic') return `Claude at Anthropic (${model || DEFAULT_ANTHROPIC_MODEL})`;
-  if (provider === 'built-in' || provider === 'on-device') return '';
+  if (provider === 'built-in' || provider === 'on-device' || provider === 'app') return '';
   if (provider !== 'openai-compatible' || !model) return null;
   const url = normalizeOpenAIBaseUrl(baseUrl);
   // Without "http://" an address doesn't say which server it means.

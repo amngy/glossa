@@ -1,16 +1,13 @@
 import { errorMessage } from '@glossa/core';
 import { browser, storage } from '#imports';
 import { setUpByApp } from './app-update';
+import { APP_PROGRAM, askForApp, mayAskApp } from './native-app';
 import { oneAtATime, syncWords, type SharedWords, type SharingStatus } from './word-sync';
 
 /**
- * Shares saved words with the desktop app through native messaging: the browser starts the app's program for
- * a moment, and it reads or writes the shared file. This works while the app is closed, needs no open port,
- * and the browser lets only this extension do it.
+ * Shares saved words with the desktop app: the browser starts the app's program for a moment (native-app.ts), and it
+ * reads or writes the shared file.
  */
-
-const WORDS_HOST = 'com.glossa.words';
-const NATIVE_MESSAGING = { permissions: ['nativeMessaging' as const] };
 
 /** The viewer's choice. Without one, words are shared if the desktop app set this extension up. */
 const choice = storage.defineItem<boolean>('local:shareWords');
@@ -18,7 +15,7 @@ const lastSync = storage.defineItem<{ at?: number; error?: string }>('local:shar
 
 async function isSharing(): Promise<boolean> {
   if (!((await choice.getValue()) ?? (await setUpByApp()))) return false;
-  return browser.permissions.contains(NATIVE_MESSAGING).catch(() => false);
+  return mayAskApp();
 }
 
 export async function sharingStatus(): Promise<SharingStatus> {
@@ -33,7 +30,7 @@ export function canShareWords(): boolean {
 
 /** Turns sharing on or off. Call it from a click: Firefox asks for permission, and needs one. */
 export async function setSharing(on: boolean): Promise<void> {
-  if (on && !(await browser.permissions.request(NATIVE_MESSAGING))) return;
+  if (on && !(await askForApp())) return;
   await choice.setValue(on);
 }
 
@@ -44,7 +41,7 @@ type Reply =
 
 /** The shared file, through one run of the app's program. */
 class NativeWords implements SharedWords {
-  private readonly port = browser.runtime.connectNative(WORDS_HOST);
+  private readonly port = browser.runtime.connectNative(APP_PROGRAM);
   private readonly replies: Reply[] = [];
   private wake: (() => void) | null = null;
   private ended: Error | null = null;

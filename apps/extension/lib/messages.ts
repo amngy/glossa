@@ -1,6 +1,7 @@
 import { errorMessage } from '@glossa/core';
 import { browser } from '#imports';
 import type { DictionaryEntry, ExplainRequest, FoundRow, GlossRequest, LinesRequest, AnswerRequest, VideoAnswer, ReadingToken, TranslationRequest, WordChange } from '@glossa/core';
+import type { AppGemmaStatus } from './app-gemma-status';
 import type { AsrStatus, AudioSource } from './asr';
 import type { OnDeviceStatus } from './on-device';
 import type { Secrets } from './settings';
@@ -12,7 +13,8 @@ export type OverlayFont = 'commissioner' | 'literata';
 
 /** Requests that pages and content scripts send to the background worker. Those a content script may send are in `FOR_WEB_PAGES`. */
 export interface MessageMap {
-  translate: { request: TranslationRequest; response: string };
+  /** `standIn`: the built-in translator can do it instead, so an AI model that isn't ready or is slow says so at once. */
+  translate: { request: TranslationRequest & { standIn?: boolean }; response: string };
   /** Lines that follow each other, in one request to the AI model. Null if it can't do that; then ask line by line. */
   translateLines: { request: LinesRequest; response: string[] | null };
   lookup: { request: { word: string; lang: string; /** Language for the definitions. */ to: string }; response: DictionaryEntry[] };
@@ -46,6 +48,8 @@ export interface MessageMap {
   /** Starts the download; follow it with onDeviceStatus. */
   onDeviceDownload: { request: { model: string }; response: null };
   onDeviceDelete: { request: { model: string }; response: null };
+  /** How Gemma in Glossa's Windows app is. */
+  appGemma: { request: null; response: AppGemmaStatus };
   /** Whether the subtitle reader is installed, so the overlay can offer it. */
   pictureReady: { request: null; response: boolean };
   /**

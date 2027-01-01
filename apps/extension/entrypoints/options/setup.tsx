@@ -8,9 +8,10 @@ import { hasReadings } from '@/lib/bundles';
 import { OPENAI_PRESETS } from '@/lib/ai-presets';
 import { requiredOrigins } from '@/lib/permissions';
 import { keyFor, typedKey, type Secrets, type Settings } from '@/lib/settings';
-import { chooseQuality, describeComputer, isSlow, qualityOf, readComputer, type Computer } from '@/lib/setup';
+import { chooseQuality, describeComputer, isSlow, qualityOf, readComputer, usesBuiltInTranslator, type Computer, type Quality } from '@/lib/setup';
 import { AiServiceSetup } from './ai-server';
 import { canDownload, downloadAll, ItemList, useBundle } from './bundle';
+import { AppGemmaSetup } from './app-gemma';
 import { Choice, Field, Switch } from './field';
 import { hasKey, QualityChoices } from './quality';
 
@@ -37,6 +38,12 @@ interface Answers {
 
 const serviceName = ({ provider, baseUrl }: Settings['ai']): string =>
   provider === 'anthropic' ? 'Claude' : (OPENAI_PRESETS.find((preset) => preset.baseUrl === baseUrl)?.label ?? 'your AI service');
+
+function summaryOf(quality: Quality, { ai }: Settings): string {
+  if (quality === 'private') return 'free and private';
+  if (quality === 'gemma') return 'with Gemma on this PC';
+  return quality === 'online' ? `with ${serviceName(ai)}` : 'with your own choices';
+}
 
 export interface SetupProps {
   settings: Settings;
@@ -101,7 +108,7 @@ export function Setup({ settings, secrets, firstRun, change, changeSecret, leave
   const language = draft.usualLanguage;
   const oftenNot = answers.subtitles === 'often-not';
   // Videos that often have no subtitles are listened to, and their language is heard first.
-  const shown = useBundle({ language, finder: oftenNot, native: draft.nativeLanguage, slow: draft.slowComputer, builtIn: draft.translator === 'browser' });
+  const shown = useBundle({ language, finder: oftenNot, native: draft.nativeLanguage, slow: draft.slowComputer, builtIn: usesBuiltInTranslator(draft) });
   // Speech for videos that usually have subtitles is offered, not ticked.
   const unticked = skipped ?? new Set(answers.subtitles === 'usually' ? ['speech'] : []);
   const wanted = shown.filter((item) => canDownload(item) && !unticked.has(item.id));
@@ -245,7 +252,7 @@ export function Setup({ settings, secrets, firstRun, change, changeSecret, leave
         <Card
           step={step}
           title={`Shown in ${languageName(draft.nativeLanguage)}, ${
-            qualityOf(draft) === 'private' ? 'free and private' : qualityOf(draft) === 'online' ? `with ${serviceName(draft.ai)}` : 'with your own choices'
+            summaryOf(qualityOf(draft), draft)
           }`}
         >
           {computer && describeComputer(computer) && (
@@ -264,7 +271,7 @@ export function Setup({ settings, secrets, firstRun, change, changeSecret, leave
               <h2>Downloaded when Glossa knows the language</h2>
               <p class="muted small">
                 {oftenNot ? 'Speech: the best pack for it, about 650 MB for Japanese or European languages. ' : ''}
-                {draft.translator === 'browser' ? 'Translation: built in, a small download per language. ' : ''}
+                {usesBuiltInTranslator(draft) ? 'Translation: built in, a small download per language. ' : ''}
                 Glossa asks before it downloads.
               </p>
             </>
@@ -281,6 +288,12 @@ export function Setup({ settings, secrets, firstRun, change, changeSecret, leave
             <p class="muted small">
               On other websites, open the video, click Glossa’s toolbar button and choose <strong>Subtitles for the video on this page</strong>.
             </p>
+          )}
+          {qualityOf(draft) === 'gemma' && (
+            <>
+              <h2>Gemma</h2>
+              <AppGemmaSetup />
+            </>
           )}
           {qualityOf(draft) === 'online' && !hasKey(draft.ai, answers.secrets) && (
             <p class="muted small">No key yet, so nothing is translated. Go back to add it, or add it later in Settings.</p>

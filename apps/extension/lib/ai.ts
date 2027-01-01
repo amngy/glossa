@@ -13,10 +13,9 @@ import {
   ProviderError,
   WiktionaryDictionary,
   type ChatModel,
-  type TranslationRequest,
   type Translator,
 } from '@glossa/core';
-import type { MessageHandlers } from './messages';
+import type { MessageHandlers, MessageMap } from './messages';
 import { getSecrets, getSettings, keyFor, type Secrets, type Settings } from './settings';
 
 /** What differs between the browser extension, the desktop app and the web player. */
@@ -27,10 +26,14 @@ export interface AiPlatform {
   onDeviceModel: (id: string) => ChatModel | Promise<ChatModel>;
   /** The same for live lines, or null while it isn't loaded or is too slow for them. Left out where it's always used. */
   quickOnDeviceModel?: () => Promise<ChatModel | null>;
+  /** Gemma in Glossa's Windows app. Only the extension asks it this way. */
+  appModel?: ChatModel;
+  /** The same for several lines at once, or null while it isn't loaded or is too slow for them. */
+  quickAppModel?: () => Promise<ChatModel | null>;
   /** Left out where DeepL can't be asked. Its code then stays out of the build. */
   deepl?: (apiKey: string) => Translator;
   /** A translator to use instead of the usual one for the viewer's choice. */
-  translator?: (settings: Settings, request: TranslationRequest) => Promise<Translator> | undefined;
+  translator?: (settings: Settings, request: MessageMap['translate']['request']) => Promise<Translator> | undefined;
   secrets?: () => Promise<Secrets>;
   /** Whether the error means that nothing answered at a server's address. */
   isUnreachable: (error: unknown) => boolean;
@@ -79,6 +82,9 @@ export function createAi(platform: AiPlatform) {
         return platform.builtInModel();
       case 'on-device':
         return platform.onDeviceModel(ai.onDeviceModel);
+      case 'app':
+        if (!platform.appModel) throw new Error('Only the browser extension can use this AI model. Choose another in Settings.');
+        return platform.appModel;
       case 'anthropic': {
         const { anthropicApiKey: apiKey } = await secrets();
         if (!apiKey) throw new Error('Add your Anthropic API key in Glossa’s settings.');
@@ -98,11 +104,14 @@ export function createAi(platform: AiPlatform) {
     return model;
   }
 
-  /** For what comes with every line: null if the on-device model can't keep up with that. */
-  const quickModel = (settings: Settings, purpose?: string): Promise<ChatModel | null> =>
-    settings.ai.provider === 'on-device' && platform.quickOnDeviceModel ? platform.quickOnDeviceModel() : chosenModel(settings, purpose);
+  /** For what comes with every line: null if Glossa's own model can't keep up with that. */
+  const quickModel = (settings: Settings, purpose?: string): Promise<ChatModel | null> => {
+    const { provider } = settings.ai;
+    const quick = provider === 'on-device' ? platform.quickOnDeviceModel : provider === 'app' ? platform.quickAppModel : undefined;
+    return quick ? quick() : chosenModel(settings, purpose);
+  };
 
-  async function createTranslator(settings: Settings, request: TranslationRequest): Promise<Translator> {
+  async function createTranslator(settings: Settings, request: MessageMap['translate']['request']): Promise<Translator> {
     const own = platform.translator?.(settings, request);
     if (own) return own;
     switch (settings.translator) {

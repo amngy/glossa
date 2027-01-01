@@ -1,6 +1,7 @@
 import { browser, defineBackground } from '#imports';
-import { baseLanguage, BrowserLanguageModel, chineseReadings, COMMON_LANGUAGES, DeepLTranslator, errorMessage, packVoiceInput, toBase64 } from '@glossa/core';
+import { baseLanguage, BrowserLanguageModel, chineseReadings, COMMON_LANGUAGES, DeepLTranslator, errorMessage, LlmTranslator, packVoiceInput, toBase64 } from '@glossa/core';
 import { createAi } from '@/lib/ai';
+import { AppGemma } from '@/lib/app-gemma';
 import { spend } from '@/lib/budget';
 import { applyUpdate, updateWaiting } from '@/lib/app-update';
 import { isAsrEnvelope, type AsrEnvelope } from '@/lib/asr';
@@ -15,6 +16,7 @@ import { speak } from '@/lib/speech';
 import { syncServerRules } from '@/lib/server-rules';
 import { setupPending } from '@/lib/setup-state';
 import { getSecrets, getSettings, hasStoredSettings, sealStoredSecrets, updateSecrets, updateSettings, watchSettings } from '@/lib/settings';
+import { appProgram } from '@/lib/native-app';
 import { originPattern } from '@/lib/permissions';
 import { likelySpokenLanguage, spokenLanguageFor } from '@/lib/spoken-language';
 import { captionLanguage, findDirectVideo, findsLanguage, isYouTube, startByItself, startTranscribing, TAB_CAPTURE, usesLookAhead, WHICH_VIDEO, youTubeVideo } from '@/lib/transcribe';
@@ -29,9 +31,16 @@ export default defineBackground(() => {
   const stopListening = (tabId?: number, video?: string | null) => void askOffscreen({ type: 'asr-stop', tabId, video }).catch(() => {});
   /** Kept for the worker's lifetime: it reuses sessions between requests. */
   const builtInModel = new BrowserLanguageModel();
+  const appGemma = new AppGemma(appProgram);
   const ai = createAi({
     builtInModel: () => builtInModel,
     onDeviceModel: (id) => new OnDeviceChatModel(id),
+    appModel: appGemma.model,
+    quickAppModel: appGemma.quickForLines,
+    translator: (settings, request) =>
+      request.standIn && settings.translator === 'ai' && settings.ai.provider === 'app'
+        ? appGemma.quick(!!request.sentence).then((model) => new LlmTranslator(model))
+        : undefined,
     deepl: (apiKey) => new DeepLTranslator(apiKey),
     // The browser's own network errors say nothing about what to do.
     isUnreachable: (error) => error instanceof TypeError && /fetch|network/i.test(error.message),
@@ -44,6 +53,8 @@ export default defineBackground(() => {
   watchSettings((settings) => {
     void syncServerRules(settings);
     if (!settings.enabled) stopListening();
+    // Gives its memory back.
+    if (!settings.enabled || settings.ai.provider !== 'app') appGemma.close();
   });
 
   // Sites where subtitles for any video start on their own. Also re-checked when the
@@ -127,6 +138,8 @@ export default defineBackground(() => {
     onDeviceStatus: ({ model }) => askOffscreen({ type: 'status', model }),
     onDeviceDownload: ({ model }) => askOffscreen({ type: 'download', model }),
     onDeviceDelete: ({ model }) => askOffscreen({ type: 'delete', model }),
+
+    appGemma: () => appGemma.status(),
 
     // Pinyin's dictionary is bundled and small enough for this worker; Japanese needs kuromoji in the offscreen document.
     pictureReady: () => isPackInstalled(PICTURE_READER),
@@ -222,7 +235,9 @@ export default defineBackground(() => {
   });
   browser.tabs.onRemoved.addListener((tabId) => stopListening(tabId));
   watchConsent((now) => {
-    if (now !== 'agreed') stopListening();
+    if (now === 'agreed') return;
+    stopListening();
+    appGemma.close();
   });
 
   // Recognised lines belong to the tab that was listened to.
