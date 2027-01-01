@@ -181,7 +181,7 @@ function Transcribe({ tab, settings, spoken }: { tab: Browser.tabs.Tab; settings
         <p class="popup-hint muted">
           No subtitles? Glossa can write them from the video’s sound, on this device, once a speech pack for {languageName(language)} is installed.
         </p>
-        <button class="button popup-wide" onClick={() => void browser.tabs.create({ url: `${browser.runtime.getURL('/options.html')}#speech` })}>
+        <button class="button popup-wide" onClick={() => void browser.tabs.create({ url: `${browser.runtime.getURL('/options.html')}#get?from=${language}` })}>
           Add speech recognition in Settings
         </button>
       </section>
