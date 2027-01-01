@@ -36,6 +36,10 @@ export interface Settings {
   nativeLanguage: string;
   /** The language spoken in videos Glossa transcribes; empty: Glossa finds it by listening (the desktop app needs one). */
   spokenLanguage: string;
+  /** What the viewer mostly watches, as named in the setup; empty for "not sure". For downloading ahead. */
+  usualLanguage: string;
+  /** The setup found a slow computer, so the small speech pack is suggested instead of the large ones. */
+  slowComputer: boolean;
   /** Transcribe ahead of the playhead (#44): on YouTube from the audio the player has buffered, elsewhere from a plain video file. Experimental. */
   lookAhead: boolean;
   /** Start transcribing YouTube videos by themselves, unless they have written subtitles in the spoken language. */
@@ -131,6 +135,8 @@ export const DEFAULT_SETTINGS: Settings = {
   enabled: true,
   nativeLanguage: defaultNativeLanguage(),
   spokenLanguage: '',
+  usualLanguage: '',
+  slowComputer: false,
   lookAhead: false,
   autoTranscribe: false,
   waitForLines: true,
@@ -178,6 +184,9 @@ function withDefaults(stored: Partial<Settings> | null): Settings {
     ai: { ...DEFAULT_SETTINGS.ai, ...stored?.ai },
   };
 }
+
+/** Whether Glossa has run in this profile before. */
+export const hasStoredSettings = async (): Promise<boolean> => Object.keys((await settingsItem.getValue()) ?? {}).length > 0;
 
 export async function getSettings(): Promise<Settings> {
   return withDefaults(await settingsItem.getValue());

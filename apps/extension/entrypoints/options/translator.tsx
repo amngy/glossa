@@ -3,13 +3,14 @@ import { useEffect, useState } from 'preact/hooks';
 import { languageOptions } from '@/lib/languages';
 import { requestOrigins } from '@/lib/permissions';
 import { downloadedModels, downloadTranslator, removeModel, TRANSLATION_MODEL_ORIGINS, translationModelsFor, translatorStatus, type TranslatorStatus } from '@/lib/translation-models';
-import { releaseOrigins } from '@/lib/site-list';
-import { forgetError, isLastDownload, startDownload, stopDownload, useDownload } from './downloads';
+import { DOWNLOAD_ENDED, forgetError, startDownload, stopDownload, useDownload } from './downloads';
 import { readAhead, useKept } from './kept';
+import { giveBackAccess } from './access';
 
 const megabytes = (bytes: number) => `${Math.max(1, Math.round(bytes / 1e6))} MB`;
 /** One at a time. */
-const DOWNLOAD = 'translator';
+export const TRANSLATOR_DOWNLOAD = 'translator';
+const DOWNLOAD = TRANSLATOR_DOWNLOAD;
 /** "ja-en" → "Japanese → English" */
 function modelName(model: string): string {
   const name = (part: string) => (part === 'hbs' ? 'Serbian, Croatian, Bosnian' : languageName(part.replace('_', '-')));
@@ -24,6 +25,27 @@ export const readTranslatorAhead = (from: string, to: string) =>
     readAhead('translator-models', downloadedModels()),
     ...(from ? [readAhead(statusKey(from, to), translatorStatus(apiLanguage(from), apiLanguage(to)))] : []),
   ]);
+
+/** The language of the last translator download, which its error is about. */
+let lastLanguage = '';
+export const translatorLanguage = (): string => lastLanguage;
+
+/** Downloads what's missing for `from` → `to`. `ask` is the request for GitHub, already made from the click. */
+export function startTranslatorDownload(from: string, to: string, ask: Promise<boolean>): void {
+  lastLanguage = from;
+  startDownload(
+    DOWNLOAD,
+    async (onProgress, signal) => {
+      if (!(await ask)) throw new Error('Glossa needs access to GitHub for this download. Press Download again and choose Allow.');
+      try {
+        await downloadTranslator(apiLanguage(from), apiLanguage(to), signal, onProgress);
+      } finally {
+        await giveBackAccess();
+      }
+    },
+    { what: from, describe: (reason) => (reason instanceof TypeError ? 'Couldn’t reach GitHub. Check your internet connection and try again.' : errorMessage(reason)) },
+  );
+}
 
 /** Firefox: downloads languages for Glossa's own translator, and removes them. */
 export function LocalTranslatorSetup({ from: initial, to }: { from: string; to: string }) {
@@ -52,20 +74,15 @@ export function LocalTranslatorSetup({ from: initial, to }: { from: string; to: 
 
   const download = () => {
     setRemoveError(null);
-    startDownload(
-      DOWNLOAD,
-      async (onProgress, signal) => {
-        // Asked from the click itself: browsers need the user gesture.
-        if (!(await requestOrigins(TRANSLATION_MODEL_ORIGINS))) {
-          throw new Error('Glossa needs access to GitHub for this download. Press Download again and choose Allow.');
-        }
-        await downloadTranslator(...pair, signal, onProgress);
-        if (isLastDownload()) await releaseOrigins(TRANSLATION_MODEL_ORIGINS);
-      },
-      { what: from, describe: (reason) => (reason instanceof TypeError ? 'Couldn’t reach GitHub. Check your internet connection and try again.' : errorMessage(reason)) },
-    );
+    // Asked from the click itself: browsers need the user gesture.
+    startTranslatorDownload(from, to, requestOrigins(TRANSLATION_MODEL_ORIGINS));
   };
-  const remove = (model: string) => void removeModel(model).then(refresh, (reason: unknown) => setRemoveError(errorMessage(reason)));
+  const remove = (model: string) =>
+    void removeModel(model).then(() => {
+      refresh();
+      // The languages listed above check again.
+      window.dispatchEvent(new Event(DOWNLOAD_ENDED));
+    }, (reason: unknown) => setRemoveError(errorMessage(reason)));
 
   const languages = `${languageName(from)} to ${languageName(to)}`;
   return (

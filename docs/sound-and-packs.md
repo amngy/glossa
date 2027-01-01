@@ -6,8 +6,8 @@
 
 For videos without subtitles:
 
-1. Under **Settings → Videos without subtitles**, install the small download that detects the language (23 MB), and the
-   one for the language you watch most.
+1. Under **Settings → Your downloads**, install the **Language finder** (23 MB), which detects the language, and add
+   the language you watch most. The setup offers both.
 2. Open the video, click Glossa's toolbar button and press **Transcribe this video's audio**. Outside YouTube, Chrome and Edge ask once for permission to listen to the tab.
 
 After the first time, <kbd>Alt</kbd>+<kbd>T</kbd> starts and stops it (not in Firefox).
@@ -70,7 +70,7 @@ while Glossa was installed or updated is reloaded once before it starts.
 
 - **Chrome's built-in recognition** (Google Chrome only, not Arabic): use it instead of a speech pack. It downloads
   about 60 MB from Google per language and then runs on your computer.
-- **Write lines before they're spoken (experimental, under More options):** on YouTube, and for plain MP4 videos on other sites. On other sites it asks for access to the video's server.
+- **Write lines before they're spoken (experimental, under Advanced):** on YouTube, and for plain MP4 videos on other sites. On other sites it asks for access to the video's server.
   On YouTube, Glossa keeps the sound the player has loaded for the video you're on, in memory only (about an hour and
   a half at most), so a part you jump back to gets its lines while you watch it, also one from before you started.
 - **Japanese, Korean and Hindi:** with an AI model as translator, a word-by-word gloss follows the sentence while
@@ -80,9 +80,12 @@ while Glossa was installed or updated is reloaded once before it starts.
 
 ## Optional packs
 
-Settings offers each one where it's used: speech recognition under **Videos without subtitles**, Japanese readings and
-the extra voice under **Watching**. Nothing is downloaded until you press **Install**. Packs are data only, checked against a fixed checksum, and work
-offline afterwards. Remove them in the same place.
+**Your downloads** in the settings shows what each of your languages needs, with one button, and the extra voice and
+subtitle reader below it. **One by one** there lists every speech pack. Nothing is downloaded until you press a button.
+Packs are data only, checked against a fixed checksum, and work offline afterwards. Remove them in the same place.
+
+The setup can check the computer first, if you say yes: processor cores, memory and graphics card as far as the browser
+tells. A slow computer is offered the small speech pack. What it finds isn't sent anywhere.
 
 | Pack | Size | From | For |
 | --- | --- | --- | --- |

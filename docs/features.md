@@ -30,7 +30,7 @@
   [Japanese readings pack](sound-and-packs.md#optional-packs).
 - **No subtitles? (optional)** Glossa can write them [from the video's sound](sound-and-packs.md#subtitles-from-sound).
 - **Subtitles in the picture (optional).** For videos where the subtitles are part of the image: with the subtitle
-  reader pack (31 MB, Settings → Videos without subtitles), pick **Text in the picture**. Glossa reads each new line
+  reader pack (31 MB, Settings → Your downloads), pick **Text in the picture**. Glossa reads each new line
   on your computer, makes the words in the video clickable and shows the translation above them. It looks for
   subtitles in the lower part of the frame and for large titles (text at least 15 % of the frame high) anywhere; signs
   and logos are smaller and left alone. Pause
@@ -66,7 +66,7 @@ moment, <kbd>Space</kbd> plays or pauses, and <kbd>↑</kbd> on the first line r
 
 ## Easier to see and hear
 
-In the settings, under **Look**:
+In the settings, under **Subtitles**:
 
 - **Style:** Marble (the default), Glass, Cinema, Papyrus or Vase, and, under **More options**, your own colors.
 - **Size** (small to very large), with an exact size from 60 % to 180 % and how solid the **background** is under

@@ -28,9 +28,9 @@ export async function spokenLanguageFor(url: string | undefined, settings: Setti
   return (await spokenLanguages.getValue())[host(url)] ?? settings.spokenLanguage;
 }
 
-/** The same where nothing can be heard first, so that there has to be one. */
+/** The same where nothing can be heard first, so that there has to be one: at last the one named in the setup. */
 export async function likelySpokenLanguage(url: string | undefined, settings: Settings): Promise<string> {
-  return (await spokenLanguageFor(url, settings)) || settings.spokenLanguage || (baseLanguage(settings.nativeLanguage) === 'ja' ? 'en' : 'ja');
+  return (await spokenLanguageFor(url, settings)) || settings.spokenLanguage || settings.usualLanguage || (baseLanguage(settings.nativeLanguage) === 'ja' ? 'en' : 'ja');
 }
 
 export async function rememberSpokenLanguage(url: string | undefined, language: string): Promise<void> {

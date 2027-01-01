@@ -3,7 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { chromeSpeechAvailability, installChromeSpeech } from '@/lib/chrome-speech';
 import { sendMessage } from '@/lib/messages';
 import { installPack, isPackInstalled, PACKS, removePack, type Pack } from '@/lib/packs';
-import { releaseOrigins } from '@/lib/site-list';
+import { giveBackAccess } from './access';
 import { DOWNLOAD_ENDED, isLastDownload, startDownload, useDownload } from './downloads';
 import { readAhead, useKept } from './kept';
 
@@ -12,6 +12,26 @@ const CHANGED = 'glossa-packs';
 const installedKey = (pack: Pack) => `installed:${pack.id}`;
 
 export const readPacksAhead = () => Promise.all(PACKS.map((pack) => readAhead(installedKey(pack), isPackInstalled(pack))));
+
+/** The key a pack's download runs under. */
+export const packKey = (pack: Pack) => `pack:${pack.id}`;
+
+/** What the browser has to allow before `pack` is fetched or used. */
+export const packAccess = (pack: Pack) => ({
+  permissions: pack.permission && !import.meta.env.FIREFOX ? [pack.permission] : [],
+  origins: [...(pack.origins ?? [])],
+});
+
+/** Downloads `pack`, once the browser has allowed what `packAccess` names. */
+export function startPackDownload(pack: Pack): void {
+  startDownload(packKey(pack), async (onProgress) => {
+    try {
+      await installPack(pack, (fraction) => onProgress(fraction, 1));
+    } finally {
+      await giveBackAccess();
+    }
+  });
+}
 
 /** Whether `pack` is installed; undefined while it's being checked. Follows installs and removals on the page. */
 export function usePackInstalled(pack: Pack): boolean | undefined {
@@ -33,25 +53,19 @@ export function PackRow({ pack, title, description }: { pack: Pack; title?: stri
   const installed = usePackInstalled(pack);
   const older = usePackInstalled(pack.replaces ?? pack) && !installed;
   const [refused, setRefused] = useState(false);
-  const key = `pack:${pack.id}`;
-  const { download, error } = useDownload(key);
+  const { download, error } = useDownload(packKey(pack));
   const percent = Math.round((download?.done ?? 0) * 100);
 
   const install = () => {
-    const permissions = pack.permission && !import.meta.env.FIREFOX ? [pack.permission] : [];
-    const download = () =>
-      startDownload(key, async (onProgress) => {
-        await installPack(pack, (fraction) => onProgress(fraction, 1));
-        if (pack.origins && isLastDownload()) await releaseOrigins(pack.origins);
-      });
+    const { permissions, origins } = packAccess(pack);
     setRefused(false);
     // Asked from the click: browsers need the user gesture, and only one request fits into it.
-    const asked = permissions.length || pack.origins ? browser.permissions.request({ permissions, origins: [...(pack.origins ?? [])] }) : undefined;
+    const asked = permissions.length || origins.length ? browser.permissions.request({ permissions, origins }) : undefined;
     // Without access to the site there's nothing to download. Without the other permission, the popup asks again later.
-    if (pack.origins) void asked!.then((granted) => (granted ? download() : setRefused(true)), () => setRefused(true));
+    if (origins.length) void asked!.then((granted) => (granted ? startPackDownload(pack) : setRefused(true)), () => setRefused(true));
     else {
       void asked?.catch(() => {});
-      download();
+      startPackDownload(pack);
     }
   };
   const remove = (what: Pack) => {

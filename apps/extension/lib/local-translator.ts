@@ -29,7 +29,7 @@ const translator = {
   async create(pair: Pair) {
     // A download needs access to GitHub's servers, which only a page of the extension can ask for.
     if ((await translator.availability(pair)) !== 'available') {
-      throw new Error(`${languageName(pair.sourceLanguage)} isn’t downloaded yet. Download it in Glossa’s settings, under Translation.`);
+      throw new Error(`${languageName(pair.sourceLanguage)} isn’t downloaded yet. Download it in Glossa’s settings, under Your downloads.`);
     }
     return {
       translate: (text: string, options?: { sentence?: string }) => sendMessage('translatorTranslate', { ...args(pair), text, sentence: options?.sentence }),

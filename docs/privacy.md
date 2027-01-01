@@ -12,7 +12,7 @@ explanations work, and is never sold or used for ads or credit decisions.
 ## What is sent, and when
 
 In Chrome, Edge and Brave, Glossa asks you first. Until you press **Agree and start**, it sends nothing and uses
-nothing from the pages you visit. To take it back, open **Settings → Watching** and press **Take it back and stop Glossa**. Firefox asks you itself
+nothing from the pages you visit. To take it back, open the settings and press **Take it back and stop Glossa** at the top. Firefox asks you itself
 when you add Glossa.
 
 | To | What | When |
@@ -64,11 +64,13 @@ from the sound, their translation, an open word card, and what you type into Glo
   Glossa's background script and settings page can decrypt them. That keeps them from websites, but not from a program
   on your computer that can read your whole browser profile. Where the browser offers no place for the encryption key,
   such as some privacy settings of Firefox, they're stored as they are. A key is only sent to the server you typed it for.
-- **Transcripts** of your last 30 YouTube videos, until you delete them in **Settings → Videos without subtitles → More options**.
+- **Transcripts** of your last 30 YouTube videos, until you delete them in **Settings → Advanced → Videos without subtitles**.
   Those from private windows aren't kept.
 - **Saved words** keep the sentence they came from, with the page's address, title and the time in the video. [Shared with the desktop app](features.md#saved-words-and-anki), they're a file on your
   computer, with no network connection.
 - **Settings, downloaded models**, the sites where you ticked **Always on**, and the language you chose for a site.
+- **Checking the computer**, if you ask the setup to: processor cores, memory and graphics card, as far as the browser
+  tells. Read on the spot; only whether to suggest the small speech pack is kept. Nothing about it is sent.
 - Glossa asks for permission to reach a server only when you press a button that needs it,
   such as **Connect and try it**.
 

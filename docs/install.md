@@ -44,8 +44,9 @@ Download the file ending in `-firefox.zip` from the release. Open `about:debuggi
 **Load Temporary Add-on** and choose the zip. Firefox removes it when it closes, so load it again after a restart. Your
 settings and downloads are kept.
 
-**Then:** on the settings page that opens, press **Agree and start** (not in Firefox) and pick your language, and open a YouTube video with subtitles. In Firefox,
-also download your languages under **Settings → Translation and AI**.
+**Then:** on the page that opens, press **Agree and start** (not in Firefox) and answer the few questions of the setup.
+It asks what you want to read and what you watch, and shows what it will download before it does. Every question can be
+skipped, and **Run setup again** in the settings brings it back. Then open a YouTube video with subtitles.
 
 **Updating** (unless the Windows app does it): replace the folder's contents with the new zip's and press the
 reload button on the extensions page. In Firefox, install the new file the same way.
