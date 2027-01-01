@@ -65,17 +65,20 @@ jobs:
       # Without the key that pins the ID, which the Chrome Web Store refuses.
       - run: pnpm --filter @glossa/extension zip:store
       - run: pnpm --filter @glossa/extension zip:firefox
+      # Out of .output, as upload-artifact leaves out what is in hidden folders.
+      - run: |
+          mkdir -p packages-release packages-store
+          mv apps/extension/.output/*-chrome.zip apps/extension/.output/*-firefox.zip packages-release/
+          mv apps/extension/.output/*-chrome-store.zip packages-store/
       - uses: actions/upload-artifact@v7
         with:
           name: release-extension
-          path: |
-            apps/extension/.output/*-chrome.zip
-            apps/extension/.output/*-firefox.zip
+          path: packages-release/*.zip
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
           name: store-chrome
-          path: apps/extension/.output/*-chrome-store.zip
+          path: packages-store/*.zip
           if-no-files-found: error
 
   windows:
