@@ -1,0 +1,1 @@
+Better: **Fewer options.** Chrome's own speech recognition, the tiny speech pack and the exact size slider are gone. If you used Chrome's recognition, add your language under **Your downloads**. A tiny pack you installed keeps working.

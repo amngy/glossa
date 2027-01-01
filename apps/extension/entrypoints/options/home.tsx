@@ -34,7 +34,6 @@ export function HomePage({ settings, secrets, change, changeSecret, saved, targe
     ai.provider === 'on-device' ||
     (ai.provider === 'openai-compatible' && quality === 'private') ||
     settings.lookAhead ||
-    settings.chromeSpeech ||
     !settings.translatePrevious ||
     settings.sourceGloss !== 'pending';
 

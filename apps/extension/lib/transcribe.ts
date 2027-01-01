@@ -1,13 +1,11 @@
 import { browser, type Browser } from '#imports';
-import { baseLanguage, speechPhrases } from '@glossa/core';
+import { baseLanguage } from '@glossa/core';
 import type { AudioSource } from './asr';
-import { CHROME_SPEECH } from './chrome-speech';
 import { sendMessage, type MessageMap } from './messages';
 import { installedSpeechPack, isPackInstalled, LANGUAGE_FINDER } from './packs';
 import { updateSettings, type Settings } from './settings';
 import { rememberSpokenLanguage } from './spoken-language';
 import { startOnTab } from './video-sites';
-import { getVocab } from './vocab-store';
 
 export const TAB_CAPTURE = { permissions: ['tabCapture'] as Browser.runtime.ManifestPermission[] };
 
@@ -52,7 +50,7 @@ export const WHICH_LANGUAGE = { glossaLanguage: true } as const;
 
 /** Whether Glossa can find the spoken language by itself: with the finder, for a speech pack (Chrome's engine has to be told). */
 export async function findsLanguage(settings: Settings): Promise<boolean> {
-  return !settings.chromeSpeech && (await isPackInstalled(LANGUAGE_FINDER));
+  return isPackInstalled(LANGUAGE_FINDER);
 }
 
 /** The language that YouTube's captions say is spoken in the tab, or empty. Cheaper and surer than listening. */
@@ -137,7 +135,7 @@ export async function startTranscribing(
   if (!language && !(await findsLanguage(settings))) throw new Error('Pick the language spoken in this video first, in Glossa’s toolbar button.');
   // Without one, the session looks for it once the language is known, or offers the download.
   const pack = language ? (await installedSpeechPack(language))?.id : '';
-  if (usesLookAhead(tab, settings, directSrc) && (pack || !settings.chromeSpeech)) {
+  if (usesLookAhead(tab, settings, directSrc)) {
     if (directSrc) {
       await startOnTab(tabId);
       await asrStart({ tabId, source: { from: 'file', src: directSrc }, language, pack: pack ?? '' });
@@ -159,8 +157,7 @@ export async function startTranscribing(
   }
   // Other sites need Glossa's overlay started first.
   if (!isYouTube(tab.url)) await startOnTab(tabId);
-  const phrases = settings.chromeSpeech ? speechPhrases(tab.title, await getVocab(), language) : undefined;
-  await asrStart({ tabId, source, language, pack: (settings.chromeSpeech ? CHROME_SPEECH : pack) ?? '', phrases });
+  await asrStart({ tabId, source, language, pack: pack ?? '' });
 }
 
 /**
@@ -169,7 +166,7 @@ export async function startTranscribing(
  * listening. Says whether anything here can recognise the language.
  */
 export async function startByItself(
-  { tabId, title }: { tabId: number; title: string },
+  tabId: number,
   settings: Settings,
   language: string,
   asrStart: (request: MessageMap['asrStart']['request']) => Promise<unknown>,
@@ -184,9 +181,7 @@ export async function startByItself(
     await asrStart({ tabId, source: { from: 'player' }, language, pack });
     return true;
   }
-  const chrome = !import.meta.env.FIREFOX && settings.chromeSpeech;
-  if (!pack && !chrome) return false;
-  const phrases = chrome ? speechPhrases(title, await getVocab(), language) : undefined;
-  await asrStart({ tabId, source: { from: 'page' }, language, pack: (chrome ? CHROME_SPEECH : pack) ?? '', phrases });
+  if (!pack) return false;
+  await asrStart({ tabId, source: { from: 'page' }, language, pack });
   return true;
 }

@@ -63,12 +63,12 @@ export interface MessageMap {
   /** Does nothing. Firefox unloads the background page, and the offline voice with it, after half a minute without messages. */
   keepVoice: { request: Record<string, never>; response: null };
   /** Starts recognising the speech in a tab. */
-  asrStart: { request: { tabId: number; source: AudioSource; language: string; pack: string; unwanted?: string; phrases?: string[] }; response: null };
+  asrStart: { request: { tabId: number; source: AudioSource; language: string; pack: string; unwanted?: string }; response: null };
   /**
    * From a YouTube page: transcribe it without being asked (`autoTranscribe`), in `language` or else the one picked for
    * YouTube, or else the one that's heard. `no-speech-pack`: nothing here knows the language. `busy`: another tab that's playing is being transcribed.
    */
-  asrAuto: { request: { language?: string; title: string; url: string }; response: 'started' | 'no-speech-pack' | 'busy' | 'off' };
+  asrAuto: { request: { language?: string; url: string }; response: 'started' | 'no-speech-pack' | 'busy' | 'off' };
   /** The viewer corrects the language that Glossa heard. */
   asrLanguage: { request: { language: string }; response: null };
   asrStop: { request: null; response: null };

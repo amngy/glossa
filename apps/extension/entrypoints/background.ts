@@ -73,13 +73,13 @@ export default defineBackground(() => {
     await browser.runtime.openOptionsPage();
   });
 
-  async function asrStart({ tabId, source, language, pack, unwanted, phrases }: MessageMap['asrStart']['request'], address?: string): Promise<null> {
+  async function asrStart({ tabId, source, language, pack, unwanted }: MessageMap['asrStart']['request'], address?: string): Promise<null> {
     const tab = await browser.tabs.get(tabId).catch(() => undefined);
     if (source.from === 'file') {
       // These requests carry the normal windows' cookies, so never for a private window.
       source = { ...source, cookies: !!tab?.url && !tab.incognito && new URL(source.src).origin === new URL(tab.url).origin };
     }
-    await askOffscreen({ type: 'asr-start', tabId, source, language, pack, unwanted, phrases, video: youTubeVideo(address ?? tab?.url) });
+    await askOffscreen({ type: 'asr-start', tabId, source, language, pack, unwanted, video: youTubeVideo(address ?? tab?.url) });
     return null;
   }
 
@@ -153,7 +153,7 @@ export default defineBackground(() => {
     },
 
     asrStart: (request) => asrStart(request),
-    async asrAuto({ language, title, url }, tabId) {
+    async asrAuto({ language, url }, tabId) {
       const settings = await getSettings();
       if (!settings.enabled || !settings.autoTranscribe || tabId === undefined) return 'off';
       // Not away from a video that's still playing in another tab.
@@ -164,7 +164,7 @@ export default defineBackground(() => {
       const spoken = picked || (await findsLanguage(settings)) ? picked : await likelySpokenLanguage(site, settings);
       // Without a click on Glossa in the tab, the browser doesn't tell `asrStart` its address.
       const start = (request: MessageMap['asrStart']['request']) => asrStart(request, url);
-      return (await startByItself({ tabId, title }, settings, spoken, start)) ? 'started' : 'no-speech-pack';
+      return (await startByItself(tabId, settings, spoken, start)) ? 'started' : 'no-speech-pack';
     },
     async asrHold({ hold }, tabId) {
       await askOffscreen({ type: 'asr-hold', hold, tabId });

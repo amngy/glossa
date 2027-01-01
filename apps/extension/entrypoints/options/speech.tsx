@@ -1,11 +1,9 @@
-import { browser } from '#imports';
 import { useEffect } from 'preact/hooks';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import type { Settings } from '@/lib/settings';
 import { clearTranscripts, MAX_TRANSCRIPTS, watchTranscriptCount } from '@/lib/transcript-store';
 import { Field, Section, Switch } from './field';
 import { useKept } from './kept';
-import { ChromeSpeechSetup } from './packs';
 
 function SavedTranscripts() {
   const [count, setCount] = useKept('transcripts', 0);
@@ -30,11 +28,10 @@ function SavedTranscripts() {
 
 /** The advanced settings for videos without subtitles. Their downloads are under "Your downloads". */
 export function SpeechSettings({ settings, change }: { settings: Settings; change: (patch: Partial<Settings>) => void }) {
-  const language = settings.spokenLanguage;
   return (
     <Section title="Videos without subtitles">
       <Field label="Language spoken in the videos">
-        <LanguagePicker label="Language spoken in the videos" value={language} onPick={(spokenLanguage) => change({ spokenLanguage })} detect />
+        <LanguagePicker label="Language spoken in the videos" value={settings.spokenLanguage} onPick={(spokenLanguage) => change({ spokenLanguage })} detect />
       </Field>
       <Switch
         label="Write lines before they’re spoken (experimental)"
@@ -79,7 +76,6 @@ export function SpeechSettings({ settings, change }: { settings: Settings; chang
           </select>
         </Field>
       )}
-      {browser.offscreen && <ChromeSpeechSetup enabled={settings.chromeSpeech} language={language} onToggle={(chromeSpeech) => change({ chromeSpeech })} />}
       <SavedTranscripts />
     </Section>
   );

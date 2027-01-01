@@ -1,6 +1,6 @@
 /**
- * Keeps lines of recognised speech to about two rows. Engines end a line at a pause; Chrome's and Whisper can run
- * on for 50 words and more without one, often without punctuation. Such a line is cut at a full stop or comma, else
+ * Keeps lines of recognised speech to about two rows. Engines end a line at a pause; Whisper can run on for 50
+ * words and more without one, often without punctuation. Such a line is cut at a full stop or comma, else
  * before a word that starts a clause, else between any two words.
  */
 
@@ -8,7 +8,6 @@ import type { Cue } from '../subtitles/types';
 import { baseLanguage } from '../text/language';
 import { tokenize } from '../text/segment';
 import { endsSentence, lineLength, lineLimits } from './sentences';
-import type { SpokenLine } from './transcribe';
 
 /** Words a new clause or phrase often starts with. */
 const STARTS_CLAUSE: Record<string, string> = {
@@ -60,8 +59,8 @@ function sizes(lang: string): { over: number; most: number; least: number } {
 
 const bare = (word: string) => word.toLocaleLowerCase().replace(/[^\p{L}\p{N}']/gu, '');
 
-/** How many words the first line takes, leaving at least `following` behind it; 0 if no place will do. */
-function cutAt(parts: readonly string[], lang: string, following: number): number {
+/** How many words the first line takes, leaving at least one behind it; 0 if no place will do. */
+function cutAt(parts: readonly string[], lang: string): number {
   const base = baseLanguage(lang);
   const starts = new Set(STARTS_CLAUSE[base]?.split(' '));
   const binds = new Set(BINDS_NEXT[base]?.split(' '));
@@ -69,7 +68,7 @@ function cutAt(parts: readonly string[], lang: string, following: number): numbe
   let best = 0;
   let bestRank = -Infinity;
   let first = '';
-  for (let count = 1; count <= parts.length - following; count++) {
+  for (let count = 1; count < parts.length; count++) {
     first += parts[count - 1]!;
     const length = lineLength(first.trimEnd());
     if (length > most) break;
@@ -87,11 +86,11 @@ function cutAt(parts: readonly string[], lang: string, following: number): numbe
 }
 
 /** Cuts `parts` into lines while they're longer than one. Returns the lines and the words left over. */
-function cutLines(parts: string[], lang: string, following: number): { lines: string[]; rest: string[] } {
+function cutLines(parts: string[], lang: string): { lines: string[]; rest: string[] } {
   const lines: string[] = [];
   let rest = parts;
   while (lineLength(rest.join('').trimEnd()) > sizes(lang).over) {
-    const count = cutAt(rest, lang, following);
+    const count = cutAt(rest, lang);
     if (!count) break;
     lines.push(rest.slice(0, count).join('').trimEnd());
     rest = rest.slice(count);
@@ -101,7 +100,7 @@ function cutLines(parts: string[], lang: string, following: number): { lines: st
 
 /** A finished line as lines of at most about two rows each. */
 export function splitLine(text: string, lang: string): string[] {
-  const { lines, rest } = cutLines(words(text.trim(), lang), lang, 1);
+  const { lines, rest } = cutLines(words(text.trim(), lang), lang);
   const last = rest.join('').trimEnd();
   return last ? [...lines, last] : lines;
 }
@@ -117,61 +116,4 @@ export function splitCue(cue: Cue, lang: string): Cue[] {
     done += text.length;
     return { start, end: cue.start + ((cue.end - cue.start) * done) / total, text };
   });
-}
-
-/** This many words have to follow a cut in a line still being spoken: the newest ones may yet change. */
-const FOLLOWING = 3;
-/** Characters of the lines already cut off that are looked for again in the next guess, and how far from their old place. */
-const TAIL = 12;
-const DRIFT = 40;
-
-/**
- * Cuts a line that's still being recognised: feed it every guess the engine makes of the whole line. Parts cut off
- * come back once, as finished lines, and `rest` is what's still open. The engine may reword what it said, so the
- * place reached is found again by its last letters.
- */
-export class LongLine {
-  /** Letters and digits of the parts already cut off. */
-  private done = '';
-  /** When the open part began (wall-clock milliseconds). */
-  private from: number | undefined;
-
-  constructor(private readonly lang: string) {}
-
-  /** `now`: when this guess arrived; `started`: when the whole line did; `final`: it won't change any more. */
-  feed(text: string, { now, started = now, final = false }: { now: number; started?: number; final?: boolean }): { lines: SpokenLine[]; rest: string } {
-    const open = this.open(words(text.trim(), this.lang));
-    const cut = final ? { lines: splitLine(open.join(''), this.lang), rest: [] } : cutLines(open, this.lang, FOLLOWING);
-    const rest = cut.rest.join('').trim();
-    let start = this.from ?? started;
-    // Engines give no word times, so the parts share the time since the open part began by their length.
-    const length = cut.lines.reduce((sum, line) => sum + line.length, rest.length);
-    const span = Math.max(now - start, cut.lines.length * 500);
-    const lines = cut.lines.map((line): SpokenLine => {
-      const endWall = start + (span * line.length) / length;
-      const spoken = { startWall: start, endWall, text: line };
-      start = endWall;
-      this.done += line.split(/\s+/).map(bare).join('');
-      return spoken;
-    });
-    if (lines.length > 0 || this.from === undefined) this.from = start;
-    return { lines, rest };
-  }
-
-  /** The words of a guess that come after the parts already cut off. */
-  private open(parts: string[]): string[] {
-    if (!this.done) return parts;
-    const all = parts.map((part) => bare(part)).join('');
-    const tail = this.done.slice(-TAIL);
-    let at = this.done.length;
-    let nearest = DRIFT + 1;
-    for (let found = all.indexOf(tail); found >= 0; found = all.indexOf(tail, found + 1)) {
-      const end = found + tail.length;
-      if (Math.abs(end - this.done.length) < nearest) [at, nearest] = [end, Math.abs(end - this.done.length)];
-    }
-    let letters = 0;
-    let skip = 0;
-    while (skip < parts.length && letters < at) letters += bare(parts[skip++]!).length;
-    return parts.slice(skip);
-  }
 }

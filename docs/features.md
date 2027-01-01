@@ -69,8 +69,7 @@ moment, <kbd>Space</kbd> plays or pauses, and <kbd>↑</kbd> on the first line r
 In the settings, under **Subtitles**:
 
 - **Style:** Marble (the default), Glass, Cinema, Papyrus or Vase, and, under **More options**, your own colors.
-- **Size** (small to very large), with an exact size from 60 % to 180 % and how solid the **background** is under
-  **More options**.
+- **Size** (small to very large). Under **More options** you can also set how solid the **background** is.
 - **High contrast:** black and white with a yellow frame. It turns on by itself if your system asks for more
   contrast.
 - **Screen reader** (extension only): reads each new line aloud through your screen reader. **Pause after every

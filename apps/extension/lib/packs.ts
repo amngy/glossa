@@ -34,6 +34,8 @@ export interface Pack {
   replaces?: Pack;
   /** The languages a speech pack understands, where it's not nearly all of them. */
   languages?: readonly string[];
+  /** No longer offered for download; shown only where it's installed. */
+  retired?: boolean;
 }
 
 export const JAPANESE_READINGS: Pack = {
@@ -148,7 +150,9 @@ function whisperPack(size: 'tiny' | 'base', revision: string, sizeMB: number, de
   };
 }
 
-export const WHISPER_TINY = whisperPack('tiny', 'ff4177021cc41f7db950912b73ea4fdf7d01d8e7', 43.6, 'Turns a video’s sound into subtitles on your device, in nearly every language. Fastest, least accurate.', [
+/** No longer offered: too inaccurate to be worth a choice. Installed copies keep working and can be removed. */
+export const WHISPER_TINY: Pack = {
+  ...whisperPack('tiny', 'ff4177021cc41f7db950912b73ea4fdf7d01d8e7', 43.6, 'Turns a video’s sound into subtitles on your device, in nearly every language. Fast, but makes many mistakes.', [
   ['config.json', 2243, '46aeea0a406afbeb563fc8e59ca10609203df4299af6a83f73752fef369efd2d'],
   ['generation_config.json', 3772, 'f5c67e5a4f7102f8cb4d058bc95da276bbc19eeec997267c3bb0f25ef68facd1'],
   ['preprocessor_config.json', 339, 'a6a76d28c93edb273669eb9e0b0636a2bddbb1272c3261e47b7ca6dfdbac1b8d'],
@@ -156,9 +160,11 @@ export const WHISPER_TINY = whisperPack('tiny', 'ff4177021cc41f7db950912b73ea4fd
   ['tokenizer_config.json', 282683, '2a4c4281cf9f51ac6ccc406fdc711a087afe6530f671fa7b80953edc498275ce'],
   ['onnx/encoder_model_quantized.onnx', 10124990, '2af4a414ca47aa30f61246017e5fe82b0a8d229281d1255ba666a2a7f6b84d19'],
   ['onnx/decoder_model_merged_quantized.onnx', 30719241, '25e807a962b6349356d0ea5d0dfe530b7e5bf0e2a484aeca0359d03143faddd3'],
-]);
+  ]),
+  retired: true,
+};
 
-export const WHISPER_BASE = whisperPack('base', '1846881b6b3a3024392c1eea3ad983695bc23925', 79.7, 'Turns a video’s sound into subtitles on your device, in nearly every language. More accurate, about half as fast.', [
+export const WHISPER_BASE = whisperPack('base', '1846881b6b3a3024392c1eea3ad983695bc23925', 79.7, 'Turns a video’s sound into subtitles on your device, in nearly every language.', [
   ['config.json', 2243, 'f4d0608f7d918166da7edb3e188de5ef1bfe70d9802e785d271fd88111e9cf4b'],
   ['generation_config.json', 3832, '61070cf8de25b1e9256e8e102ded49d8d24a8369ed36ef84fdf21549e68125a0'],
   ['preprocessor_config.json', 339, 'a6a76d28c93edb273669eb9e0b0636a2bddbb1272c3261e47b7ca6dfdbac1b8d'],

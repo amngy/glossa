@@ -2,7 +2,6 @@ import { errorMessage } from '@glossa/core';
 import { browser } from '#imports';
 import { AsrSession } from './asr-capture';
 import { isAheadAudio, isAheadPlayhead, isPageAudio, type AsrEnvelope, type AsrEvent, type AsrRequest } from './asr';
-import { CHROME_SPEECH, ChromeSpeechSession } from './chrome-speech';
 import { japaneseReadings } from './japanese-readings';
 import type { OffscreenMessage, OffscreenReply, OffscreenRequest, WorkerReply, WorkerRequest } from './on-device';
 import { readPicture } from './picture-host';
@@ -48,7 +47,7 @@ async function askLlm(request: OffscreenRequest): Promise<unknown> {
 
 // ------------------------------------------------------------ speech recognition
 
-let asr: AsrSession | ChromeSpeechSession | null = null;
+let asr: AsrSession | null = null;
 /** Counts starts and stops, so that a start still waiting for the weights notices a later one. */
 let turn = 0;
 /** The tab that is listened to, from the moment that's asked for, and the YouTube video in it. */
@@ -60,7 +59,7 @@ function voiceWeights(): Promise<ArrayBuffer> {
   return (voice ??= fetch(new URL('/vad/silero_vad_16k.safetensors', location.href)).then((response) => response.arrayBuffer()));
 }
 
-async function startAsr({ tabId, source, language, pack, unwanted, phrases, video }: Extract<AsrRequest, { type: 'asr-start' }>, tell: (message: AsrEnvelope) => void): Promise<void> {
+async function startAsr({ tabId, source, language, pack, unwanted, video }: Extract<AsrRequest, { type: 'asr-start' }>, tell: (message: AsrEnvelope) => void): Promise<void> {
   const mine = ++turn;
   listening = { tabId, video: video ?? null };
   const weights = await voiceWeights();
@@ -71,9 +70,9 @@ async function startAsr({ tabId, source, language, pack, unwanted, phrases, vide
     if (asr === session) asr = null;
     if (mine === turn) listening = null;
   };
-  const session = pack === CHROME_SPEECH ? new ChromeSpeechSession(tabId, emit, onEnd) : new AsrSession(tabId, emit, onEnd, weights);
+  const session = new AsrSession(tabId, emit, onEnd, weights);
   asr = session;
-  (session instanceof ChromeSpeechSession ? session.start(source, language, phrases) : session.start(source, language, pack, unwanted)).catch((error: unknown) => {
+  session.start(source, language, pack, unwanted).catch((error: unknown) => {
     if (asr !== session) return; // stopped while it was starting
     emit({ kind: 'error', message: errorMessage(error) });
     session.stop();

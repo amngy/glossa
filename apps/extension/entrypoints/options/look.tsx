@@ -24,14 +24,13 @@ export function LookPage({
   extra?: { about: string; used: boolean; children: ComponentChildren };
 }) {
   const style = chooseStyle(settings.subtitleStyle);
-  const ownSize = !SIZES.some(([size]) => size === settings.fontScale);
-  const used = !!settings.textColor || !!settings.panelColor || settings.panelOpacity !== style.panelOpacity || settings.subtitlePosition > 0 || ownSize;
+  const used = !!settings.textColor || !!settings.panelColor || settings.panelOpacity !== style.panelOpacity || settings.subtitlePosition > 0;
   return (
     <>
       <Section title="Subtitles">
         <StylePicker settings={settings} onChange={change} colors={false} />
         <Segments label="Size" name="size" value={settings.fontScale} options={SIZES} onChange={(fontScale) => change({ fontScale })} />
-        <More about={`Your own colors, background, position, exact size${extra ? `, ${extra.about}` : ''}`} used={used || !!extra?.used}>
+        <More about={`Your own colors, background, position${extra ? `, ${extra.about}` : ''}`} used={used || !!extra?.used}>
           {extra?.children}
           <OwnColors settings={settings} onChange={change} />
           <Field label={`Background: ${Math.round(settings.panelOpacity * 100)}%`} hint="How solid the panel behind the subtitles is.">
@@ -49,9 +48,6 @@ export function LookPage({
               value={settings.subtitlePosition}
               onInput={(event) => change({ subtitlePosition: Number(event.currentTarget.value) })}
             />
-          </Field>
-          <Field label={`Exact size: ${Math.round(settings.fontScale * 100)}%`} hint="Above 100%, the word card and the toolbar grow too.">
-            <input type="range" min="0.6" max="1.8" step="0.1" value={settings.fontScale} onInput={(event) => change({ fontScale: Number(event.currentTarget.value) })} />
           </Field>
         </More>
       </Section>

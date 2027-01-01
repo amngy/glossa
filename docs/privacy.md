@@ -30,7 +30,7 @@ Only when you press the button. These servers see the download and nothing else.
 | From | What |
 | --- | --- |
 | GitHub | The speech pack for European languages; built-in translator languages (Firefox; desktop app, with `storage.googleapis.com` as a fallback) |
-| Google or Microsoft | Chrome's and Edge's own translator languages; Chrome's speech recognition pack |
+| Google or Microsoft | Chrome's and Edge's own translator languages |
 | Hugging Face | Glossa's on-device AI model, the other speech packs, the language detection, the extra voice |
 | jsDelivr | Japanese readings pack, subtitle reader |
 | GitHub, Hugging Face | Desktop app: speech engine, speech model and the optional models (for Japanese also the program that runs it); Gemma and the engine it runs in |
