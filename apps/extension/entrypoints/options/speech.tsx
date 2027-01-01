@@ -7,7 +7,7 @@ import type { Settings } from '@/lib/settings';
 import { clearTranscripts, MAX_TRANSCRIPTS, watchTranscriptCount } from '@/lib/transcript-store';
 import { Field, More, Section, Switch } from './field';
 import { useKept } from './kept';
-import { ChromeSpeechSetup, CompanionSetup, PackRow, usePackInstalled } from './packs';
+import { ChromeSpeechSetup, PackRow, usePackInstalled } from './packs';
 
 function SavedTranscripts() {
   const [count, setCount] = useKept('transcripts', 0);
@@ -68,7 +68,7 @@ export function SpeechPage({ settings, change }: { settings: Settings; change: (
   const installed = SPEECH_PACKS.filter((pack) => usePackInstalled(pack));
   const used =
     others.some((pack) => installed.includes(pack) || (!!pack.replaces && installed.includes(pack.replaces))) ||
-    settings.lookAhead || settings.companion || settings.chromeSpeech || !settings.translatePrevious || (settings.translator === 'ai' && settings.sourceGloss !== 'pending');
+    settings.lookAhead || settings.chromeSpeech || !settings.translatePrevious || (settings.translator === 'ai' && settings.sourceGloss !== 'pending');
   return (
     <>
       <Section title="Subtitles in the picture" intro="For videos whose subtitles are part of the image. Glossa reads them and makes the words clickable.">
@@ -132,7 +132,6 @@ export function SpeechPage({ settings, change }: { settings: Settings; change: (
         {browser.offscreen && (
           <>
             <h3>Other ways to recognise speech</h3>
-            <CompanionSetup enabled={settings.companion} onToggle={(companion) => change({ companion })} />
             <ChromeSpeechSetup enabled={settings.chromeSpeech} language={language} onToggle={(chromeSpeech) => change({ chromeSpeech })} />
           </>
         )}

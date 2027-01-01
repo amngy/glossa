@@ -1,6 +1,5 @@
 //! Nemotron 3.5 streaming, run by NVIDIA's NeMo-Speech.cpp: its library is loaded from the app's data folder (see
-//! setup.rs), in a helper process (see graphics.rs). The bindings match include/nemo_speech/asr.h of the pinned release
-//! and apps/companion/glossa_companion.py, which uses the same engine.
+//! setup.rs), in a helper process (see graphics.rs). The bindings match include/nemo_speech/asr.h of the pinned release.
 
 use super::parakeet::Word;
 use libloading::Library;

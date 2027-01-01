@@ -1,5 +1,5 @@
-//! Fetches the speech engine and its model once, when the viewer asks for it in Settings. The files are the
-//! ones apps/companion/install-windows.ps1 uses, pinned and checked by SHA-256.
+//! Fetches the speech engine and its model once, when the viewer asks for it in Settings. The files are
+//! pinned and checked by SHA-256.
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};

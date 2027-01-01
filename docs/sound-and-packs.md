@@ -61,7 +61,7 @@ while Glossa was installed or updated is reloaded once before it starts.
 - **Japanese, Korean and Hindi:** with an AI model as translator, a word-by-word gloss follows the sentence while
   it's still being spoken.
 - **Firefox and LibreWolf** take the sound from the video itself, so only the video is heard. Chrome's recognition
-  and the desktop companion don't work there. Tried on test pages, not yet on real sites.
+  doesn't work there. Tried on test pages, not yet on real sites.
 
 ## Optional packs
 
@@ -104,22 +104,3 @@ videos ([YODAS 2.1](https://huggingface.co/datasets/espnet/yodas2.1), CC BY), ol
 [Tatoeba](https://tatoeba.org)'s sentences (CC BY 2.0) and written conversations (MIT and CC0), with Tohoku
 University's [Japanese BERT](https://huggingface.co/tohoku-nlp/bert-base-japanese-char-v3) (Apache 2.0) as its
 teacher. The list and the scripts are in [`scripts/japanese-ends`](../scripts/japanese-ends/README.md).
-
-## Desktop companion (optional, Windows)
-
-For people comfortable with PowerShell. It recognises speech on your own NVIDIA graphics card, more accurately than
-the browser can: `large-v3` for lines written ahead on YouTube, and Nemotron 3.5 for live lines on any site. You need a
-recent NVIDIA driver, about 4 GB of video memory (1 GB more for live lines), [uv](https://docs.astral.sh/uv/) and
-Chrome, Edge or Brave.
-
-1. Put Glossa's folder where only you can change files, since the browser starts the companion from there. In
-   `apps/companion`, run `powershell -ExecutionPolicy Bypass -File install-windows.ps1 -Download`.
-   It needs no admin rights and downloads about 6 GB: Python packages and CUDA libraries (PyPI), the models
-   (Hugging Face) and NVIDIA's NeMo-Speech.cpp (GitHub).
-2. Restart the browser.
-3. Under **Settings → Videos without subtitles** → **More options**, turn on **Use the desktop companion for speech recognition**.
-
-After updating Glossa's folder, run the same command again: each version brings its own list of exact Python packages.
-
-It only runs while the browser has it open, only Glossa can talk to it, and after step 1 it never goes online. If it
-doesn't answer, Glossa says so and uses your speech pack.

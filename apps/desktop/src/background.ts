@@ -206,8 +206,6 @@ export function startBackground(): void {
     asrStop: async () => null,
     asrAuto: async () => 'off',
     asrHold: async () => null,
-    companionPing: notHere,
-    companionTranscribe: notHere,
     asrStatus: async () => ({ tabId: null }),
     reopenTab: async () => null,
   });
