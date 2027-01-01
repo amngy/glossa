@@ -435,8 +435,8 @@ mod tests {
             _ => {
                 let files = setup::Files(path("GLOSSA_TEST_DIR").unwrap());
                 let cancel = AtomicBool::new(false);
-                tauri::async_runtime::block_on(files.fetch(&setup::Graphics::None, &cancel, |_, _| {})).unwrap();
-                tauri::async_runtime::block_on(files.fetch_speakers(&cancel, |_, _| {})).unwrap();
+                tauri::async_runtime::block_on(files.fetch(setup::Part::Speech, &setup::Graphics::None, &cancel, |_, _| {})).unwrap();
+                tauri::async_runtime::block_on(files.fetch(setup::Part::Speakers, &setup::Graphics::None, &cancel, |_, _| {})).unwrap();
                 (files.library(setup::Engine::Cpu), files.speaker_model())
             }
         };

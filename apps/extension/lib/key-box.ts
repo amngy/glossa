@@ -1,3 +1,6 @@
+import { fromBase64, toBase64 } from '@glossa/core';
+import { openStore } from './file-store';
+
 /**
  * Encrypts the API keys before they're stored. The browser keeps an extension's settings as plain text on disk,
  * and hands them to any of its content scripts, which run in web pages' processes. The key for this encryption is in
@@ -5,8 +8,7 @@
  * won't give out its bytes. It doesn't protect from a program that can already read the viewer's whole profile.
  */
 
-const DATABASE = 'glossa-keys';
-const STORE = 'keys';
+const withStore = openStore('glossa-keys', 'keys');
 const NAME = 'secrets';
 
 export interface Sealed {
@@ -16,38 +18,18 @@ export interface Sealed {
 
 export const isSealed = (value: unknown): value is Sealed => typeof (value as Partial<Sealed> | null)?.sealed === 'string';
 
-const toBase64 = (bytes: Uint8Array): string => btoa(String.fromCharCode(...bytes));
-const fromBase64 = (text: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(text), (character) => character.charCodeAt(0));
-
-function open(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DATABASE, 1);
-    request.onupgradeneeded = () => request.result.createObjectStore(STORE);
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-}
-
 async function loadKey(): Promise<CryptoKey> {
   const made = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
-  const database = await open();
-  try {
-    return await new Promise((resolve, reject) => {
-      const transaction = database.transaction(STORE, 'readwrite');
-      const store = transaction.objectStore(STORE);
-      let key = made;
-      const stored = store.get(NAME);
-      // In one transaction, so that the background and the settings page can't each make their own.
-      stored.onsuccess = () => {
-        if (stored.result) key = stored.result as CryptoKey;
-        else store.put(made, NAME);
-      };
-      transaction.oncomplete = () => resolve(key);
-      transaction.onerror = transaction.onabort = () => reject(transaction.error);
-    });
-  } finally {
-    database.close();
-  }
+  let key = made;
+  // In one transaction, so that the background and the settings page can't each make their own.
+  await withStore('readwrite', (store) => {
+    const stored = store.get(NAME);
+    stored.onsuccess = () => {
+      if (stored.result) key = stored.result as CryptoKey;
+      else store.put(made, NAME);
+    };
+  });
+  return key;
 }
 
 let key: Promise<CryptoKey> | undefined;

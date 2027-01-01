@@ -12,6 +12,7 @@ import { LanguagePicker } from '@/components/LanguagePicker';
 import { getSecrets, getSettings, updateSecrets, updateSettings, type Secrets, type Settings } from '@/lib/settings';
 import { startBackground } from './background';
 import { BrowserExtension } from './browser-extension';
+import { DownloadProgress, gigabytes, megabytes, type Progress } from './download';
 import { gemmaStatus, type GemmaStatus } from './gemma';
 import { GemmaSetup } from './gemma-setup';
 import './settings.css';
@@ -64,8 +65,6 @@ function RunningOn({ running: { graphics, secondGraphics, problem } }: { running
 /** What Parakeet knows (src-tauri/src/speech/parakeet.rs). */
 const SECOND_MODEL_LANGUAGES = 'bg cs da de el en es et fi fr hr hu it lt lv mt nl pl pt ro ru sk sl sv uk'.split(' ');
 
-const megabytes = (bytes: number) => `${Math.round(bytes / 1e6)} MB`;
-const gigabytes = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`;
 
 const speakersHint = 'Best with clear turns, as in interviews and shows. Needs about 1 GB more graphics memory.';
 
@@ -110,7 +109,7 @@ function Listening({ settings, save }: ListeningProps) {
   const language = settings.spokenLanguage;
   const [status, setStatus] = useState<SpeechStatus | null>(null);
   const [prefs, setPrefs] = useState(getPrefs());
-  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [progress, setProgress] = useState<Progress | null>(null);
   const [error, setError] = useState<string | null>(null);
   const refresh = () => speechStatus().then(setStatus, (e: unknown) => setError(String(e)));
   const run = (action: Promise<unknown>) => {
@@ -147,15 +146,7 @@ function Listening({ settings, save }: ListeningProps) {
       else if (language) await startListening();
     }));
   };
-  const downloading = (
-    <div class="row">
-      <progress value={progress?.done ?? 0} max={progress?.total || 1} />
-      <span class="muted">{progress ? `${megabytes(progress.done)} of ${megabytes(progress.total)}` : 'Downloading…'}</span>
-      <button class="button" type="button" onClick={() => void cancelSpeechDownload()}>
-        Stop
-      </button>
-    </div>
-  );
+  const downloading = <DownloadProgress progress={progress} stop={cancelSpeechDownload} />;
   const complete = status.ready && status.missingBytes === 0;
   const base = language.split('-')[0]!;
   /** The model that checks each sentence again, for this language. */
@@ -339,7 +330,7 @@ function KeyboardLookup() {
 /** The built-in translator's download for the languages chosen. */
 function BuiltInTranslator({ from, to }: { from: string; to: string }) {
   const [status, setStatus] = useState<TranslatorStatus | null>(null);
-  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [progress, setProgress] = useState<Progress | null>(null);
   const [error, setError] = useState<string | null>(null);
   const pair = { sourceLanguage: apiLanguage(from), targetLanguage: apiLanguage(to) };
   const needed = !!from && pair.sourceLanguage !== pair.targetLanguage;
@@ -375,21 +366,15 @@ function BuiltInTranslator({ from, to }: { from: string; to: string }) {
   return (
     <>
       <p class="muted">{languages} is a one-time download. Mozilla makes this translator for Firefox.</p>
-      <div class="row">
-        {status.availability === 'downloading' ? (
-          <>
-            <progress value={progress?.done ?? 0} max={progress?.total || 1} />
-            <span class="muted">{progress ? `${megabytes(progress.done)} of ${megabytes(progress.total)}` : 'Downloading…'}</span>
-            <button class="button" type="button" onClick={() => void cancelTranslatorDownload()}>
-              Stop
-            </button>
-          </>
-        ) : (
+      {status.availability === 'downloading' ? (
+        <DownloadProgress progress={progress} stop={cancelTranslatorDownload} />
+      ) : (
+        <div class="row">
           <button class="button primary" type="button" onClick={download}>
             Download ({megabytes(status.missingBytes)})
           </button>
-        )}
-      </div>
+        </div>
+      )}
       {error && <p class="error">{error}</p>}
     </>
   );

@@ -1,5 +1,5 @@
 import { browser, defineBackground } from '#imports';
-import { baseLanguage, BrowserLanguageModel, chineseReadings, DeepLTranslator, packVoiceInput } from '@glossa/core';
+import { baseLanguage, BrowserLanguageModel, chineseReadings, DeepLTranslator, packVoiceInput, toBase64 } from '@glossa/core';
 import { createAi } from '@/lib/ai';
 import { spend } from '@/lib/budget';
 import { applyUpdate, updateWaiting } from '@/lib/app-update';
@@ -109,10 +109,7 @@ export default defineBackground(() => {
     async font({ name }) {
       // Only the names from the type: the message comes from a web page's process.
       if (name !== 'commissioner' && name !== 'literata') throw new Error('Unknown typeface.');
-      const bytes = new Uint8Array(await (await fetch(browser.runtime.getURL(`/fonts/${name}.woff2`))).arrayBuffer());
-      let text = '';
-      for (const byte of bytes) text += String.fromCharCode(byte);
-      return btoa(text);
+      return toBase64(new Uint8Array(await (await fetch(browser.runtime.getURL(`/fonts/${name}.woff2`))).arrayBuffer()));
     },
 
     async openOptions({ page }) {

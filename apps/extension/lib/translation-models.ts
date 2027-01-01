@@ -1,5 +1,6 @@
 import { translationModelFiles, translationRoute, type TranslationModelFile, type TranslationModelList } from '@glossa/core';
 import list from '../../../packages/translator/models.json';
+import { openStore, readChecked } from './file-store';
 
 /**
  * The models of Glossa's own translator in Firefox, which has none that extensions can use. They're the models
@@ -15,32 +16,7 @@ const MODELS = list.models as unknown as TranslationModelList;
 
 export const translationModelsFor = (from: string, to: string): string[] | null => translationRoute(MODELS, from, to);
 
-const DB_NAME = 'glossa-translator';
-const STORE = 'files';
-
-function openDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 1);
-    request.onupgradeneeded = () => request.result.createObjectStore(STORE);
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-}
-
-async function withStore<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T> | void): Promise<T | undefined> {
-  const db = await openDb();
-  try {
-    return await new Promise<T | undefined>((resolve, reject) => {
-      const transaction = db.transaction(STORE, mode);
-      const request = run(transaction.objectStore(STORE));
-      transaction.oncomplete = () => resolve(request ? request.result : undefined);
-      transaction.onerror = () => reject(transaction.error);
-      transaction.onabort = () => reject(transaction.error);
-    });
-  } finally {
-    db.close();
-  }
-}
+const withStore = openStore('glossa-translator');
 
 const storedNames = async (): Promise<Set<string>> =>
   new Set(((await withStore('readonly', (store) => store.getAllKeys())) ?? []).map(String));
@@ -75,21 +51,9 @@ export async function downloadedModels(): Promise<{ model: string; bytes: number
 async function fetchFile(file: TranslationModelFile, signal: AbortSignal, onBytes: (bytes: number) => void): Promise<ArrayBuffer> {
   const response = await fetch(COPIES + file.name, { signal });
   if (!response.ok || !response.body) throw new Error(`Couldn’t download the translator from GitHub (${response.status}). Try again later.`);
-  const chunks: Uint8Array<ArrayBuffer>[] = [];
-  let bytes = 0;
-  const reader = response.body.getReader();
-  for (let part = await reader.read(); !part.done; part = await reader.read()) {
-    chunks.push(part.value);
-    bytes += part.value.length;
-    if (bytes > file.bytes) break; // the check below refuses it
-    onBytes(bytes);
-  }
-  const packed = new Blob(chunks);
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', await packed.arrayBuffer()));
-  if ([...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('') !== file.sha256) {
-    throw new Error('A file of the translator arrived damaged. Try again.');
-  }
-  return new Response(packed.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  const packed = await readChecked(response, file, onBytes);
+  if (!packed) throw new Error('A file of the translator arrived damaged. Try again.');
+  return new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
 }
 
 /** Downloads what's missing for these languages. Files that are here stay, so a stopped download goes on where it was. */

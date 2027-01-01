@@ -55,6 +55,7 @@ export { mp4AudioIndex, readTopBox, sampleAt, sampleRanges, type Mp4AudioIndex, 
 export { localSpeechTag, speechPhrases, spokenText, startLocalOnly, videoTitle, type LocalRecognizer } from './asr/local-speech';
 
 export { decodePcm, encodePcm } from './asr/pcm';
+export { fromBase64, toBase64 } from './base64';
 
 export * from './providers/types';
 export { ASK_SYSTEM_PROMPT, answerRoom, askDestination, askVideo, findMoments, linesForQuestion, parseLineNumbers, type AnswerRequest, type MomentsRequest, type VideoAnswer } from './providers/ask';

@@ -1,4 +1,5 @@
 import { baseLanguage } from '@glossa/core';
+import { openStore, readChecked } from './file-store';
 
 /**
  * Optional packs: data Glossa doesn't ship, which the viewer installs on request (issue #37). A pack is
@@ -212,63 +213,12 @@ export const VOICE_PACK: Pack = {
 
 export const PACKS: readonly Pack[] = [JAPANESE_READINGS, ...SPEECH_PACKS, VOICE_PACK, PICTURE_READER];
 
-const DB_NAME = 'glossa-packs';
-const STORE = 'files';
+const withStore = openStore('glossa-packs');
 const keyOf = (pack: Pack, name: string) => `${pack.id}/${name}`;
-
-// IndexedDB rather than the Cache API: it holds binary files in every extension context and browser.
-function openDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 1);
-    request.onupgradeneeded = () => request.result.createObjectStore(STORE);
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-}
-
-async function withStore<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T> | void): Promise<T | undefined> {
-  const db = await openDb();
-  try {
-    return await new Promise<T | undefined>((resolve, reject) => {
-      const transaction = db.transaction(STORE, mode);
-      const request = run(transaction.objectStore(STORE));
-      transaction.oncomplete = () => resolve(request ? request.result : undefined);
-      transaction.onerror = () => reject(transaction.error);
-      transaction.onabort = () => reject(transaction.error);
-    });
-  } finally {
-    db.close();
-  }
-}
-
-async function sha256Hex(bytes: ArrayBuffer): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
-}
 
 export async function isPackInstalled(pack: Pack): Promise<boolean> {
   const keys = (await withStore('readonly', (store) => store.getAllKeys())) ?? [];
   return pack.files.every((file) => keys.includes(keyOf(pack, file.name)));
-}
-
-/** Reads a download straight into one buffer: collecting the pieces first would take twice the memory. */
-async function readBody(response: Response, size: number, onRead: (bytes: number) => void): Promise<ArrayBuffer> {
-  const bytes = new Uint8Array(size);
-  let read = 0;
-  const reader = response.body!.getReader();
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    // A file of the wrong size can't match its checksum.
-    if (read + value.length > size) {
-      await reader.cancel();
-      return new ArrayBuffer(0);
-    }
-    bytes.set(value, read);
-    read += value.length;
-    onRead(read);
-  }
-  return bytes.buffer;
 }
 
 /** Chrome can't store a value of some hundred MB, so big files are stored in pieces of this size. */
@@ -298,10 +248,8 @@ export async function installPack(pack: Pack, onProgress: (fraction: number) => 
     for (const file of pack.files) {
       const response = await fetch(pack.baseUrl + file.name);
       if (!response.ok) throw new Error(`Couldn’t download ${file.name} from ${pack.host} (${response.status}).`);
-      const bytes = await readBody(response, file.bytes, (read) => onProgress((done + read) / total));
-      if ((await sha256Hex(bytes)) !== file.sha256) {
-        throw new Error(`${file.name} from ${pack.host} didn’t match its checksum. Nothing was installed.`);
-      }
+      const bytes = await readChecked(response, file, (read) => onProgress((done + read) / total));
+      if (!bytes) throw new Error(`${file.name} from ${pack.host} didn’t match its checksum. Nothing was installed.`);
       if (bytes.byteLength <= PIECE) values.push({ file, value: bytes });
       else {
         for (let start = 0; start < bytes.byteLength; start += PIECE) {

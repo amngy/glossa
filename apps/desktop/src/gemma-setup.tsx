@@ -1,8 +1,8 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
+import { DownloadProgress, gigabytes, type Progress } from './download';
 import { cancelGemmaDownload, connectGemma, deleteGemma, downloadGemma, gemmaStatus, onGemmaProgress, type GemmaStatus } from './gemma';
 
-const gigabytes = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`;
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} seconds`;
 
 /**
@@ -11,7 +11,7 @@ const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} seconds`;
  */
 export function GemmaSetup({ status: first, translates, translate, children }: { status: GemmaStatus; translates: boolean; translate: () => void; children: ComponentChildren }) {
   const [status, setStatus] = useState(first);
-  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [progress, setProgress] = useState<Progress | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const refresh = () => gemmaStatus().then(setStatus);
@@ -44,13 +44,7 @@ export function GemmaSetup({ status: first, translates, translate, children }: {
   if (status.downloading) {
     return (
       <>
-        <div class="row">
-          <progress value={progress?.done ?? 0} max={progress?.total || 1} />
-          <span class="muted">{progress ? `${gigabytes(progress.done)} of ${gigabytes(progress.total)}` : 'Downloading…'}</span>
-          <button class="button" type="button" onClick={() => void cancelGemmaDownload()}>
-            Stop
-          </button>
-        </div>
+        <DownloadProgress progress={progress} size={gigabytes} stop={cancelGemmaDownload} />
         <p class="muted small">You can go on using Glossa meanwhile, but keep it running.</p>
       </>
     );

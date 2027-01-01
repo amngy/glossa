@@ -5,7 +5,7 @@
 //! It must never be the viewer's problem that a model is big: before loading, Glossa checks that Windows has the
 //! memory, and after loading it times a line. Where either fails, the pages use the built-in translator.
 
-use crate::speech::{self, fetch_file, pause, unpack};
+use crate::speech::{self, fetch_missing, missing_bytes, pause, Download};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::fs::{self, File};
@@ -19,16 +19,22 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_http::reqwest;
 
 /// llama.cpp for Windows. Its Vulkan build runs on NVIDIA, AMD and Intel cards and, without one, on the processor.
-const ENGINE: &str = "llama-b13758";
-const ENGINE_URL: &str = "https://github.com/ggml-org/llama.cpp/releases/download/b13758/llama-b13758-bin-win-vulkan-x64.zip";
-const ENGINE_SHA256: &str = "f868abcb3ec32af029ce12c76dda66067c9ee930f191ea5f33f76c8866365f27";
-const ENGINE_BYTES: u64 = 31_000_000;
+const ENGINE: Download = Download {
+    name: "llama-b13758",
+    holds: &["llama-server.exe"],
+    url: "https://github.com/ggml-org/llama.cpp/releases/download/b13758/llama-b13758-bin-win-vulkan-x64.zip",
+    sha256: "f868abcb3ec32af029ce12c76dda66067c9ee930f191ea5f33f76c8866365f27",
+    bytes: 31_000_000,
+};
 
 /// Without the part for pictures and sound, which is a file of its own.
-const MODEL_FILE: &str = "gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf";
-const MODEL_URL: &str = "https://huggingface.co/unsloth/gemma-4-E4B-it-qat-GGUF/resolve/8c5a9e4fd5482e2be20fe0bf013b4c262a8f4265/gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf";
-const MODEL_SHA256: &str = "df0fd4ee07072c607c29a0a1cb4f98918426cca12f45a2776bdd6ee6d09a4de3";
-const MODEL_BYTES: u64 = 4_215_695_776;
+const MODEL: Download = Download {
+    name: "gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf",
+    holds: &[],
+    url: "https://huggingface.co/unsloth/gemma-4-E4B-it-qat-GGUF/resolve/8c5a9e4fd5482e2be20fe0bf013b4c262a8f4265/gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf",
+    sha256: "df0fd4ee07072c607c29a0a1cb4f98918426cca12f45a2776bdd6ee6d09a4de3",
+    bytes: 4_215_695_776,
+};
 
 /// What Windows must still be able to hand out before Gemma is loaded: Gemma's own 3.5 GB, and enough for the other
 /// programs to go on. A program that asks for more than there is crashes, and it needn't be Glossa.
@@ -127,53 +133,42 @@ pub struct Timing {
 
 struct Files {
     folder: PathBuf,
-    program: PathBuf,
+    /// Another build of the engine, if one is named: to try it where ours doesn't run, for example on Linux.
+    own_engine: Option<PathBuf>,
 }
 
 impl Files {
     fn new(folder: PathBuf) -> Self {
-        Files { program: folder.join(ENGINE).join("llama-server.exe"), folder }
+        Files { folder, own_engine: None }
     }
 
-    /// With another build of the engine, if one is named: to try it where ours doesn't run, for example on Linux.
     fn with_own_engine(self) -> Self {
-        match own_engine() {
-            Some(program) => Files { program, ..self },
-            None => self,
-        }
+        Files { own_engine: own_engine(), ..self }
+    }
+
+    fn program(&self) -> PathBuf {
+        self.own_engine.clone().unwrap_or_else(|| ENGINE.path(&self.folder))
     }
 
     fn model(&self) -> PathBuf {
-        self.folder.join(MODEL_FILE)
+        MODEL.path(&self.folder)
+    }
+
+    fn downloads(&self) -> &'static [&'static Download] {
+        if self.own_engine.is_some() { &[&MODEL] } else { &[&ENGINE, &MODEL] }
     }
 
     fn missing(&self) -> u64 {
-        let engine = if self.program.is_file() { 0 } else { ENGINE_BYTES };
-        engine + if self.model().is_file() { 0 } else { MODEL_BYTES }
+        missing_bytes(self.downloads(), &self.folder)
     }
 
     async fn fetch(&self, cancel: &AtomicBool, progress: impl Fn(u64, u64)) -> Result<(), String> {
-        fs::create_dir_all(&self.folder).map_err(|e| format!("Couldn’t create {}: {e}", self.folder.display()))?;
-        let total = self.missing();
-        let mut before = 0;
-        if !self.program.is_file() {
-            let archive = self.folder.join(format!("{ENGINE}.zip"));
-            fetch_file(ENGINE_URL, ENGINE_SHA256, ENGINE_BYTES, &archive, cancel, |done| progress(done, total)).await?;
-            unpack(&archive, &self.folder, ENGINE)?;
-            if !self.program.is_file() {
-                return Err("The engine’s archive doesn’t hold what Glossa expects.".into());
-            }
-            before = ENGINE_BYTES;
-        }
-        if !self.model().is_file() {
-            fetch_file(MODEL_URL, MODEL_SHA256, MODEL_BYTES, &self.model(), cancel, |done| progress(before + done, total)).await?;
-        }
-        Ok(())
+        fetch_missing(self.downloads(), &self.folder, cancel, progress).await
     }
 
     fn speed(&self) -> Option<Speed> {
         let speed: Speed = serde_json::from_slice(&fs::read(self.folder.join("speed.json")).ok()?).ok()?;
-        (speed.pc == pc() && speed.engine == ENGINE).then_some(speed)
+        (speed.pc == pc() && speed.engine == ENGINE.name).then_some(speed)
     }
 
     fn note(&self, speed: &Speed) {
@@ -217,10 +212,11 @@ fn start(files: &Files, graphics: bool) -> Result<Server, String> {
     let mut random = [0; 16];
     getrandom::fill(&mut random).map_err(|e| format!("Gemma couldn’t start: {e}"))?;
     let key: String = random.iter().map(|byte| format!("{byte:02x}")).collect();
-    let mut command = Command::new(&files.program);
+    let program = files.program();
+    let mut command = Command::new(&program);
     command
         // It looks for parts of itself where it's started, which else is where Glossa was started, e.g. in the downloads folder.
-        .current_dir(files.program.parent().unwrap_or(&files.folder))
+        .current_dir(program.parent().unwrap_or(&files.folder))
         .arg("--model")
         .arg(files.model())
         .args(["--host", "127.0.0.1", "--port", &port.to_string()])
@@ -311,7 +307,7 @@ async fn start_and_time(files: &Files, graphics: bool) -> Result<(Server, Speed)
     server.ready().await?;
     let ms = server.time().await?;
     eprintln!("Gemma takes {ms} ms a line on the {}.", if graphics { "graphics card" } else { "processor" });
-    let speed = Speed { pc: pc(), engine: ENGINE.into(), graphics, processor_won: false, ms };
+    let speed = Speed { pc: pc(), engine: ENGINE.name.into(), graphics, processor_won: false, ms };
     server.connection.slow = speed.slow();
     Ok((server, speed))
 }
@@ -469,9 +465,9 @@ mod tests {
         // More than any PC has.
         assert!(!has_room(isize::MAX as usize));
         let files = Files::new(std::env::temp_dir().join(format!("glossa-gemma-{}", std::process::id())));
-        fs::create_dir_all(files.folder.join(ENGINE)).unwrap();
+        fs::create_dir_all(files.program().parent().unwrap()).unwrap();
         fs::write(files.model(), "").unwrap();
-        fs::write(&files.program, "").unwrap();
+        fs::write(files.program(), "").unwrap();
         assert_eq!(tauri::async_runtime::block_on(load(&files, false, isize::MAX as usize)).err().unwrap(), NO_ROOM);
         fs::remove_dir_all(&files.folder).unwrap();
     }
@@ -480,7 +476,7 @@ mod tests {
     fn a_speed_counts_for_this_pc_only() {
         let files = Files::new(std::env::temp_dir().join(format!("glossa-gemma-speed-{}", std::process::id())));
         fs::create_dir_all(&files.folder).unwrap();
-        let speed = Speed { pc: pc(), engine: ENGINE.into(), graphics: true, processor_won: false, ms: 200 };
+        let speed = Speed { pc: pc(), engine: ENGINE.name.into(), graphics: true, processor_won: false, ms: 200 };
         files.note(&speed);
         assert_eq!(files.speed(), Some(speed.clone()));
         files.note(&Speed { pc: "another card".into(), ..speed });

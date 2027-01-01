@@ -273,7 +273,7 @@ mod tests {
     fn cleans_a_recording() {
         let files = super::super::setup::Files(std::env::var("GLOSSA_TEST_DIR").unwrap().into());
         std::fs::create_dir_all(&files.0).unwrap();
-        tauri::async_runtime::block_on(files.fetch_cleaner(&std::sync::atomic::AtomicBool::new(false), |_, _| {})).unwrap();
+        tauri::async_runtime::block_on(files.fetch(super::super::setup::Part::Cleaner, &super::super::setup::Graphics::None, &std::sync::atomic::AtomicBool::new(false), |_, _| {})).unwrap();
         for path in std::env::var("GLOSSA_TEST_WAVS").unwrap().split(';') {
             clean_file(&files.cleaner(), path);
         }
