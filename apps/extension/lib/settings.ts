@@ -8,9 +8,10 @@ export type TranslatorChoice = 'browser' | 'ai' | 'libretranslate' | 'deepl';
 /**
  * - `built-in`: the browser's own model (Gemini Nano in Chrome)
  * - `on-device`: Glossa's downloadable model, run on the GPU (see on-device-models.ts)
+ * - `app`: Gemma, which Glossa's Windows app downloads and runs (see app-gemma.ts). Only for the extension
  * - `openai-compatible`: Ollama, LM Studio or any server with an OpenAI-style API
  */
-export type AiProvider = 'none' | 'built-in' | 'on-device' | 'anthropic' | 'openai-compatible';
+export type AiProvider = 'none' | 'built-in' | 'on-device' | 'app' | 'anthropic' | 'openai-compatible';
 export type TranslationDisplay = 'show' | 'blur' | 'hide';
 /**
  * When transcribed Japanese, Korean or Hindi speech gets a gloss in the speaker's order (#46):

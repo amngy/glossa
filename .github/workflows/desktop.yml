@@ -156,7 +156,7 @@ jobs:
       - id: changed
         shell: bash
         run: |
-          [ -z "$PR" ] || gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" --jq '.[].filename' | grep -qx apps/desktop/src-tauri/src/gemma.rs && echo yes=1 >> "$GITHUB_OUTPUT" || echo "Gemma's code didn't change."
+          [ -z "$PR" ] || gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" --jq '.[].filename' | grep -qE '^apps/desktop/src-tauri/src/gemma(\.rs$|/)' && echo yes=1 >> "$GITHUB_OUTPUT" || echo "Gemma's code didn't change."
         env:
           PR: ${{ github.event.number }}
           GH_TOKEN: ${{ github.token }}

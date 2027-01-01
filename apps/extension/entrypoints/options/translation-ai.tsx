@@ -73,7 +73,7 @@ const OTHER_TRANSLATORS: [TranslatorChoice, string][] = [
  * Chrome's own translator wasn't measured. The models that run in Chrome don't run here.
  */
 function RoughJapanese({ settings: { ai }, translate }: { settings: Settings; translate: () => void }) {
-  const ready = ai.provider === 'anthropic' || ai.provider === 'openai-compatible';
+  const ready = ai.provider === 'anthropic' || ai.provider === 'openai-compatible' || ai.provider === 'app';
   const online = ai.provider === 'anthropic' || (ai.provider === 'openai-compatible' && isHostedService(ai.baseUrl));
   return (
     <>
@@ -175,10 +175,11 @@ export function TranslationSection({ settings, secrets, change, changeSecret, sa
 }
 
 /**
- * `gemma` is the desktop app's setup for the model it runs itself; none where it can't. The extension chooses an online
+ * `gemma` is the desktop app's setup for the model it runs itself; none where it can't. `appGemma` is the extension's for
+ * the same one. The extension chooses an online
  * service above its advanced settings, so it leaves that choice out here (`online={false}`).
  */
-export function AiSection({ settings, secrets, change, changeSecret, saved, gemma, online = true }: SetupPageProps & { gemma?: ComponentChildren; online?: boolean }) {
+export function AiSection({ settings, secrets, change, changeSecret, saved, gemma, appGemma, online = true }: SetupPageProps & { gemma?: ComponentChildren; appGemma?: ComponentChildren; online?: boolean }) {
   const { ai } = settings;
   const changeAi = (patch: Partial<Settings['ai']>) => change({ ai: { ...ai, ...patch } });
   const changeKey = (key: string) => changeSecret(typedKey('openaiCompatible', key, ai.baseUrl));
@@ -191,7 +192,7 @@ export function AiSection({ settings, secrets, change, changeSecret, saved, gemm
 
   const chooseProgram = (id: string) => {
     setOther(id === 'other');
-    if (id === 'built-in' || id === 'on-device') return changeAi({ provider: id });
+    if (id === 'built-in' || id === 'on-device' || id === 'app') return changeAi({ provider: id });
     const server = LOCAL.find((one) => one.id === id);
     // One key is kept for all servers, so it must never be carried over to a different one.
     changeKey('');
@@ -209,6 +210,7 @@ export function AiSection({ settings, secrets, change, changeSecret, saved, gemm
           <Field label="Model">
             <select value={program} onChange={(event) => chooseProgram(event.currentTarget.value)}>
               {(!noBrowserModels || program === 'built-in') && <option value="built-in">Chrome’s own model (easiest)</option>}
+              {(appGemma || program === 'app') && <option value="app">Gemma, from Glossa’s Windows app</option>}
               {gemma && <option value="on-device">Gemma, run by Glossa (recommended)</option>}
               {!gemma && (!noBrowserModels || program === 'on-device') && <option value="on-device">Glossa’s model, on your graphics card (more languages)</option>}
               {LOCAL.map((one) => (
@@ -220,6 +222,7 @@ export function AiSection({ settings, secrets, change, changeSecret, saved, gemm
             </select>
           </Field>
           {program === 'on-device' && gemma}
+          {program === 'app' && appGemma}
           {import.meta.env.DESKTOP && (program === 'built-in' || (program === 'on-device' && !gemma)) && <p class="error">The desktop app can’t run this one. Choose another.</p>}
           {!import.meta.env.DESKTOP && program === 'built-in' && <BuiltInModelSetup language={settings.nativeLanguage} />}
           {!import.meta.env.DESKTOP && program === 'on-device' && <OnDeviceModelSetup value={ai.onDeviceModel} onChange={(onDeviceModel) => changeAi({ onDeviceModel })} />}

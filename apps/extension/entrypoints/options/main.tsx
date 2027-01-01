@@ -9,6 +9,7 @@ import { PageHeader } from '@/components/Logo';
 import { provideTranslator } from '@/lib/local-translator';
 import { sendMessage } from '@/lib/messages';
 import { EMPTY_SECRETS, getSettings, updateSettings, watchSettings, type Secrets, type Settings } from '@/lib/settings';
+import { usesBuiltInTranslator } from '@/lib/setup';
 import { setupPending } from '@/lib/setup-state';
 import { watchTranscriptCount } from '@/lib/transcript-store';
 import { getVideoSites } from '@/lib/site-list';
@@ -158,7 +159,7 @@ function Options() {
               language={route.from}
               native={settings.nativeLanguage}
               slow={settings.slowComputer}
-              builtIn={settings.translator === 'browser'}
+              builtIn={usesBuiltInTranslator(settings)}
               onDone={() => (location.hash = 'speech')}
             />
             <p>

@@ -58,4 +58,8 @@ if (!written?.ok || stale?.ok !== false) throw new Error(`Saving went wrong: ${J
 const { file, manifest: firefox } = manifestOf('Mozilla');
 const [again] = await ask(firefox.path, [file, FIREFOX_ID], [{ type: 'read' }]);
 if (again?.part !== text) throw new Error(`Reading back went wrong: ${JSON.stringify(again)}`);
+
+// Gemma goes the same way. Nothing is downloaded here, so there is only its state to ask for.
+const [gemma] = await ask(chrome.path, [ORIGIN, '--parent-window=0'], [{ type: 'gemma-status', id: 7 }]);
+if (gemma?.type !== 'gemma' || gemma.id !== 7 || !['missing', 'unsupported'].includes(gemma.state)) throw new Error(`Asking for Gemma went wrong: ${JSON.stringify(gemma)}`);
 console.log('The app shares its words with Chrome, Edge, Brave and Firefox.');

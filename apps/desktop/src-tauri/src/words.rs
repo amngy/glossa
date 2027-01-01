@@ -2,15 +2,17 @@
 //! reads it through the commands below. The extension reaches it with native messaging: the browser starts
 //! this program with the extension's address as an argument, and speaks to it over stdin and stdout. That
 //! works while the app is closed, and there's no port a website could talk to. The browser starts it only for
-//! the extensions named in the manifest that `register` writes.
+//! the extensions named in the manifest that `register` writes. The extension asks Gemma the same way (gemma/browser.rs).
 //!
 //! This side doesn't look inside the file. Merging is in packages/core/src/word-list.ts, for both sides.
 
+use crate::gemma::browser as gemma;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use std::time::UNIX_EPOCH;
 
 /// As in apps/extension/lib/shared-words.ts.
@@ -149,6 +151,8 @@ fn save_new(folder: &Path, name: &str, text: &str) -> io::Result<PathBuf> {
 enum Request {
     Read,
     Write { text: String, version: String },
+    #[serde(untagged)]
+    Gemma(gemma::Request),
 }
 
 #[derive(Serialize)]
@@ -169,10 +173,24 @@ pub fn started_by_browser() -> bool {
 
 /// Answers the browser until it closes the connection.
 pub fn serve() {
-    let _ = answer(&mut io::stdin().lock(), &mut io::stdout().lock(), folder());
+    let _ = answer(&mut io::stdin().lock(), &Arc::new(Mutex::new(io::stdout())), folder());
 }
 
-fn answer(input: &mut impl Read, output: &mut impl Write, folder: Result<PathBuf, String>) -> io::Result<()> {
+fn answer<Output: Write + Send + 'static>(input: &mut impl Read, output: &Arc<Mutex<Output>>, folder: Result<PathBuf, String>) -> io::Result<()> {
+    let mut gemma = folder.as_deref().ok().map(gemma::Talk::new);
+    let result = answer_each(input, output, folder, &mut gemma);
+    if let Some(gemma) = gemma {
+        gemma.end();
+    }
+    result
+}
+
+fn answer_each<Output: Write + Send + 'static>(
+    input: &mut impl Read,
+    output: &Arc<Mutex<Output>>,
+    folder: Result<PathBuf, String>,
+    gemma: &mut Option<gemma::Talk>,
+) -> io::Result<()> {
     loop {
         // Each message is its length, in this machine's byte order, and that much JSON.
         let mut length = [0; 4];
@@ -189,26 +207,42 @@ fn answer(input: &mut impl Read, output: &mut impl Write, folder: Result<PathBuf
             return Ok(());
         }
         let result = folder.clone().and_then(|folder| match serde_json::from_slice(&message) {
-            Ok(Request::Read) => read(&folder).map(Ok).map_err(failed),
-            Ok(Request::Write { text, version }) => write(&folder, &text, &version).map(Err).map_err(failed),
+            Ok(Request::Read) => read(&folder).map(Answer::Words).map_err(failed),
+            Ok(Request::Write { text, version }) => write(&folder, &text, &version).map(Answer::Written).map_err(failed),
+            Ok(Request::Gemma(request)) => Ok(Answer::Later(request)),
             Err(error) => Err(format!("Glossa’s app doesn’t understand the extension. Update both. ({error})")),
         });
         match result {
-            Ok(Ok(words)) => send_text(output, &words)?,
-            Ok(Err(ok)) => send(output, &Reply::Written { ok })?,
+            Ok(Answer::Words(words)) => send_text(output, &words)?,
+            Ok(Answer::Written(ok)) => send(output, &Reply::Written { ok })?,
+            Ok(Answer::Later(request)) => {
+                let output = output.clone();
+                // There is one wherever there's a folder.
+                if let Some(gemma) = gemma {
+                    // If it can't be sent, the browser has gone, which the next read notices.
+                    gemma.take(request, move |reply| drop(send(&output, &reply)));
+                }
+            }
             Err(message) => send(output, &Reply::Error { message })?,
         }
     }
 }
 
-fn send(output: &mut impl Write, reply: &Reply) -> io::Result<()> {
+enum Answer {
+    Words(Words),
+    Written(bool),
+    Later(gemma::Request),
+}
+
+fn send(output: &Mutex<impl Write>, reply: &impl Serialize) -> io::Result<()> {
     let bytes = serde_json::to_vec(reply)?;
+    let mut output = output.lock().unwrap();
     output.write_all(&(bytes.len() as u32).to_ne_bytes())?;
     output.write_all(&bytes)?;
     output.flush()
 }
 
-fn send_text(output: &mut impl Write, words: &Words) -> io::Result<()> {
+fn send_text(output: &Mutex<impl Write>, words: &Words) -> io::Result<()> {
     let mut rest = words.text.as_deref().unwrap_or_default();
     loop {
         let end = rest.char_indices().nth(PART_CHARS).map_or(rest.len(), |(index, _)| index);
@@ -237,7 +271,7 @@ pub fn register() {
 fn manifest(program: &Path, who: &str, ids: &[&str]) -> String {
     serde_json::json!({
         "name": HOST,
-        "description": "Glossa's desktop app: shares saved words with the browser extension",
+        "description": "Glossa's desktop app: shares saved words and Gemma with the browser extension",
         "path": program,
         "type": "stdio",
         who: ids,
@@ -329,8 +363,9 @@ mod tests {
             input.extend((bytes.len() as u32).to_ne_bytes());
             input.extend(bytes);
         }
-        let mut output = Vec::new();
-        answer(&mut input.as_slice(), &mut output, Ok(folder.into())).unwrap();
+        let output = Arc::new(Mutex::new(Vec::new()));
+        answer(&mut input.as_slice(), &output, Ok(folder.into())).unwrap();
+        let output = output.lock().unwrap();
         let mut replies = Vec::new();
         let mut rest = output.as_slice();
         while !rest.is_empty() {

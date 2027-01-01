@@ -60,6 +60,7 @@ it('stores a typed key only for the service the setup ended with', () => {
   expect(keysToStore(typed, stored, openai)).toEqual({});
   expect(keysToStore(typed, stored, at('anthropic', ''))).toEqual({ anthropicApiKey: 'claude' });
   expect(keysToStore(typed, stored, DEFAULT_SETTINGS)).toEqual({});
+  expect(keysToStore(typed, stored, { ...openai, ai: { ...openai.ai, provider: 'app' } })).toEqual({});
   // Left as it was, or emptied.
   expect(keysToStore(stored, stored, openai)).toEqual({});
   expect(keysToStore({ ...stored, openaiCompatibleApiKey: '' }, stored, openai)).toEqual({});

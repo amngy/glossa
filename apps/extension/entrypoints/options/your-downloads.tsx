@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import { JAPANESE_READINGS, LANGUAGE_FINDER, PARAKEET_JAPANESE, PARAKEET_V3, PICTURE_READER, SPEECH_PACKS, VOICE_PACK } from '@/lib/packs';
 import type { Settings } from '@/lib/settings';
+import { usesBuiltInTranslator } from '@/lib/setup';
 import { downloadLanguages } from '@/lib/setup-state';
 import { LanguageDownloads } from './bundle';
 import { More, Section } from './field';
@@ -34,7 +35,7 @@ export function YourDownloads({ settings, from, translation }: { settings: Setti
             language={language}
             native={settings.nativeLanguage}
             slow={settings.slowComputer}
-            builtIn={settings.translator === 'browser'}
+            builtIn={usesBuiltInTranslator(settings)}
             only={translation && language === from ? 'translator' : undefined}
           />
         </div>

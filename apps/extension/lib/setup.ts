@@ -12,20 +12,29 @@ const online = ({ provider, baseUrl }: Settings['ai']): boolean => provider === 
 
 /**
  * - `private`: the built-in translator, and no online AI
+ * - `gemma`: Gemma in Glossa's Windows app translates and explains, on this computer too
  * - `online`: an online AI translates and explains
  * - `own`: anything else, such as DeepL or the built-in translator with explanations from an online AI
  */
-export type Quality = 'private' | 'online' | 'own';
+export type Quality = 'private' | 'gemma' | 'online' | 'own';
 
 export function qualityOf({ translator, ai }: Settings): Quality {
   if (translator === 'browser' && !online(ai)) return 'private';
+  if (translator === 'ai' && ai.provider === 'app') return 'gemma';
   if (translator === 'ai' && online(ai)) return 'online';
   return 'own';
 }
 
-/** The settings for `private` or `online`. Keys stay stored, so switching back finds them. */
-export function chooseQuality(settings: Settings, secrets: Secrets, quality: 'private' | 'online'): Pick<Settings, 'translator' | 'ai'> {
+/** Whether the built-in translator is in use. Beside Gemma it does the lines that can't wait for it. */
+export const usesBuiltInTranslator = ({ translator, ai }: Settings): boolean => translator === 'browser' || (translator === 'ai' && ai.provider === 'app');
+
+/** Whether Glossa's app, and so its Gemma, runs on this computer. */
+export const onWindows = (): boolean => /\bWindows NT\b/.test(navigator.userAgent);
+
+/** The settings for a choice. Keys stay stored, so switching back finds them. */
+export function chooseQuality(settings: Settings, secrets: Secrets, quality: Exclude<Quality, 'own'>): Pick<Settings, 'translator' | 'ai'> {
   const { ai } = settings;
+  if (quality === 'gemma') return { translator: 'ai', ai: { ...ai, provider: 'app' } };
   if (quality === 'private') {
     if (!online(ai)) return { translator: 'browser', ai };
     // Claude has no address of its own: one left over from another service would bring that one back instead.
