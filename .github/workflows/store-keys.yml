@@ -1,0 +1,29 @@
+name: Store keys
+
+# Tries the stores' keys and says which version each store has. Run by hand; it only reads.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+cache-mode: none
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    environment: stores
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: node scripts/publish-chrome.mjs
+        env:
+          CHROME_SERVICE_ACCOUNT: ${{ secrets.CHROME_SERVICE_ACCOUNT }}
+          CHROME_PUBLISHER_ID: ${{ secrets.CHROME_PUBLISHER_ID }}
+      # Also if Chrome's keys don't work.
+      - if: ${{ !cancelled() }}
+        run: node scripts/publish-firefox-pictures.mjs --check
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
