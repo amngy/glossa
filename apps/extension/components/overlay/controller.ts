@@ -2,6 +2,7 @@ import { browser, type ContentScriptContext } from '#imports';
 import {
   addTranscribedCues,
   encodePcm,
+  errorMessage,
   BrowserTranslator,
   unfinished,
   HeardSpans,
@@ -42,14 +43,8 @@ import {
   type RubySpan,
   type SubtitleTrack,
   type TranslationRequest,
-  sameLine,
-  textRows,
-  type PictureText,
   noVoice,
 } from '@glossa/core';
-import { languageOfPicture } from '@/lib/picture-language';
-import { frameImage, PictureReader, pictureRect } from '@/lib/picture-reader';
-import { press } from '@/lib/overlay-root';
 import { isAsrEnvelope, type AheadPlayhead, type AsrEvent, type PageAudio } from '@/lib/asr';
 import { detectLanguage } from '@/lib/detect-language';
 import { downloadPage, downloadsInSettings } from '@/lib/local-translator';
@@ -61,18 +56,12 @@ import type { Store } from '@/lib/store';
 import { loadTranscript, saveTranscript, watchTranscriptCount } from '@/lib/transcript-store';
 import { getKnown, getVocab, saveWord, setKnown, vocabKey, watchKnown, watchVocab } from '@/lib/vocab-store';
 import type { CardAnchor, CardState, GlossPiece, LineTranslation, OverlayState, TrackOption, WordPosition } from './state';
-import { findWord, positionOf, wordForKey } from './word-focus';
+import { Keyboard } from './keyboard';
+import { PICTURE_KEY, PictureSubtitles } from './picture';
+import { giveFocusBack } from './word-focus';
 
 /** `TrackOption.key` of the lines recognised from the video's audio. */
 export const TRANSCRIPT_KEY = 'transcript';
-/** `TrackOption.key` of the lines read from the video's picture. */
-export const PICTURE_KEY = 'picture';
-/** After this long without a line, the toolbar says that none was found. */
-const PICTURE_NOTHING_MS = 15_000;
-const FRAME_READING = 'Reading the picture…';
-const PICTURE_LOOKING = 'Looking for subtitles in the picture…';
-/** A line read from the picture stays until the picture changes, or this long if it's never looked at again. */
-const PICTURE_LINE_SECONDS = 30;
 /** The `cueIndex` and `lineTranslations` key of the line still being recognised, which isn't in the track yet. */
 export const LIVE_INDEX = -2;
 /** A piece of text in a paused frame has this `cueIndex`, and those after it count down from it. */
@@ -145,10 +134,6 @@ export const MOVING_MS = 500;
 /** How long the mouse can be off the subtitles (say, crossing to the toolbar) before they count as left. */
 const HOVER_GRACE_MS = 300;
 
-export function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 /** A sample of a track's text for language detection. */
 export function sampleText(cues: Cue[]): string {
   return cues
@@ -195,10 +180,7 @@ export abstract class SubtitleController {
   private restored = new Set<Cue>();
   /** The video's time when the last recognised line arrived. */
   private lineArrived = 0;
-  private picture: PictureReader | null = null;
-  /** Watches the paused frame that was read on request, next to other subtitles. */
-  private frameTimer: number | undefined;
-  private frameRead = 0;
+  private readonly picture: PictureSubtitles;
   protected transcribing = false;
   /** Transcription started without the viewer asking for this video (`autoTranscribe`). */
   protected startedByItself = false;
@@ -263,13 +245,21 @@ export abstract class SubtitleController {
   constructor(
     protected readonly ctx: ContentScriptContext,
     readonly store: Store<OverlayState>,
-  ) {}
+  ) {
+    this.picture = new PictureSubtitles({
+      ctx,
+      store,
+      video: () => this.video,
+      time: (video) => this.time(video),
+      now: () => this.now(),
+      setTrack: (track, patch) => this.setTrack(track, patch),
+      extendTrack: (cues) => this.extendTrack(cues),
+      lineChanged: () => this.wake(MOVING_MS),
+    });
+  }
 
   start(): void {
-    // On the window, to come before the site's own listeners: some of the keys for picking words are player shortcuts too.
-    this.ctx.addEventListener(window, 'keydown', (event) => this.onKeyDown(event), { capture: true });
-    this.ctx.addEventListener(window, 'keyup', (event) => this.onKeyUp(event), { capture: true });
-    this.ctx.addEventListener(window, 'keypress', (event) => this.heldKeys.has(event.code) && event.stopPropagation(), { capture: true });
+    new Keyboard(this).listen(this.ctx);
 
     const unwatchSettings = watchSettings((settings) => this.onSettingsChanged(settings));
     const setSaved = (words: { word: string; lang: string }[]) =>
@@ -325,7 +315,7 @@ export abstract class SubtitleController {
     lookForReader();
     // Installed in the settings, in another tab.
     this.ctx.addEventListener(document, 'visibilitychange', () => !document.hidden && lookForReader());
-    this.ctx.onInvalidated(() => this.stopPicture());
+    this.ctx.onInvalidated(() => this.picture.stop());
     // The background may not see that the tab leaves, and would listen to the next site.
     this.ctx.addEventListener(window, 'pagehide', () => {
       if (!this.transcribing || window !== window.top) return;
@@ -418,36 +408,11 @@ export abstract class SubtitleController {
 
   /** Shows the lines that are part of the video's picture, reading them as they appear. */
   readPicture(): void {
-    this.stopPicture();
     if (this.transcribing) this.stopTranscribing('');
-    this.setTrack({ lang: 'und', label: 'Text in the picture', cues: [] }, { trackKey: PICTURE_KEY, languageGuessed: false, notice: PICTURE_LOOKING });
-    const reader = new PictureReader(() => this.video, {
-      read: (image, all) => sendMessage('readPicture', { image, all }),
-      page: (texts) => {
-        if (texts.length === 0 && !this.store.get().picturePage) return;
-        this.takePageLanguage(texts.map((piece) => piece.text).join(' '));
-        const at = this.video ? this.time(this.video) : 0;
-        this.store.set({ picturePage: texts.length > 0 ? texts.map(({ text, rows }) => ({ start: at, end: at, text, picture: rows })) : undefined });
-        if (texts.length > 0) this.store.set({ notice: undefined });
-      },
-      time: (video) => this.time(video),
-      line: (time, found) => this.onPictureLine(time, found),
-      rect: (pictureRect) => {
-        const old = this.store.get().pictureRect;
-        if (!old || old.left !== pictureRect.left || old.top !== pictureRect.top || old.width !== pictureRect.width || old.height !== pictureRect.height) this.store.set({ pictureRect });
-      },
-      problem: (error) => this.store.set({ status: 'error', error, notice: undefined }),
-    });
-    this.picture = reader;
-    this.ctx.setTimeout(() => {
-      if (this.picture === reader && this.store.get().notice === PICTURE_LOOKING) this.store.set({ notice: 'No text found in the picture yet' });
-    }, PICTURE_NOTHING_MS);
+    this.picture.start();
   }
 
-  /**
-   * Pauses and makes all the text in the frame clickable, whatever subtitles are shown. Only on request: the words
-   * take clicks that would otherwise reach the video. "Text in the picture" does this on every pause.
-   */
+  /** Pauses and makes all the text in the frame clickable, whatever subtitles are shown. */
   async readFrame(): Promise<void> {
     const video = this.video;
     if (!video?.videoWidth) return;
@@ -459,116 +424,7 @@ export abstract class SubtitleController {
     video.pause();
     this.pausedByHover = false;
     this.resumeAfterCard = false;
-    this.clearFrame();
-    const request = this.frameRead;
-    const at = video.currentTime;
-    const still = () => request === this.frameRead && video === this.video && video.paused && video.currentTime === at;
-    this.store.set({ notice: FRAME_READING });
-    const notice = (text: string | undefined) => {
-      this.store.set({ notice: text });
-      if (text) this.ctx.setTimeout(() => this.store.get().notice === text && this.store.set({ notice: undefined }), 5000);
-    };
-    let image: string;
-    try {
-      image = frameImage(video);
-    } catch {
-      return notice('This site doesn’t let Glossa see the video’s picture');
-    }
-    let texts: PictureText[];
-    try {
-      texts = textRows(await sendMessage('readPicture', { image, all: true }));
-    } catch (error) {
-      return request === this.frameRead ? notice(errorMessage(error)) : undefined;
-    }
-    const lang = await this.frameLanguage(texts.map((piece) => piece.text).join(' '));
-    if (!still()) {
-      if (this.store.get().notice === FRAME_READING) notice(undefined);
-      return;
-    }
-    if (texts.length === 0) return notice('No text found in this frame');
-    const time = this.time(video);
-    this.store.set({ notice: undefined, pictureRect: pictureRect(video), picturePageLang: lang, picturePage: texts.map(({ text, rows }) => ({ start: time, end: time, text, picture: rows })) });
-    this.frameTimer = this.ctx.setInterval(() => {
-      if (!still()) return this.clearFrame();
-      const rect = pictureRect(video);
-      const old = this.store.get().pictureRect;
-      if (!old || old.left !== rect.left || old.top !== rect.top || old.width !== rect.width || old.height !== rect.height) this.store.set({ pictureRect: rect });
-    }, 150);
-  }
-
-  /** The language of a frame's text, which needn't be the subtitles' one: theirs if nothing tells. */
-  private async frameLanguage(text: string): Promise<string> {
-    const shown = this.store.get().track?.lang ?? 'und';
-    const bySigns = languageOfPicture('und', text);
-    // Chinese characters alone are Japanese too where that's what is spoken.
-    if (bySigns === 'zh' && baseLanguage(shown) === 'ja') return shown;
-    return bySigns !== 'und' ? bySigns : ((await detectLanguage(text)) ?? shown);
-  }
-
-  /** Takes away the clickable words of a frame read on request, or gives up on one still being read. */
-  private clearFrame(): void {
-    this.frameRead++;
-    if (this.store.get().notice === FRAME_READING) this.store.set({ notice: undefined });
-    if (this.frameTimer === undefined) return;
-    clearInterval(this.frameTimer);
-    this.frameTimer = undefined;
-    this.store.set({ picturePage: undefined, picturePageLang: undefined, pictureRect: undefined });
-  }
-
-  private stopPicture(): void {
-    if (!this.picture) return;
-    this.picture.stop();
-    this.picture = null;
-    this.store.set({ pictureRect: undefined, picturePage: undefined, pictureLift: undefined, notice: undefined });
-  }
-
-  /** A paused frame may be the first text read: its words need a language before one can be clicked. */
-  private takePageLanguage(text: string): void {
-    const { track, settings } = this.store.get();
-    if (!text || !track || track.lang !== 'und') return;
-    let lang = languageOfPicture(track.lang, text);
-    if (lang === 'und') {
-      lang = settings.spokenLanguage || 'en';
-      void this.guessPictureLanguage(text);
-    }
-    this.setTrack({ ...track, lang }, { trackKey: PICTURE_KEY });
-  }
-
-  /** `found` is what the picture says from `time` on, or null if the line is gone. */
-  private onPictureLine(time: number, found: PictureText | null): void {
-    const { track } = this.store.get();
-    if (!track) return;
-    const cues = track.cues.slice();
-    const at = findCueIndexAtOrBefore(cues, time + 0.05);
-    const before = cues[at];
-    if (before && found && before.end > time - 0.5 && sameLine(before.text, found.text)) {
-      // Still there, or read again after a jump.
-      if (before.end >= time) return;
-      cues[at] = { ...before, end: cues[at + 1]?.start ?? time + PICTURE_LINE_SECONDS };
-    } else {
-      if (before && before.end > time) cues[at] = { ...before, end: time };
-      if (found) {
-        const next = cues[at + 1];
-        if (next && next.start - time < 0.5 && sameLine(next.text, found.text)) return;
-        cues.splice(at + 1, 0, { start: time, end: next?.start ?? time + PICTURE_LINE_SECONDS, text: found.text, picture: found.rows });
-      }
-    }
-    let lang = languageOfPicture(track.lang, found?.text);
-    if (lang === 'und' && found) {
-      // Latin letters: taken for the language last spoken until the browser's detector says otherwise.
-      lang = this.store.get().settings.spokenLanguage || 'en';
-      void this.guessPictureLanguage(found.text);
-    }
-    if (lang !== track.lang) this.setTrack({ ...track, lang, cues }, { trackKey: PICTURE_KEY });
-    else this.extendTrack(cues);
-    if (cues.length > 0) this.store.set({ notice: undefined });
-    this.wake(MOVING_MS);
-  }
-
-  private async guessPictureLanguage(text: string): Promise<void> {
-    const lang = await detectLanguage(text);
-    const { track, trackKey } = this.store.get();
-    if (lang && track && trackKey === PICTURE_KEY && lang !== track.lang) this.setTrack({ ...track, lang }, { trackKey: PICTURE_KEY });
+    await this.picture.readFrame(video);
   }
 
   /** Shows the recognised lines. */
@@ -1037,8 +893,8 @@ export abstract class SubtitleController {
   protected setTrack(track: SubtitleTrack | undefined, patch: Partial<OverlayState> = {}): void {
     // The page says which language it is, and AI models are told so.
     if (track && !/^[\w-]{1,35}$/.test(track.lang)) track = { ...track, lang: 'und' };
-    if (patch.trackKey !== undefined && patch.trackKey !== PICTURE_KEY) this.stopPicture();
-    if (patch.trackKey !== undefined && patch.trackKey !== this.store.get().trackKey) this.clearFrame();
+    if (patch.trackKey !== undefined && patch.trackKey !== PICTURE_KEY) this.picture.stop();
+    if (patch.trackKey !== undefined && patch.trackKey !== this.store.get().trackKey) this.picture.clearFrame();
     // Another track has other lines; more lines of the same one leave the panel as it is.
     if (patch.trackKey !== undefined && patch.trackKey !== this.store.get().trackKey) this.closeAsk();
     this.trackGeneration++;
@@ -1390,7 +1246,7 @@ export abstract class SubtitleController {
 
   /** Gives the focus back to the page if the list has it. */
   leaveList(): void {
-    this.giveFocusBack(this.focusBeforeList, '.glossa-list');
+    giveFocusBack(this.root, this.focusBeforeList, '.glossa-list');
   }
 
   jumpToLine(index: number): void {
@@ -1909,22 +1765,7 @@ export abstract class SubtitleController {
     this.resumePlayback(resume);
     const before = this.focusBefore;
     this.focusBefore = null;
-    this.giveFocusBack(before, '.glossa-root');
-  }
-
-  /** `element`, or what has the focus in the overlay if that's where `element` is. The desktop app has no root around it. */
-  private focusInside(element: EventTarget | null): EventTarget | null {
-    return this.root && element === this.root.host ? (this.root.activeElement ?? element) : element;
-  }
-
-  /** Moves the focus from this part of the overlay to what had it before. */
-  private giveFocusBack(before: Element | null, from: string): void {
-    const focused = document.activeElement;
-    const inOverlay = this.focusInside(focused);
-    if (!(inOverlay instanceof HTMLElement) || !inOverlay.closest(from)) return; // the viewer moved it elsewhere
-    // The site's player had it, usually: its shortcuts work on.
-    if (before instanceof HTMLElement && before !== focused && before !== document.body) before.focus({ preventScroll: true });
-    if (document.activeElement === focused) inOverlay.blur();
+    giveFocusBack(this.root, before, '.glossa-root');
   }
 
   /** Closes the card and stops picking without playing: something else decides about playback. */
@@ -2072,7 +1913,7 @@ export abstract class SubtitleController {
 
   closeAsk(resume = true): void {
     if (!this.store.get().askOpen) return;
-    this.giveFocusBack(this.focusBeforeAsk, '.glossa-ask');
+    giveFocusBack(this.root, this.focusBeforeAsk, '.glossa-ask');
     this.store.set({ askOpen: false });
     this.resumePlayback(resume);
   }
@@ -2095,138 +1936,4 @@ export abstract class SubtitleController {
 
   /** Shows all lines so far. Only where there's a place for them (the desktop app). */
   openHistory?(): void;
-
-  // ------------------------------------------------------------ keyboard
-
-  /** Keys whose keydown the site didn't see, so it doesn't get their keyup either (YouTube plays and pauses on Space's). */
-  private readonly heldKeys = new Set<string>();
-
-  private onKeyUp(event: KeyboardEvent): void {
-    if (this.heldKeys.delete(event.code)) event.stopPropagation();
-  }
-
-  /**
-   * Keys while something in the overlay has the focus. They stay in the overlay: arrows, Space, Home and End are
-   * player shortcuts too. Says whether the key was one of these.
-   */
-  private onOverlayKey(event: KeyboardEvent, target: Element): boolean {
-    const root = target.closest('.glossa-root');
-    const { track, picking, card } = this.store.get();
-    if (!root || !track) return false;
-    const { key } = event;
-    const take = () => {
-      event.preventDefault();
-      return true;
-    };
-    const word = target.closest<HTMLElement>('.glossa-word');
-    if (word) {
-      if (key === 'Enter' || key === ' ') {
-        if (!event.repeat) press(word);
-        return take();
-      }
-      const next = wordForKey(root, word, key, track.lang);
-      if (next) {
-        this.closeCard();
-        this.pickWord(positionOf(next));
-        return take();
-      }
-    }
-    const cardElement = target.closest('.glossa-card');
-    if (cardElement && picking) {
-      if (key === 'ArrowLeft' || key === 'ArrowRight') {
-        const from = findWord(root, picking);
-        const next = card?.kind === 'word' && from && wordForKey(root, from, key, track.lang);
-        this.closeCard();
-        if (next) this.pickWord(positionOf(next));
-        return take();
-      }
-      if (key === 'Tab') {
-        // Tab goes round in the card, so that it can't be left open behind.
-        const stops = [...cardElement.querySelectorAll<HTMLElement>('button:not(:disabled), a[href]')];
-        const at = stops.indexOf(target as HTMLElement);
-        const last = event.shiftKey ? at <= 0 : at === stops.length - 1;
-        if (!last) return true;
-        stops.at(event.shiftKey ? -1 : 0)?.focus();
-        return take();
-      }
-    }
-    return ['Enter', ' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'].includes(key);
-  }
-
-  private onKeyDown(event: KeyboardEvent): void {
-    // Made up by the page's script.
-    if (!event.isTrusted) return;
-    this.heldKeys.delete(event.code);
-    const { settings, track, active, card, picking } = this.store.get();
-    if (!settings.enabled || !track || !active) return;
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
-    // A key goes to what has the focus.
-    const target = this.focusInside(event.composedPath()[0] ?? null);
-    if (target instanceof Element && target.closest('.glossa-list') && this.onListKey?.(event, target)) {
-      this.heldKeys.add(event.code);
-      event.preventDefault();
-      event.stopPropagation();
-      return;
-    }
-    // Esc also leaves what's being typed with an input method, e.g. Japanese.
-    if (event.key === 'Escape' && !event.isComposing && target instanceof Element && target.closest('.glossa-ask')) {
-      this.toggleAsk();
-      this.heldKeys.add(event.code);
-      event.preventDefault();
-      event.stopPropagation();
-      return;
-    }
-    if (
-      target instanceof HTMLElement &&
-      (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
-    ) {
-      // The site only sees that something in the overlay has the focus, and would take typing for its shortcuts.
-      if (target.closest('.glossa-root')) {
-        this.heldKeys.add(event.code);
-        event.stopPropagation();
-      }
-      return;
-    }
-    if (target instanceof Element && this.onOverlayKey(event, target)) {
-      this.heldKeys.add(event.code);
-      event.stopPropagation();
-      return;
-    }
-
-    switch (event.key.toLowerCase()) {
-      case 'a':
-        this.previousLine();
-        break;
-      case 's':
-        this.replayLine();
-        break;
-      case 'd':
-        this.nextLine();
-        break;
-      case 'q':
-        this.cycleTranslationDisplay();
-        break;
-      case 'e':
-        if (event.repeat) break;
-        if (picking) this.stopPicking();
-        else this.startPicking();
-        break;
-      case 'h':
-        if (this.openHistory) this.openHistory();
-        else if (this.hasLineList) this.toggleList(true);
-        else return;
-        break;
-      case 'escape':
-        if (card) this.closeCard();
-        else if (picking) this.stopPicking();
-        else if (this.store.get().askOpen) this.closeAsk();
-        else return;
-        break;
-      default:
-        return;
-    }
-    this.heldKeys.add(event.code);
-    event.preventDefault();
-    event.stopPropagation();
-  }
 }

@@ -1,6 +1,7 @@
 import { browser } from '#imports';
 import {
   baseLanguage,
+  errorMessage,
   isMp4Init,
   isWebmInit,
   KeptAudio,
@@ -13,7 +14,8 @@ import {
   type Cue,
   type SubtitleTrack,
 } from '@glossa/core';
-import { errorMessage, PICTURE_KEY, SubtitleController, TRANSCRIPT_KEY } from '@/components/overlay/controller';
+import { SubtitleController, TRANSCRIPT_KEY } from '@/components/overlay/controller';
+import { PICTURE_KEY } from '@/components/overlay/picture';
 import { sendMessage } from '@/lib/messages';
 import type { TrackOption } from '@/components/overlay/state';
 import type { AheadAudio } from '@/lib/asr';

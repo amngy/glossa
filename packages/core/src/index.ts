@@ -56,6 +56,7 @@ export { localSpeechTag, speechPhrases, spokenText, startLocalOnly, videoTitle, 
 
 export { decodePcm, encodePcm } from './asr/pcm';
 export { fromBase64, toBase64 } from './base64';
+export { errorMessage } from './error-message';
 
 export * from './providers/types';
 export { ASK_SYSTEM_PROMPT, answerRoom, askDestination, askVideo, findMoments, linesForQuestion, parseLineNumbers, type AnswerRequest, type MomentsRequest, type VideoAnswer } from './providers/ask';
