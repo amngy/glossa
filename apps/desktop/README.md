@@ -53,6 +53,8 @@ Glossa loads it when you start listening, and times a line. The built-in transla
 loads, when it takes more than a second for a line, and when Windows is short of memory; Glossa then says so. A graphics card with
 about 3 GB free (NVIDIA, AMD or Intel) is quick enough. Without one, Gemma mostly just explains words.
 
+Glossa's browser extension can use the same Gemma: [Gemma in the browser](../../docs/translation-and-ai.md#gemma-in-the-browser).
+
 **Delete Gemma from this PC** frees the space again. If you already use Ollama or LM Studio, you can choose those instead.
 
 ### Better lines
@@ -196,8 +198,14 @@ src-tauri/translate-kernel/ What its engine, fxtranslate, needs to build its fas
 src-tauri/src/extension.rs Rust: the browser extension's files; apps/extension/lib/app-update.ts notices new ones
 src-tauri/src/keyboard.rs Rust: the shortcut, and which window has the keyboard
 src-tauri/src/words.rs Rust: the shared words' file, and the browser's way to it
+src-tauri/src/gemma.rs Rust: Gemma's download and its engine. gemma/share.rs decides whose Gemma runs, the app's or the
+                      browser's; gemma/browser.rs answers the extension
 src-tauri/src/        Rust: the media controls, the overlay's place on the screen, the credential store
 ```
 
 The shared words are in `words.json` in `%LOCALAPPDATA%\org.glossa.desktop`. On start the app registers itself as the
 browsers' native messaging host `com.glossa.words`, for your user only.
+
+Gemma goes the same way: the browser starts the app's program for Glossa's extension, and for no one else. Only one Gemma runs
+per PC. Whoever runs it holds a lock file beside `words.json` and writes down where it answers and its key; the other one asks there.
+The app goes first: when it wants Gemma, the browser's program ends its own within a quarter of a second.

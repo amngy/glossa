@@ -20,7 +20,7 @@ when you add Glossa.
 | **Wiktionary** (the one in your language, or `en.wiktionary.org`) | The word, and its base form | You click a word |
 | **YouTube** | A request for the video's subtitles, and for YouTube's own translation of them into your language, with your YouTube cookies | While you watch YouTube |
 | **The translator you chose** | Words and lines, the lines around them, and about the next minute's lines. With the word-order gloss, pieces of each line | While you watch. The built-in translator sends nothing |
-| **The AI model you chose**, if any | The word or line and the lines around it; for a question about the video, the question, lines up to where you are and, for a written answer, the video's title (the page's title; the web player and the desktop app send none; in the app's history, only the lines since the last pause of over 3 minutes) | You ask for an explanation, press "Look up with AI" or ask the video a question. The on-device options and the desktop app's Gemma send nothing |
+| **The AI model you chose**, if any | The word or line and the lines around it; for a question about the video, the question, lines up to where you are and, for a written answer, the video's title (the page's title; the web player and the desktop app send none; in the app's history, only the lines since the last pause of over 3 minutes) | You ask for an explanation, press "Look up with AI" or ask the video a question. The on-device options and the desktop app's Gemma, also used by the extension, send nothing off your computer |
 | The same AI service or server | A request for its list of models, with your key if needed | You press **Find my models**, and later when you open that part of the settings |
 
 ## One-time downloads
@@ -68,6 +68,9 @@ from the sound, their translation, an open word card, and what you type into Glo
   Those from private windows aren't kept.
 - **Saved words** keep the sentence they came from, with the page's address, title and the time in the video. [Shared with the desktop app](features.md#saved-words-and-anki), they're a file on your
   computer, with no network connection.
+- **Gemma from the desktop app**, if you choose it in the extension: the browser passes your lines and questions straight to
+  Glossa's own program on your computer. The browser lets no website and no other extension use that connection. Gemma listens
+  on your computer only, and answers only with a random key that changes each time it's loaded.
 - **Settings, downloaded models**, the sites where you ticked **Always on**, and the language you chose for a site.
 - **Checking the computer**, if you ask the setup to: processor cores, memory and graphics card, as far as the browser
   tells. Read on the spot; only whether to suggest the small speech pack is kept. Nothing about it is sent.

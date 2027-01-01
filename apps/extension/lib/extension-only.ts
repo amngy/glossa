@@ -2,7 +2,7 @@ import type { MessageHandlers } from './messages';
 
 type ExtensionOnly =
   | 'font' | 'translatorStatus' | 'translatorTranslate'
-  | 'onDeviceStatus' | 'onDeviceDownload' | 'onDeviceDelete'
+  | 'onDeviceStatus' | 'onDeviceDownload' | 'onDeviceDelete' | 'appGemma'
   | 'pictureReady' | 'readPicture' | 'keepVoice'
   | 'asrStart' | 'asrAuto' | 'asrHold' | 'asrLanguage' | 'asrStop' | 'asrStatus' | 'reopenTab';
 
@@ -19,6 +19,7 @@ export function extensionOnly(message: string): Pick<MessageHandlers, ExtensionO
     onDeviceStatus: unavailable,
     onDeviceDownload: unavailable,
     onDeviceDelete: unavailable,
+    appGemma: unavailable,
     // Reading the picture needs the video's frames; only the extension has them so far.
     pictureReady: async () => false,
     readPicture: async () => [],

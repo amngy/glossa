@@ -1,13 +1,17 @@
 //! Gemma, the AI model Glossa runs by itself: Google's gemma4 E4B in llama.cpp's server, which is a process on this
 //! PC that only answers Glossa. Both are fetched once, when the viewer asks for them. The pages talk to it as to
-//! any other AI server (../../src/gemma.ts).
+//! any other AI server (../../src/gemma.ts), the browser extension through browser.rs.
 //!
 //! It must never be the viewer's problem that a model is big: before loading, Glossa checks that Windows has the
 //! memory, and after loading it times a line. Where either fails, the pages use the built-in translator.
 
+pub mod browser;
+mod share;
+
 use crate::speech::{self, fetch_missing, missing_bytes, pause, Download};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use share::{Held, Owner, Share};
 use std::fs::{self, File};
 use std::net::TcpListener;
 use std::path::PathBuf;
@@ -67,6 +71,8 @@ pub struct Gemma {
 struct Server {
     process: Child,
     connection: Connection,
+    /// Let go of after the process has ended.
+    held: Option<Held>,
 }
 
 impl Drop for Server {
@@ -77,7 +83,7 @@ impl Drop for Server {
 }
 
 /// What the pages need to talk to it.
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Connection {
     url: String,
     /// New each time. Without it, any web page could ask this address too.
@@ -182,6 +188,10 @@ fn own_engine() -> Option<PathBuf> {
     std::env::var_os("GLOSSA_LLAMA_SERVER").map(PathBuf::from)
 }
 
+fn supported() -> bool {
+    cfg!(all(windows, target_arch = "x86_64")) || own_engine().is_some()
+}
+
 fn has_graphics() -> bool {
     *speech::graphics() != speech::Graphics::None
 }
@@ -192,6 +202,10 @@ fn pc() -> String {
 
 fn files(app: &AppHandle) -> Result<Files, String> {
     Ok(Files::new(app.path().app_local_data_dir().map_err(|e| e.to_string())?.join("gemma")).with_own_engine())
+}
+
+fn share(app: &AppHandle) -> Result<Share, String> {
+    Ok(Share::new(app.path().app_local_data_dir().map_err(|e| e.to_string())?))
 }
 
 /// Whether Windows would hand out this much memory now. Asking for it is the only sure way to know: how much is left
@@ -238,7 +252,7 @@ fn start(files: &Files, graphics: bool) -> Result<Server, String> {
     // What it prints says where the model went, and nothing about the lines.
     let log = File::create(files.folder.join("log.txt")).map_or_else(|_| Stdio::null(), Stdio::from);
     let process = speech::spawn_helper(command.stderr(log)).map_err(failed)?;
-    Ok(Server { process, connection: Connection { url: format!("http://127.0.0.1:{port}/v1"), key, slow: false } })
+    Ok(Server { process, connection: Connection { url: format!("http://127.0.0.1:{port}/v1"), key, slow: false }, held: None })
 }
 
 impl Server {
@@ -264,21 +278,7 @@ impl Server {
     }
 
     async fn ask(&self, system: &str, line: &str, patience: Duration) -> Result<String, String> {
-        let failed = |e: reqwest::Error| format!("Gemma didn’t answer: {e}");
-        let body = json!({
-            "messages": [{ "role": "system", "content": system }, { "role": "user", "content": line }],
-            "temperature": 0,
-            "max_tokens": 60,
-        });
-        let request = local()
-            .post(format!("{}/chat/completions", self.connection.url))
-            .timeout(patience)
-            .bearer_auth(&self.connection.key)
-            .header("Content-Type", "application/json")
-            .body(body.to_string());
-        let answer = request.send().await.and_then(reqwest::Response::error_for_status).map_err(failed)?.bytes().await.map_err(failed)?;
-        let answer: serde_json::Value = serde_json::from_slice(&answer).map_err(|e| e.to_string())?;
-        answer["choices"][0]["message"]["content"].as_str().map(|text| text.trim().to_owned()).ok_or_else(|| "Gemma gave no answer.".into())
+        self.connection.ask(system, line, 0.0, Some(60), patience).await.map_err(|(Failure::Gone(message) | Failure::Refused(message))| message)
     }
 
     /// How long a line takes once the instructions were read, in a request like the pages' (prompts.ts).
@@ -294,6 +294,47 @@ impl Server {
         }
         times.sort_unstable();
         Ok(times[1])
+    }
+}
+
+enum Failure {
+    /// Nothing answers there (any more).
+    Gone(String),
+    Refused(String),
+}
+
+const TOO_LONG: &str = "That’s more text than Gemma can read at once.";
+
+impl Connection {
+    async fn ask(&self, system: &str, prompt: &str, temperature: f64, most_tokens: Option<u32>, patience: Duration) -> Result<String, Failure> {
+        let gone = |e: reqwest::Error| Failure::Gone(format!("Gemma didn’t answer: {}", e.without_url()));
+        let mut body = json!({
+            "messages": [{ "role": "system", "content": system }, { "role": "user", "content": prompt }],
+            "temperature": temperature,
+        });
+        if let Some(most) = most_tokens {
+            body["max_tokens"] = most.into();
+        }
+        let request = local()
+            .post(format!("{}/chat/completions", self.url))
+            .timeout(patience)
+            .bearer_auth(&self.key)
+            .header("Content-Type", "application/json")
+            .body(body.to_string());
+        let answer = match request.send().await {
+            Err(error) if error.is_timeout() => return Err(Failure::Refused("Gemma is too busy right now. Try again in a moment.".into())),
+            answer => answer.map_err(gone)?,
+        };
+        let status = answer.status();
+        let answer: serde_json::Value = serde_json::from_slice(&answer.bytes().await.map_err(gone)?).unwrap_or_default();
+        if !status.is_success() {
+            let too_long = answer["error"]["type"] == "exceed_context_size_error";
+            return Err(Failure::Refused(if too_long { TOO_LONG.into() } else { format!("Gemma refused the request ({}).", status.as_u16()) }));
+        }
+        match answer["choices"][0]["message"]["content"].as_str().map(str::trim) {
+            Some(text) if !text.is_empty() => Ok(text.into()),
+            _ => Err(Failure::Refused("Gemma gave no answer.".into())),
+        }
     }
 }
 
@@ -351,7 +392,7 @@ pub fn gemma_status(app: AppHandle, state: State<'_, Gemma>) -> Result<Status, S
     let files = files(&app)?;
     let speed = files.speed();
     Ok(Status {
-        supported: cfg!(all(windows, target_arch = "x86_64")) || own_engine().is_some(),
+        supported: supported(),
         downloading: state.downloading.load(Ordering::Relaxed),
         missing_bytes: files.missing(),
         loaded: state.loaded.load(Ordering::Relaxed),
@@ -399,11 +440,25 @@ pub async fn gemma_delete(app: AppHandle, state: State<'_, Gemma>) -> Result<(),
     *server = None;
     state.loaded.store(false, Ordering::Relaxed);
     *state.problem.lock().unwrap() = None;
+    let share = share(&app)?;
+    // Its files can't be deleted while it runs for the browser extension.
+    let _held = take(&share).await;
     let folder = files(&app)?.folder;
     if !folder.exists() {
         return Ok(());
     }
     fs::remove_dir_all(folder).map_err(|e| format!("Couldn’t delete Gemma: {e}"))
+}
+
+/// Has the program that runs Gemma for the browser extension give it back. None if that can't be settled: then both may
+/// run, as if there were no sharing.
+async fn take(share: &Share) -> Option<Held> {
+    let held = share.take(Owner::App).await.unwrap_or_else(|error| {
+        eprintln!("Couldn't tell the browser extension about Gemma: {error}");
+        None
+    });
+    share.wait_until_free(Owner::Browser, Duration::from_secs(10)).await;
+    held
 }
 
 /// Where to ask Gemma. Loads it if it isn't, which takes seconds.
@@ -420,10 +475,15 @@ pub async fn gemma_connect(app: AppHandle, state: State<'_, Gemma>) -> Result<Co
     *server = None;
     state.loaded.store(false, Ordering::Relaxed);
     let files = files(&app)?;
+    let held = if files.missing() > 0 { None } else { take(&share(&app)?).await };
     match load(&files, has_graphics(), ROOM).await {
-        Ok((loaded, speed)) => {
+        Ok((mut loaded, speed)) => {
             files.note(&speed);
             let connection = loaded.connection.clone();
+            if let Some(Err(error)) = held.as_ref().map(|held| held.publish(&connection)) {
+                eprintln!("Couldn't tell the browser extension where Gemma is: {error}");
+            }
+            loaded.held = held;
             *server = Some(loaded);
             state.loaded.store(true, Ordering::Relaxed);
             *state.problem.lock().unwrap() = None;
@@ -437,20 +497,25 @@ pub async fn gemma_connect(app: AppHandle, state: State<'_, Gemma>) -> Result<Co
     }
 }
 
-/// Gives Gemma's memory back when nobody has asked it anything for a while.
+/// Gives Gemma's memory back when nobody has asked it anything for a while, the browser extension included.
 pub fn watch(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || loop {
-        std::thread::sleep(Duration::from_secs(60));
+        std::thread::sleep(Duration::from_secs(10));
         let state = app.state::<Gemma>();
-        let idle = state.last_used.lock().unwrap().is_some_and(|last| last.elapsed() > IDLE);
-        if !idle || !state.loaded.load(Ordering::Relaxed) || app.state::<speech::Speech>().listening() {
+        if !state.loaded.load(Ordering::Relaxed) {
             continue;
         }
+        let idle = state.last_used.lock().unwrap().is_some_and(|last| last.elapsed() > IDLE)
+            && !app.state::<speech::Speech>().listening()
+            && !share(&app).is_ok_and(|share| share.used_within(IDLE));
         // Someone who holds it is loading it.
         if let Ok(mut server) = state.server.try_lock() {
-            *server = None;
-            state.loaded.store(false, Ordering::Relaxed);
+            // If it crashed, the extension may load its own.
+            if idle || !server.as_mut().is_some_and(Server::works) {
+                *server = None;
+                state.loaded.store(false, Ordering::Relaxed);
+            }
         };
     });
 }

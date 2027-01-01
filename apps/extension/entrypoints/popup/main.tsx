@@ -36,6 +36,7 @@ const AI_NAMES: Record<Settings['ai']['provider'], string> = {
   none: 'Off',
   'built-in': 'Built into the browser',
   'on-device': 'On this device',
+  app: 'Gemma on this computer',
   anthropic: 'Claude',
   'openai-compatible': 'Your own server',
 };

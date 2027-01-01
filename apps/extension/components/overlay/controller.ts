@@ -178,7 +178,7 @@ export abstract class SubtitleController {
       extendTrack: (cues) => this.extendTrack(cues),
       lineChanged: () => this.wake(MOVING_MS),
     });
-    this.translations = new LineTranslations(store, { now: () => this.now(), trackPending: () => this.translationTrackPending });
+    this.translations = new LineTranslations(store, { now: () => this.now(), trackPending: () => this.translationTrackPending, tell: (message) => this.tell(message) });
     this.glosses = new Glosses(store, (index) => (index === LIVE_INDEX ? this.spokenLine.generation : this.translations.trackGeneration));
     this.spokenLine = new SpokenLine(ctx, store, this.translations, this.glosses, () => (this.video ? this.time(this.video) : undefined));
     this.cards = new Cards({
@@ -398,6 +398,12 @@ export abstract class SubtitleController {
     });
     this.restored = new Set(this.spoken);
     return true;
+  }
+
+  /** Says something in the toolbar for a few seconds. */
+  private tell(notice: string): void {
+    this.store.set({ notice });
+    this.ctx.setTimeout(() => this.store.get().notice === notice && this.store.set({ notice: undefined }), 10_000);
   }
 
   /** Shown once listening has stopped, after `stopTranscribing` gave a reason. */
@@ -629,8 +635,8 @@ export abstract class SubtitleController {
         this.spokenLine.end();
         const notice = this.stopNotice;
         this.stopNotice = undefined;
-        this.store.set({ notice });
-        if (notice) this.ctx.setTimeout(() => this.store.get().notice === notice && this.store.set({ notice: undefined }), 10_000);
+        if (notice) this.tell(notice);
+        else this.store.set({ notice });
         break;
       }
     }

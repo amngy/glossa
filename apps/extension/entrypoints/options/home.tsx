@@ -2,8 +2,9 @@ import { useEffect } from 'preact/hooks';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import { sendMessage } from '@/lib/messages';
 import { keyFor, typedKey } from '@/lib/settings';
-import { chooseQuality, qualityOf } from '@/lib/setup';
+import { chooseQuality, onWindows, qualityOf } from '@/lib/setup';
 import { AiServiceSetup } from './ai-server';
+import { AppGemmaSetup } from './app-gemma';
 import { Field, More, Section } from './field';
 import { QualityChoices } from './quality';
 import { VideoSites } from './sites';
@@ -32,6 +33,7 @@ export function HomePage({ settings, secrets, change, changeSecret, saved, targe
     quality === 'own' ||
     ai.provider === 'built-in' ||
     ai.provider === 'on-device' ||
+    (ai.provider === 'app' && quality === 'private') ||
     (ai.provider === 'openai-compatible' && quality === 'private') ||
     settings.lookAhead ||
     !settings.translatePrevious ||
@@ -75,6 +77,7 @@ export function HomePage({ settings, secrets, change, changeSecret, saved, targe
           />
           <p class="muted small">Your key stays in this browser and is sent only to the service it belongs to.</p>
         </QualityChoices>
+        {quality === 'gemma' && <TryButton label="Try it" settings={settings} saved={saved} run={() => sendMessage('testAi', null)} />}
       </Section>
 
       <div id="downloads">
@@ -92,7 +95,7 @@ export function HomePage({ settings, secrets, change, changeSecret, saved, targe
         <div id="translator">
           <TranslationSection settings={settings} secrets={secrets} change={change} changeSecret={changeSecret} saved={saved} from={settings.spokenLanguage || settings.usualLanguage} />
         </div>
-        <AiSection settings={settings} secrets={secrets} change={change} changeSecret={changeSecret} saved={saved} online={quality !== 'online'} />
+        <AiSection settings={settings} secrets={secrets} change={change} changeSecret={changeSecret} saved={saved} appGemma={onWindows() && <AppGemmaSetup />} online={quality !== 'online'} />
         <SpeechSettings settings={settings} change={change} />
         <VideoSites />
         <Section title="Keyboard shortcuts" intro="While watching a video.">
