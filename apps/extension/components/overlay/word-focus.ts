@@ -54,3 +54,18 @@ export function wordForKey(root: Element, from: HTMLElement, key: string, lang: 
       return undefined;
   }
 }
+
+/** `element`, or what has the focus in the overlay if that's where `element` is. The desktop app has no root around it. */
+export function focusInside(root: ShadowRoot | null, element: EventTarget | null): EventTarget | null {
+  return root && element === root.host ? (root.activeElement ?? element) : element;
+}
+
+/** Moves the focus from this part of the overlay to what had it before. */
+export function giveFocusBack(root: ShadowRoot | null, before: Element | null, from: string): void {
+  const focused = document.activeElement;
+  const inOverlay = focusInside(root, focused);
+  if (!(inOverlay instanceof HTMLElement) || !inOverlay.closest(from)) return; // the viewer moved it elsewhere
+  // The site's player had it, usually: its shortcuts work on.
+  if (before instanceof HTMLElement && before !== focused && before !== document.body) before.focus({ preventScroll: true });
+  if (document.activeElement === focused) inOverlay.blur();
+}

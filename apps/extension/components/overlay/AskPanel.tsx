@@ -1,8 +1,7 @@
-import { answerRoom, askDestination, linesForQuestion, type Cue } from '@glossa/core';
+import { answerRoom, askDestination, errorMessage, linesForQuestion, type Cue } from '@glossa/core';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { sendMessage } from '@/lib/messages';
 import type { Settings } from '@/lib/settings';
-import { errorMessage } from './controller';
 import { ReplayIcon } from './icons';
 
 /** "What did I miss?" shows what was said in this long before where the viewer is. */
