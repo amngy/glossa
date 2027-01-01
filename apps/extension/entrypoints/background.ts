@@ -1,15 +1,15 @@
 import { browser, defineBackground } from '#imports';
-import { baseLanguage, chineseReadings, listOpenAIModels, LlmDictionary, LlmExplainer, LlmGlosser, LlmTranslator, LruCache, packVoiceInput, ProviderError, WiktionaryDictionary, answerRoom, askVideo } from '@glossa/core';
+import { baseLanguage, BrowserLanguageModel, chineseReadings, packVoiceInput } from '@glossa/core';
+import { createAi } from '@/lib/ai';
 import { spend } from '@/lib/budget';
 import { applyUpdate, updateWaiting } from '@/lib/app-update';
 import { isAsrEnvelope, type AsrEnvelope } from '@/lib/asr';
 import { getConsent, watchConsent } from '@/lib/consent';
 import { fromWebPage, handleMessages, withoutFolders, type MessageMap } from '@/lib/messages';
 import { hearTab } from '@/lib/on-device-host';
-import { askOffscreen, onSpeech } from '@/lib/on-device-client';
+import { askOffscreen, OnDeviceChatModel, onSpeech } from '@/lib/on-device-client';
 import { installedSpeechPack, isPackInstalled, PICTURE_READER, VOICE_PACK } from '@/lib/packs';
 import { translateLocally } from '@/lib/local-translator-host';
-import { createChatModel, createTranslator, describeNetworkError } from '@/lib/providers';
 import { sharingStatus, startSharingWords, syncSharedWords } from '@/lib/shared-words';
 import { speak } from '@/lib/speech';
 import { syncServerRules } from '@/lib/server-rules';
@@ -26,22 +26,16 @@ export default defineBackground(() => {
   const listeningTab = () => askOffscreen<number | null>({ type: 'asr-status' });
   /** Any tab without `tabId`. Not one that is still on `video`. */
   const stopListening = (tabId?: number, video?: string | null) => void askOffscreen({ type: 'asr-stop', tabId, video }).catch(() => {});
-  const dictionary = new WiktionaryDictionary();
-  // Best effort: the browser may stop this worker when idle, which clears the cache.
-  const cache = new LruCache<string, Promise<unknown>>(1000);
-
-  /** `characters`: how much text the answer costs, where a page's own subtitles are sent without a click. */
-  function cached<T>(key: string, load: () => Promise<T>, characters?: number): Promise<T> {
-    const hit = cache.get(key) as Promise<T> | undefined;
-    if (hit) return hit;
-    if (characters !== undefined) spend(characters);
-    const pending = load().catch((error: unknown) => {
-      cache.delete(key); // don't cache failures
-      throw describeNetworkError(error);
-    });
-    cache.set(key, pending);
-    return pending;
-  }
+  /** Kept for the worker's lifetime: it reuses sessions between requests. */
+  const builtInModel = new BrowserLanguageModel();
+  const ai = createAi({
+    builtInModel: () => builtInModel,
+    onDeviceModel: (id) => new OnDeviceChatModel(id),
+    // The browser's own network errors say nothing about what to do.
+    isUnreachable: (error) => error instanceof TypeError && /fetch|network/i.test(error.message),
+    unreachableAdvice: 'Glossa couldn’t reach the server. Check the URL in settings and that the server is running, then save settings again to grant access.',
+    spend,
+  });
 
   void sealStoredSecrets();
   void getSettings().then(syncServerRules);
@@ -83,92 +77,12 @@ export default defineBackground(() => {
   }
 
   handleMessages({
-    async translate(request) {
+    ...ai.handlers,
+    async aiModels(request) {
+      // The address may not be saved yet.
       const settings = await getSettings();
-      // AI models and DeepL also read the surrounding lines, so the same word can translate differently.
-      const usesContext = settings.translator === 'ai' || settings.translator === 'deepl';
-      const context = usesContext ? `|${JSON.stringify([request.sentence ?? '', request.context ?? null])}` : '';
-      const aiModel = settings.ai.provider === 'on-device' ? settings.ai.onDeviceModel : settings.ai.model;
-      const key = `t|${settings.translator}|${settings.ai.provider}:${aiModel}|${request.from}>${request.to}|${request.text}${context}`;
-      return cached(key, async () => (await createTranslator()).translate(request), request.text.length);
-    },
-
-    async translateLines(request) {
-      const [model, settings] = await Promise.all([createChatModel(), getSettings()]);
-      if (!model) throw new Error('Choose an AI provider in Glossa’s settings to translate with AI.');
-      const aiModel = settings.ai.provider === 'on-device' ? settings.ai.onDeviceModel : settings.ai.model;
-      return cached(`tl|${settings.ai.provider}:${aiModel}|${JSON.stringify(request)}`, () => new LlmTranslator(model).translateLines(request), request.lines.join('').length);
-    },
-
-    lookup({ word, lang, to }) {
-      // A failed fetch is a TypeError; Wiktionary has no URL in settings, so the generic advice doesn't fit.
-      const load = () =>
-        dictionary.lookup(word, lang, to).catch((error: unknown) => {
-          throw error instanceof TypeError ? new Error('Glossa couldn’t reach Wiktionary. Check your connection.') : error;
-        });
-      return cached(`d|${lang}>${to}|${word}`, load);
-    },
-
-    // On request only: it sends the word to the viewer's AI model, for what Wiktionary lacks.
-    async lookupAi({ word, lang }) {
-      const [model, settings] = await Promise.all([createChatModel(), getSettings()]);
-      if (!model) throw new Error('Choose an AI provider in Glossa’s settings.');
-      const key = `da|${model.name}|${settings.nativeLanguage}|${lang}|${word}`;
-      return cached(key, () => new LlmDictionary(model).lookup(word, lang, settings.nativeLanguage), word.length);
-    },
-
-    async askVideo(request) {
-      const [model, settings] = await Promise.all([createChatModel(), getSettings()]);
-      if (!model) throw new Error('Choose an AI model in Glossa’s settings to ask questions.');
-      const asked = { ...request, answerIn: settings.nativeLanguage };
-      return askVideo(model, asked, answerRoom(settings.ai)).catch((error: unknown) => Promise.reject(describeNetworkError(error)));
-    },
-    async explain(request) {
-      const model = await createChatModel();
-      if (!model) throw new Error('Choose an AI provider in Glossa’s settings to get explanations.');
-      const key = `e|${model.name}|${JSON.stringify(request)}`;
-      return cached(key, () => new LlmExplainer(model).explain(request), JSON.stringify(request).length);
-    },
-
-    async gloss(request) {
-      const [model, settings] = await Promise.all([createChatModel(), getSettings()]);
-      if (!model) throw new Error('Choose an AI provider in Glossa’s settings.');
-      const aiModel = settings.ai.provider === 'on-device' ? settings.ai.onDeviceModel : settings.ai.model;
-      const key = `g|${settings.ai.provider}:${aiModel}|${request.from}>${request.to}|${JSON.stringify([request.before ?? '', request.chunks])}`;
-      return cached(key, () => new LlmGlosser(model).gloss(request), request.chunks.join('').length);
-    },
-
-    async testAi() {
-      const [model, settings] = await Promise.all([createChatModel(), getSettings()]);
-      if (!model) throw new Error('No AI provider selected.');
-      return new LlmExplainer(model)
-        .explain({
-          kind: 'word',
-          word: 'amigos',
-          sentence: '¡Hola, amigos!',
-          lang: 'es',
-          explainIn: settings.nativeLanguage,
-        })
-        .catch((error: unknown) => Promise.reject(describeNetworkError(error)));
-    },
-
-    async aiModels({ baseUrl, apiKey }) {
-      try {
-        // The address may not be saved yet.
-        const settings = await getSettings();
-        await syncServerRules({ ...settings, ai: { ...settings.ai, provider: 'openai-compatible', baseUrl } });
-        return { state: 'found', names: await listOpenAIModels({ baseUrl, apiKey }) };
-      } catch (error) {
-        return { state: 'failed', status: error instanceof ProviderError ? error.status : undefined };
-      }
-    },
-
-    async testTranslator() {
-      const settings = await getSettings();
-      const translator = await createTranslator();
-      return translator
-        .translate({ text: 'Where is the library?', from: 'en', to: settings.nativeLanguage })
-        .catch((error: unknown) => Promise.reject(describeNetworkError(error)));
+      await syncServerRules({ ...settings, ai: { ...settings.ai, provider: 'openai-compatible', baseUrl: request.baseUrl } }).catch(() => {});
+      return ai.handlers.aiModels(request);
     },
 
     async changeWords(change) {
@@ -188,7 +102,7 @@ export default defineBackground(() => {
       import.meta.env.FIREFOX ? translatorStatus(from, to) : { availability: 'unavailable', missingBytes: 0 },
     async translatorTranslate(request) {
       if (!import.meta.env.FIREFOX) throw new Error('Glossa’s own translator needs Firefox.');
-      return cached(`l|${request.from}>${request.to}|${JSON.stringify([request.text, request.sentence])}`, () => translateLocally(request), request.text.length);
+      return ai.cached(`l|${request.from}>${request.to}|${JSON.stringify([request.text, request.sentence])}`, () => translateLocally(request), request.text.length);
     },
 
     async font({ name }) {
@@ -218,7 +132,7 @@ export default defineBackground(() => {
       return askOffscreen({ type: 'read-picture', image, all });
     },
     readings: async ({ text, lang }) =>
-      baseLanguage(lang) === 'zh' ? chineseReadings(text) : cached(`r|${text}`, () => askOffscreen({ type: 'readings', text })),
+      baseLanguage(lang) === 'zh' ? chineseReadings(text) : ai.cached(`r|${text}`, () => askOffscreen({ type: 'readings', text })),
 
     keepVoice: async () => null,
 
