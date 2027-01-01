@@ -8,6 +8,7 @@ import {
   learnerDelayTarget,
   parseTextSubtitles,
   parseYouTubeJson3,
+  toBase64,
   WebmDemuxer,
   type Cue,
   type SubtitleTrack,
@@ -15,7 +16,7 @@ import {
 import { errorMessage, PICTURE_KEY, SubtitleController, TRANSCRIPT_KEY } from '@/components/overlay/controller';
 import { sendMessage } from '@/lib/messages';
 import type { TrackOption } from '@/components/overlay/state';
-import { toBase64, type AheadAudio } from '@/lib/asr';
+import type { AheadAudio } from '@/lib/asr';
 import {
   FROM_PAGE,
   TO_PAGE,

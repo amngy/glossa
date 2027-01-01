@@ -15,7 +15,7 @@ mod setup;
 pub mod speakers;
 
 pub use graphics::{run_helper, spawn_helper, HELPER};
-pub use setup::{fetch_file, graphics, pause, unpack, Graphics};
+pub use setup::{fetch_file, fetch_missing, graphics, missing_bytes, pause, Download, Graphics};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::path::Path;
@@ -196,11 +196,11 @@ pub fn speech_status(app: AppHandle, state: State<'_, Speech>) -> Result<Status,
         listening: state.listening(),
         downloading: *state.downloading.lock().unwrap(),
         ready: demo().is_some() || files.ready(),
-        missing_bytes: if demo().is_some() { 0 } else { files.missing_bytes(graphics) },
-        second_missing_bytes: files.second_missing(),
-        japanese_missing_bytes: files.japanese_missing(),
-        cleaner_missing_bytes: files.cleaner_missing(),
-        speakers_missing_bytes: files.speakers_missing(),
+        missing_bytes: if demo().is_some() { 0 } else { files.missing(setup::Part::Speech) },
+        second_missing_bytes: files.missing(setup::Part::Second),
+        japanese_missing_bytes: files.missing(setup::Part::Japanese),
+        cleaner_missing_bytes: files.missing(setup::Part::Cleaner),
+        speakers_missing_bytes: files.missing(setup::Part::Speakers),
         graphics: graphics.clone(),
         running: state.running.lock().unwrap().clone(),
         graphics_problem: verdicts(&files).and_then(|verdicts| verdicts.get().problem),
@@ -231,13 +231,7 @@ pub async fn speech_download(app: AppHandle, state: State<'_, Speech>, part: set
         }
     };
     let result = match files(&app) {
-        Ok(files) => match part {
-            setup::Part::Speech => files.fetch(setup::graphics(), &state.cancel_download, report).await,
-            setup::Part::Second => files.fetch_second(&state.cancel_download, report).await,
-            setup::Part::Japanese => files.fetch_japanese(&state.cancel_download, report).await,
-            setup::Part::Cleaner => files.fetch_cleaner(&state.cancel_download, report).await,
-            setup::Part::Speakers => files.fetch_speakers(&state.cancel_download, report).await,
-        },
+        Ok(files) => files.fetch(part, setup::graphics(), &state.cancel_download, report).await,
         Err(error) => Err(error),
     };
     *state.downloading.lock().unwrap() = None;
@@ -483,7 +477,7 @@ fn listen(app: &AppHandle, language: &str, source: &str, processor: bool, second
     let loaded = loaded.as_mut().expect("loaded above");
     eprintln!("Recognising speech on the {}.", loaded.on);
     let mut passes: Option<Arc<dyn parakeet::Passes>> = None;
-    if second && parakeet::knows(language) && files.second_missing() == 0 {
+    if second && parakeet::knows(language) && files.missing(setup::Part::Second) == 0 {
         if loaded.second.is_none() {
             emit(app, json!({ "kind": "loading", "message": "Loading the second speech model…" }));
         }
@@ -496,7 +490,7 @@ fn listen(app: &AppHandle, language: &str, source: &str, processor: bool, second
         // It takes a gigabyte.
         loaded.second = None;
     }
-    if second && haas::knows(language) && files.japanese_missing() == 0 {
+    if second && haas::knows(language) && files.missing(setup::Part::Japanese) == 0 {
         // Its process may have ended.
         loaded.japanese = loaded.japanese.take().filter(|japanese| japanese.works());
         if loaded.japanese.is_none() {
@@ -511,7 +505,7 @@ fn listen(app: &AppHandle, language: &str, source: &str, processor: bool, second
         loaded.japanese = None;
     }
     let mut voices: Option<Arc<dyn speakers::Speakers>> = None;
-    if speakers && loaded.on_graphics && loaded.wanted == setup::Engine::Cuda && files.speakers_missing() == 0 {
+    if speakers && loaded.on_graphics && loaded.wanted == setup::Engine::Cuda && files.missing(setup::Part::Speakers) == 0 {
         match load_speakers(&files, loaded) {
             Ok(model) => voices = Some(Arc::new(speakers::Worker::new(model))),
             Err(error) => eprintln!("Speakers aren't told apart: {error}"),
@@ -520,7 +514,7 @@ fn listen(app: &AppHandle, language: &str, source: &str, processor: bool, second
         loaded.speakers = None;
     }
     let mut cleaning = None;
-    if cleaner && files.cleaner_missing() == 0 {
+    if cleaner && files.missing(setup::Part::Cleaner) == 0 {
         match clean::load(&files.cleaner()) {
             Ok(cleaner) => cleaning = Some(cleaner),
             Err(error) => eprintln!("The sound isn't cleaned: {error}"),
@@ -617,8 +611,8 @@ mod tests {
         let files = setup::Files(std::env::var("GLOSSA_TEST_DIR").unwrap().into());
         // Every engine, so the graphics card's falling back to the processor is covered.
         for graphics in [setup::Graphics::Nvidia, setup::Graphics::Other { name: String::new(), pc: String::new() }] {
-            tauri::async_runtime::block_on(files.fetch(&graphics, &AtomicBool::new(false), |_, _| {})).unwrap();
-            assert_eq!(files.missing_bytes(&graphics), 0);
+            tauri::async_runtime::block_on(files.fetch(setup::Part::Speech, &graphics, &AtomicBool::new(false), |_, _| {})).unwrap();
+            assert_eq!(files.missing_bytes(setup::Part::Speech, &graphics), 0);
         }
         let wav = std::fs::read(std::env::var("GLOSSA_TEST_WAV").unwrap()).unwrap();
         let data = wav.windows(4).position(|w| w == b"data").unwrap() + 8;
@@ -672,8 +666,8 @@ mod tests {
     #[ignore = "downloads about 1.5 GB"]
     fn switching_frees_the_memory() {
         let files = setup::Files(std::env::var("GLOSSA_TEST_DIR").unwrap().into());
-        tauri::async_runtime::block_on(files.fetch(&setup::Graphics::Nvidia, &AtomicBool::new(false), |_, _| {})).unwrap();
-        tauri::async_runtime::block_on(files.fetch_second(&AtomicBool::new(false), |_, _| {})).unwrap();
+        tauri::async_runtime::block_on(files.fetch(setup::Part::Speech, &setup::Graphics::Nvidia, &AtomicBool::new(false), |_, _| {})).unwrap();
+        tauri::async_runtime::block_on(files.fetch(setup::Part::Second, &setup::Graphics::None, &AtomicBool::new(false), |_, _| {})).unwrap();
         // Of this process and its helpers, in MB.
         let reserved = |when: &str| -> f32 {
             let name = std::env::current_exe().unwrap().file_stem().unwrap().to_string_lossy().into_owned();
@@ -734,19 +728,19 @@ mod tests {
         let files = setup::Files(var("GLOSSA_TEST_DIR").into());
         let engine = if var("GLOSSA_TEST_PROCESSOR") == "1" { setup::Engine::Cpu } else { setup::Engine::Cuda };
         let graphics = if engine == setup::Engine::Cpu { setup::Graphics::None } else { setup::Graphics::Nvidia };
-        tauri::async_runtime::block_on(files.fetch(&graphics, &AtomicBool::new(false), |_, _| {})).unwrap();
+        tauri::async_runtime::block_on(files.fetch(setup::Part::Speech, &graphics, &AtomicBool::new(false), |_, _| {})).unwrap();
         let mut loaded = load_engine(&files, engine).unwrap();
         type Listen = Arc<dyn Fn(&[f32]) -> Result<Vec<parakeet::Word>, String> + Send + Sync>;
         let second: Option<Listen> = if var("GLOSSA_TEST_SECOND") == "0" {
             None
         } else if haas::knows(&var("GLOSSA_TEST_LANGUAGE")) {
-            tauri::async_runtime::block_on(files.fetch_japanese(&AtomicBool::new(false), |_, _| {})).unwrap();
-            assert_eq!(files.japanese_missing(), 0);
+            tauri::async_runtime::block_on(files.fetch(setup::Part::Japanese, &setup::Graphics::None, &AtomicBool::new(false), |_, _| {})).unwrap();
+            assert_eq!(files.missing(setup::Part::Japanese), 0);
             let model = haas::tests::real(&files.japanese_library(), &files.japanese_model(), engine == setup::Engine::Cuda).unwrap();
             println!("the second model runs on: {}", model.device());
             Some(Arc::new(move |sound: &[f32]| model.listen(sound)))
         } else {
-            tauri::async_runtime::block_on(files.fetch_second(&AtomicBool::new(false), |_, _| {})).unwrap();
+            tauri::async_runtime::block_on(files.fetch(setup::Part::Second, &setup::Graphics::None, &AtomicBool::new(false), |_, _| {})).unwrap();
             let model = load_second(&files, &mut loaded).unwrap();
             Some(Arc::new(move |sound: &[f32]| model.listen(sound)))
         };

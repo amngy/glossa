@@ -5,6 +5,7 @@ import type { AsrEvent } from '@/lib/asr';
 import { getSettings } from '@/lib/settings';
 import type { HistoryChange } from './history';
 import type { MediaControls, MediaState } from './player';
+import type { Progress } from './download';
 
 /** Calls into the Rust side (src-tauri/src). */
 
@@ -85,8 +86,8 @@ export const deleteSpeech = () => invoke<void>('speech_delete');
 /** Has the next start try the AMD or Intel graphics again. */
 export const retryGraphics = () => invoke<void>('speech_retry_graphics');
 export const cancelSpeechDownload = () => invoke<void>('speech_cancel_download');
-export const onSpeechProgress = (listener: (progress: { done: number; total: number }) => void) =>
-  listen<{ done: number; total: number }>('speech-progress', (event) => listener(event.payload));
+export const onSpeechProgress = (listener: (progress: Progress) => void) =>
+  listen<Progress>('speech-progress', (event) => listener(event.payload));
 
 /** Listens to the PC's sound in the language chosen in Settings. Again while listening: starts over with the current choices. */
 export async function startListening(): Promise<void> {

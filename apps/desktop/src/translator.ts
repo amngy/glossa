@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import type { Progress } from './download';
 
 /**
  * The app's own translator (src-tauri/src/translate), put where Chrome has its built-in one, so that the
@@ -28,8 +29,8 @@ const call = <T>(command: string, values?: Record<string, unknown>): Promise<T> 
 export const translatorStatus = (pair: Pair) => call<TranslatorStatus>('translator_status', args(pair));
 export const downloadTranslator = (pair: Pair) => call<void>('translator_download', args(pair));
 export const cancelTranslatorDownload = () => call<void>('translator_cancel_download');
-export const onTranslatorProgress = (listener: (progress: { done: number; total: number }) => void) =>
-  listen<{ done: number; total: number }>('translator-progress', (event) => listener(event.payload));
+export const onTranslatorProgress = (listener: (progress: Progress) => void) =>
+  listen<Progress>('translator-progress', (event) => listener(event.payload));
 
 /** When the viewer last clicked or pressed a key in this window. */
 let lastInput = -Infinity;

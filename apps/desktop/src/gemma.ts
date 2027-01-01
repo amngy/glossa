@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { BrowserTranslator, OpenAICompatibleChatModel, type ChatModel, type TranslationRequest, type Translator } from '@glossa/core';
 import type { Settings } from '@/lib/settings';
+import type { Progress } from './download';
 
 /**
  * Gemma, which the app downloads and runs by itself (src-tauri/src/gemma.rs). In the settings it's the `on-device`
@@ -38,8 +39,8 @@ export const cancelGemmaDownload = () => call<void>('gemma_cancel_download');
 export const deleteGemma = () => call<void>('gemma_delete');
 /** Loads Gemma if it isn't, which takes seconds, and times it. */
 export const connectGemma = () => call<Connection>('gemma_connect');
-export const onGemmaProgress = (listener: (progress: { done: number; total: number }) => void) =>
-  listen<{ done: number; total: number }>('gemma-progress', (event) => listener(event.payload));
+export const onGemmaProgress = (listener: (progress: Progress) => void) =>
+  listen<Progress>('gemma-progress', (event) => listener(event.payload));
 
 const modelAt = ({ url, key }: Connection): ChatModel => new OpenAICompatibleChatModel({ baseUrl: url, apiKey: key, model: 'gemma4:e4b' });
 

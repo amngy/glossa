@@ -1,6 +1,6 @@
 import { browser } from '#imports';
-import { decodePcm, Endpointer, liveGuess, mixToMono, segmentsToCues, VoiceDetector, type SpokenLine } from '@glossa/core';
-import { fromBase64, type AheadAudio, type AsrEvent, type PageAudio, type AsrWorkerReply, type AsrWorkerRequest } from './asr';
+import { decodePcm, Endpointer, fromBase64, liveGuess, mixToMono, segmentsToCues, VoiceDetector, type SpokenLine } from '@glossa/core';
+import type { AheadAudio, AsrEvent, AsrWorkerReply, AsrWorkerRequest, PageAudio } from './asr';
 import { DirectAudioReader, type DirectFrames } from './direct-audio';
 
 /** Whisper's input rate. */

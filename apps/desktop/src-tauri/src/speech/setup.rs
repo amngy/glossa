@@ -11,55 +11,128 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 use tauri_plugin_http::reqwest;
 
-struct Download {
-    url: &'static str,
-    sha256: &'static str,
+/// Something to download once. What it's called in Glossa's folder is fixed, so what's there stays found.
+pub struct Download {
+    /// The file's name or, for an archive, that of the folder it's unpacked into.
+    pub name: &'static str,
+    /// Where in that folder the file is that Glossa opens. Empty for a file that isn't an archive.
+    pub holds: &'static [&'static str],
+    pub url: &'static str,
+    pub sha256: &'static str,
     /// For showing progress; the hash is what's checked.
-    bytes: u64,
+    pub bytes: u64,
 }
 
-const MODEL_FILE: &str = "nemotron-3.5-asr-streaming-0.6b.q8_0.gguf";
+impl Download {
+    /// The file to open. It's there once the download is complete.
+    pub fn path(&self, folder: &Path) -> PathBuf {
+        let mut path = folder.join(self.name);
+        path.extend(self.holds);
+        path
+    }
+
+    fn is_missing(&self, folder: &Path) -> bool {
+        !self.path(folder).is_file()
+    }
+}
+
+/// The bytes still to download. 0 when everything is here.
+pub fn missing_bytes(downloads: &[&Download], folder: &Path) -> u64 {
+    downloads.iter().filter(|download| download.is_missing(folder)).map(|download| download.bytes).sum()
+}
+
+/// Downloads what's missing, one after another. `progress` hears the bytes done and the total.
+pub async fn fetch_missing(downloads: &[&Download], folder: &Path, cancel: &AtomicBool, progress: impl Fn(u64, u64)) -> Result<(), String> {
+    fs::create_dir_all(folder).map_err(|e| format!("Couldn’t create {}: {e}", folder.display()))?;
+    let total = missing_bytes(downloads, folder);
+    let mut before = 0;
+    for download in downloads.iter().filter(|download| download.is_missing(folder)) {
+        let archive = !download.holds.is_empty();
+        let to = if archive { folder.join(format!("{}.zip", download.name)) } else { download.path(folder) };
+        fetch_file(download.url, download.sha256, download.bytes, &to, cancel, |done| progress(before + done, total)).await?;
+        if archive {
+            unpack(&to, folder, download.name)?;
+            if download.is_missing(folder) {
+                return Err("The engine’s archive doesn’t hold what Glossa expects.".into());
+            }
+        }
+        before += download.bytes;
+    }
+    Ok(())
+}
+
 const MODEL: Download = Download {
+    name: "nemotron-3.5-asr-streaming-0.6b.q8_0.gguf",
+    holds: &[],
     url: "https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b/resolve/ea30d66debe3740a08b573244286791d423d6b3e/nemotron-3.5-asr-streaming-0.6b.q8_0.gguf",
     sha256: "3fc991d3badad7277c11030a7519832cddaf2057aafed6d4b25147e953a070b1",
     bytes: 740_000_000,
 };
 
 /// The second model, which the viewer can add (parakeet.rs).
-const SECOND_FILE: &str = "parakeet-tdt-0.6b-v3.q8_0.gguf";
 const SECOND: Download = Download {
+    name: "parakeet-tdt-0.6b-v3.q8_0.gguf",
+    holds: &[],
     url: "https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3/resolve/541d1f99c6b0c3cd0b11a95167540bb8edefd82b/parakeet-tdt-0.6b-v3.q8_0.gguf",
     sha256: "e3880d0aaaaf2c308ea2c35016b2b895c423eb3fda924c1b463d1c19b7f4d32e",
     bytes: 713_975_456,
 };
 
 /// The model that takes music out of the sound, which the viewer can add (clean.rs).
-const CLEANER_FILE: &str = "dpdfnet8.onnx";
 const CLEANER: Download = Download {
+    name: "dpdfnet8.onnx",
+    holds: &[],
     url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/speech-enhancement-models/dpdfnet8.onnx",
     sha256: "2751c1f5a4e849d23a07c675b4c838158b249b42152f10cc318522dd339134f0",
     bytes: 14_623_619,
 };
 
-/// The second model for Japanese, which the viewer can add, and its own engine (haas.rs).
-const JAPANESE_FILE: &str = "Haas-629M-ja-v1.5-Q8_0.gguf";
+/// The second model for Japanese, which the viewer can add, and its own engine (haas.rs), which runs on the processor too.
 const JAPANESE: Download = Download {
+    name: "Haas-629M-ja-v1.5-Q8_0.gguf",
+    holds: &[],
     url: "https://huggingface.co/sakasegawa/Haas-ja-v1.5-GGUF/resolve/ddee7137f2df76c246607664c136d2a29aba30a2/Haas-629M-ja-v1.5-Q8_0.gguf",
     sha256: "33e969d6609e7f511b2bdadbbe32630ce86ec68f179c9d8ee51639d07aea294b",
     bytes: 683_840_800,
 };
-const JAPANESE_ENGINE_NAME: &str = "speech-0.20.3-windows-x64-vulkan";
 const JAPANESE_ENGINE: Download = Download {
+    name: "speech-0.20.3-windows-x64-vulkan",
+    holds: &["speech.dll"],
     url: "https://github.com/nyosegawa/speech.cpp/releases/download/v0.20.3/speech-0.20.3-windows-x64-vulkan.zip",
     sha256: "e4e7c6d9d8e4d136f0dd5227088a5bcbe2f360810c33c42697c047a409d72089",
     bytes: 21_526_457,
 };
 
-const SPEAKERS_FILE: &str = "Nemotron-3-Diarization.q8_0.gguf";
+/// The model that tells speakers apart, which the viewer can add (speakers.rs).
 const SPEAKERS: Download = Download {
+    name: "Nemotron-3-Diarization.q8_0.gguf",
+    holds: &[],
     url: "https://huggingface.co/nvidia/Nemotron-3-Diarization/resolve/52a432672732425e4c19765b9fec9b5810e6f4ba/Nemotron-3-Diarization.q8_0.gguf",
     sha256: "08456d9e22cd9a323c0364d98375f3746d6e68507ebb705cd46438c534c7a3a1",
     bytes: 107_012_128,
+};
+
+const ENGINE_LIBRARY: &[&str] = &["bin", "nemo_speech_asr_c.dll"];
+const CPU: Download = Download {
+    name: "nemo-speech-0.2.0-windows-x86_64-cpu",
+    holds: ENGINE_LIBRARY,
+    url: "https://github.com/NVIDIA/NeMo-Speech.cpp/releases/download/v0.2.0/nemo-speech-0.2.0-windows-x86_64-cpu.zip",
+    sha256: "82c80451086e86194aba9af19f800da77cd66d1c28d993d0efceffd6cdb49bb8",
+    bytes: 5_300_000,
+};
+const CUDA: Download = Download {
+    name: "nemo-speech-0.2.0-windows-x86_64-cuda",
+    holds: ENGINE_LIBRARY,
+    url: "https://github.com/NVIDIA/NeMo-Speech.cpp/releases/download/v0.2.0/nemo-speech-0.2.0-windows-x86_64-cuda.zip",
+    sha256: "9ffe5e842c39a7d3211f3b2c3b3aa1bca8c0b2455d96d961ed5f22ec5108f98d",
+    bytes: 97_400_000,
+};
+const VULKAN: Download = Download {
+    name: "nemo-speech-0.2.0-windows-x86_64-vulkan",
+    holds: ENGINE_LIBRARY,
+    url: "https://github.com/NVIDIA/NeMo-Speech.cpp/releases/download/v0.2.0/nemo-speech-0.2.0-windows-x86_64-vulkan.zip",
+    sha256: "edf15a04ba98740aa0ab75ae4681ac7ad0a488b22b35ce2cbebd10590bb1c1e1",
+    bytes: 19_300_000,
 };
 
 /// What the viewer can download.
@@ -72,6 +145,23 @@ pub enum Part {
     Japanese,
     Cleaner,
     Speakers,
+}
+
+impl Part {
+    fn downloads(self, graphics: &Graphics) -> &'static [&'static Download] {
+        match self {
+            // The processor's engine is always fetched too (5 MB), in case the graphics card's doesn't start.
+            Part::Speech => match graphics {
+                Graphics::None => &[&CPU, &MODEL],
+                Graphics::Nvidia => &[&CPU, &CUDA, &MODEL],
+                Graphics::Other { .. } => &[&CPU, &VULKAN, &MODEL],
+            },
+            Part::Second => &[&SECOND],
+            Part::Japanese => &[&JAPANESE_ENGINE, &JAPANESE],
+            Part::Cleaner => &[&CLEANER],
+            Part::Speakers => &[&SPEAKERS],
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -95,32 +185,16 @@ pub enum Graphics {
 }
 
 impl Engine {
-    pub fn name(self) -> &'static str {
+    fn download(self) -> &'static Download {
         match self {
-            Engine::Cpu => "nemo-speech-0.2.0-windows-x86_64-cpu",
-            Engine::Cuda => "nemo-speech-0.2.0-windows-x86_64-cuda",
-            Engine::Vulkan => "nemo-speech-0.2.0-windows-x86_64-vulkan",
+            Engine::Cpu => &CPU,
+            Engine::Cuda => &CUDA,
+            Engine::Vulkan => &VULKAN,
         }
     }
 
-    fn download(self) -> Download {
-        match self {
-            Engine::Cpu => Download {
-                url: "https://github.com/NVIDIA/NeMo-Speech.cpp/releases/download/v0.2.0/nemo-speech-0.2.0-windows-x86_64-cpu.zip",
-                sha256: "82c80451086e86194aba9af19f800da77cd66d1c28d993d0efceffd6cdb49bb8",
-                bytes: 5_300_000,
-            },
-            Engine::Cuda => Download {
-                url: "https://github.com/NVIDIA/NeMo-Speech.cpp/releases/download/v0.2.0/nemo-speech-0.2.0-windows-x86_64-cuda.zip",
-                sha256: "9ffe5e842c39a7d3211f3b2c3b3aa1bca8c0b2455d96d961ed5f22ec5108f98d",
-                bytes: 97_400_000,
-            },
-            Engine::Vulkan => Download {
-                url: "https://github.com/NVIDIA/NeMo-Speech.cpp/releases/download/v0.2.0/nemo-speech-0.2.0-windows-x86_64-vulkan.zip",
-                sha256: "edf15a04ba98740aa0ab75ae4681ac7ad0a488b22b35ce2cbebd10590bb1c1e1",
-                bytes: 19_300_000,
-            },
-        }
+    pub fn name(self) -> &'static str {
+        self.download().name
     }
 }
 
@@ -130,21 +204,31 @@ pub struct Files(pub PathBuf);
 
 impl Files {
     pub fn library(&self, engine: Engine) -> PathBuf {
-        self.0.join(engine.name()).join("bin").join("nemo_speech_asr_c.dll")
+        engine.download().path(&self.0)
     }
 
     pub fn model(&self) -> PathBuf {
-        self.0.join(MODEL_FILE)
+        MODEL.path(&self.0)
     }
 
-    /// The processor's engine is always fetched too (5 MB), in case the graphics card's doesn't start.
-    fn missing(&self, graphics: &Graphics) -> (Vec<Engine>, bool) {
-        let engines = match graphics {
-            Graphics::None => &[Engine::Cpu][..],
-            Graphics::Nvidia => &[Engine::Cpu, Engine::Cuda],
-            Graphics::Other { .. } => &[Engine::Cpu, Engine::Vulkan],
-        };
-        (engines.iter().copied().filter(|engine| !self.has(*engine)).collect(), !self.model().is_file())
+    pub fn second_model(&self) -> PathBuf {
+        SECOND.path(&self.0)
+    }
+
+    pub fn japanese_model(&self) -> PathBuf {
+        JAPANESE.path(&self.0)
+    }
+
+    pub fn japanese_library(&self) -> PathBuf {
+        JAPANESE_ENGINE.path(&self.0)
+    }
+
+    pub fn cleaner(&self) -> PathBuf {
+        CLEANER.path(&self.0)
+    }
+
+    pub fn speaker_model(&self) -> PathBuf {
+        SPEAKERS.path(&self.0)
     }
 
     pub fn has(&self, engine: Engine) -> bool {
@@ -153,116 +237,22 @@ impl Files {
 
     /// Whether speech can be recognised with what's here, if only on the processor.
     pub fn ready(&self) -> bool {
-        self.missing_bytes(&Graphics::None) == 0
+        self.missing_bytes(Part::Speech, &Graphics::None) == 0
     }
 
-    /// What is still to download, in bytes. 0 when everything is here.
-    pub fn missing_bytes(&self, graphics: &Graphics) -> u64 {
-        let (engines, model) = self.missing(graphics);
-        engines.iter().map(|engine| engine.download().bytes).sum::<u64>() + if model { MODEL.bytes } else { 0 }
+    /// The bytes still to download for a part on this PC. 0 when it's here.
+    pub fn missing(&self, part: Part) -> u64 {
+        self.missing_bytes(part, graphics())
     }
 
-    pub fn second_model(&self) -> PathBuf {
-        self.0.join(SECOND_FILE)
+    /// The same for a PC with these graphics.
+    pub fn missing_bytes(&self, part: Part, graphics: &Graphics) -> u64 {
+        missing_bytes(part.downloads(graphics), &self.0)
     }
 
-    /// The bytes still to download for the second model. 0 when it's here.
-    pub fn second_missing(&self) -> u64 {
-        if self.second_model().is_file() { 0 } else { SECOND.bytes }
-    }
-
-    pub async fn fetch_second(&self, cancel: &AtomicBool, progress: impl Fn(u64, u64)) -> Result<(), String> {
-        if self.second_missing() == 0 {
-            return Ok(());
-        }
-        fetch_file(SECOND.url, SECOND.sha256, SECOND.bytes, &self.second_model(), cancel, |done| progress(done, SECOND.bytes)).await
-    }
-
-    pub fn japanese_model(&self) -> PathBuf {
-        self.0.join(JAPANESE_FILE)
-    }
-
-    /// Runs on the processor too.
-    pub fn japanese_library(&self) -> PathBuf {
-        self.0.join(JAPANESE_ENGINE_NAME).join("speech.dll")
-    }
-
-    /// The bytes still to download for the second model for Japanese. 0 when it's here.
-    pub fn japanese_missing(&self) -> u64 {
-        let engine = if self.japanese_library().is_file() { 0 } else { JAPANESE_ENGINE.bytes };
-        engine + if self.japanese_model().is_file() { 0 } else { JAPANESE.bytes }
-    }
-
-    pub async fn fetch_japanese(&self, cancel: &AtomicBool, progress: impl Fn(u64, u64)) -> Result<(), String> {
-        let total = self.japanese_missing();
-        let mut before = 0;
-        if !self.japanese_library().is_file() {
-            let archive = self.0.join(format!("{JAPANESE_ENGINE_NAME}.zip"));
-            fetch_file(JAPANESE_ENGINE.url, JAPANESE_ENGINE.sha256, JAPANESE_ENGINE.bytes, &archive, cancel, |done| progress(done, total)).await?;
-            unpack(&archive, &self.0, JAPANESE_ENGINE_NAME)?;
-            if !self.japanese_library().is_file() {
-                return Err("The speech engine’s archive doesn’t hold what Glossa expects.".into());
-            }
-            before = JAPANESE_ENGINE.bytes;
-        }
-        if !self.japanese_model().is_file() {
-            fetch_file(JAPANESE.url, JAPANESE.sha256, JAPANESE.bytes, &self.japanese_model(), cancel, |done| progress(before + done, total)).await?;
-        }
-        Ok(())
-    }
-
-    pub fn cleaner(&self) -> PathBuf {
-        self.0.join(CLEANER_FILE)
-    }
-
-    /// The bytes still to download for cleaning the sound. 0 when it's here.
-    pub fn cleaner_missing(&self) -> u64 {
-        if self.cleaner().is_file() { 0 } else { CLEANER.bytes }
-    }
-
-    pub async fn fetch_cleaner(&self, cancel: &AtomicBool, progress: impl Fn(u64, u64)) -> Result<(), String> {
-        if self.cleaner_missing() == 0 {
-            return Ok(());
-        }
-        fetch_file(CLEANER.url, CLEANER.sha256, CLEANER.bytes, &self.cleaner(), cancel, |done| progress(done, CLEANER.bytes)).await
-    }
-
-    pub fn speaker_model(&self) -> PathBuf {
-        self.0.join(SPEAKERS_FILE)
-    }
-
-    /// The bytes still to download for telling speakers apart. 0 when it's here.
-    pub fn speakers_missing(&self) -> u64 {
-        if self.speaker_model().is_file() { 0 } else { SPEAKERS.bytes }
-    }
-
-    pub async fn fetch_speakers(&self, cancel: &AtomicBool, progress: impl Fn(u64, u64)) -> Result<(), String> {
-        if self.speakers_missing() == 0 {
-            return Ok(());
-        }
-        fetch_file(SPEAKERS.url, SPEAKERS.sha256, SPEAKERS.bytes, &self.speaker_model(), cancel, |done| progress(done, SPEAKERS.bytes)).await
-    }
-
-    /// Downloads what's missing. `progress` hears the bytes done and the total.
-    pub async fn fetch(&self, graphics: &Graphics, cancel: &AtomicBool, progress: impl Fn(u64, u64)) -> Result<(), String> {
-        fs::create_dir_all(&self.0).map_err(|e| format!("Couldn’t create {}: {e}", self.0.display()))?;
-        let total = self.missing_bytes(graphics);
-        let (engines, model) = self.missing(graphics);
-        let mut before = 0;
-        for engine in engines {
-            let download = engine.download();
-            let archive = self.0.join(format!("{}.zip", engine.name()));
-            fetch_file(download.url, download.sha256, download.bytes, &archive, cancel, |done| progress(before + done, total)).await?;
-            unpack(&archive, &self.0, engine.name())?;
-            if !self.library(engine).is_file() {
-                return Err("The speech engine’s archive doesn’t hold what Glossa expects.".into());
-            }
-            before += download.bytes;
-        }
-        if model {
-            fetch_file(MODEL.url, MODEL.sha256, MODEL.bytes, &self.model(), cancel, |done| progress(before + done, total)).await?;
-        }
-        Ok(())
+    /// Downloads what's missing of a part for a PC with these graphics. `progress` hears the bytes done and the total.
+    pub async fn fetch(&self, part: Part, graphics: &Graphics, cancel: &AtomicBool, progress: impl Fn(u64, u64)) -> Result<(), String> {
+        fetch_missing(part.downloads(graphics), &self.0, cancel, progress).await
     }
 }
 
@@ -552,6 +542,44 @@ mod tests {
     fn a_download_that_brings_nothing_fails() {
         let url = server(|connection, _| std::mem::forget(connection.try_clone().unwrap()));
         assert!(fetch(&url, "nothing", b"some file").unwrap_err().contains("couldn’t reach 127.0.0.1"));
+    }
+
+    #[test]
+    fn what_is_missing_is_fetched_and_unpacked_once() {
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        zip.start_file("engine-1/bin/engine.dll", zip::write::SimpleFileOptions::default()).unwrap();
+        zip.write_all(b"code").unwrap();
+        let archive = zip.finish().unwrap().into_inner();
+        let asked = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let download = |name: &'static str, holds: &'static [&'static str], content: &[u8]| {
+            let (body, count) = (content.to_vec(), asked.clone());
+            let url = server(move |connection, _| {
+                count.fetch_add(1, Ordering::Relaxed);
+                write!(connection, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()).unwrap();
+                connection.write_all(&body).unwrap();
+            });
+            let sha256: String = Sha256::digest(content).iter().map(|byte| format!("{byte:02x}")).collect();
+            Download { name, holds, url: url.leak(), sha256: sha256.leak(), bytes: content.len() as u64 }
+        };
+        let (engine, model) = (download("engine-1", &["bin", "engine.dll"], &archive), download("model.gguf", &[], b"weights"));
+        let folder = std::env::temp_dir().join(format!("glossa-missing-{}", std::process::id()));
+        let total = archive.len() as u64 + 7;
+        let last = std::cell::Cell::new((0, 0));
+        let fetch = |downloads: &[&Download]| tauri::async_runtime::block_on(fetch_missing(downloads, &folder, &AtomicBool::new(false), |done, of| last.set((done, of))));
+
+        assert_eq!(missing_bytes(&[&engine, &model], &folder), total);
+        fetch(&[&engine, &model]).unwrap();
+        assert_eq!(last.get(), (total, total));
+        assert_eq!(fs::read(folder.join("engine-1").join("bin").join("engine.dll")).unwrap(), b"code");
+        assert_eq!(fs::read(folder.join("model.gguf")).unwrap(), b"weights");
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), 2, "something was left behind");
+        assert_eq!(missing_bytes(&[&engine, &model], &folder), 0);
+        fetch(&[&engine, &model]).unwrap();
+        assert_eq!(asked.load(Ordering::Relaxed), 2);
+
+        let other = download("engine-2", &["engine.dll"], &archive);
+        assert!(fetch(&[&other]).unwrap_err().contains("doesn’t hold what Glossa expects"));
+        fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]
