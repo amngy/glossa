@@ -1,6 +1,5 @@
 import { browser } from '#imports';
 import { useEffect, useState } from 'preact/hooks';
-import { chromeSpeechAvailability, installChromeSpeech } from '@/lib/chrome-speech';
 import { sendMessage } from '@/lib/messages';
 import { installPack, isPackInstalled, PACKS, removePack, type Pack } from '@/lib/packs';
 import { giveBackAccess } from './access';
@@ -55,6 +54,8 @@ export function PackRow({ pack, title, description }: { pack: Pack; title?: stri
   const [refused, setRefused] = useState(false);
   const { download, error } = useDownload(packKey(pack));
   const percent = Math.round((download?.done ?? 0) * 100);
+  // Nothing to offer: only where it's installed already.
+  const hidden = pack.retired && !installed;
 
   const install = () => {
     const { permissions, origins } = packAccess(pack);
@@ -69,10 +70,11 @@ export function PackRow({ pack, title, description }: { pack: Pack; title?: stri
     }
   };
   const remove = (what: Pack) => {
-    if (!confirm(`Remove ${what.name} from this computer? You can install it again later.`)) return;
+    if (!confirm(`Remove ${what.name} from this computer? ${what.retired ? 'Glossa no longer offers it for download.' : 'You can install it again later.'}`)) return;
     void removePack(what).then(() => window.dispatchEvent(new Event(CHANGED)));
   };
 
+  if (hidden) return null;
   return (
     <div class="pack">
       <div>
@@ -119,43 +121,6 @@ export function PackRow({ pack, title, description }: { pack: Pack; title?: stri
         </div>
       )}
       {refused && <p class="error">Nothing was downloaded: Glossa needs your permission to fetch it from {pack.host}.</p>}
-      {error && <p class="error">{error}</p>}
-    </div>
-  );
-}
-
-/** Opt-in switch for Chrome's on-device speech recognition, and the one-time language pack download. */
-export function ChromeSpeechSetup({ enabled, language, onToggle }: { enabled: boolean; language: string; onToggle: (on: boolean) => void }) {
-  const [status, setStatus] = useKept<string | undefined>(`chrome-speech:${language}`, undefined);
-  const key = `chrome-speech:${language}`;
-  const { download, error } = useDownload(key);
-  const busy = !!download;
-  useEffect(() => void chromeSpeechAvailability(language).then(setStatus), [language, busy]);
-
-  const install = () => startDownload(key, () => installChromeSpeech(language));
-
-  return (
-    <div class="pack">
-      <label class="switch">
-        <input type="checkbox" checked={enabled} onChange={(event) => onToggle(event.currentTarget.checked)} />
-        <span>
-          Use Chrome’s built-in speech recognition <span class="muted">(Chrome 139 or newer)</span>
-        </span>
-      </label>
-      <span class="muted small block">
-        Recognises the video’s sound on your device with the engine behind Live Caption. Needs a language pack of about 60 MB, downloaded
-        once from Google when you press the button. Glossa never uses Chrome’s cloud recognizer: if the pack is missing, it stops.
-      </span>
-      {enabled && !language && <p class="muted small">Choose the language spoken in the videos above first.</p>}
-      {enabled && language && status === 'unavailable' && <p class="muted small">Not available for this language or browser.</p>}
-      {enabled && language && status === 'available' && <span class="ok">Language pack installed.</span>}
-      {enabled && language && (status === 'downloadable' || status === 'downloading') && (
-        <div class="row">
-          <button class="button" disabled={busy} onClick={install}>
-            {busy ? 'Downloading…' : 'Download the language pack (about 60 MB, from Google)'}
-          </button>
-        </div>
-      )}
       {error && <p class="error">{error}</p>}
     </div>
   );

@@ -48,8 +48,6 @@ export interface Settings {
   waitForLines: boolean;
   /** Seconds to sit behind the live edge when transcribing a live stream with look-ahead, so there is audio to read ahead. 0: off. */
   liveDelay: number;
-  /** Recognise speech with Chrome's on-device engine instead of a speech pack. Off until the viewer opts in. */
-  chromeSpeech: boolean;
   translator: TranslatorChoice;
   libreTranslateUrl: string;
   ai: {
@@ -141,7 +139,6 @@ export const DEFAULT_SETTINGS: Settings = {
   autoTranscribe: false,
   waitForLines: true,
   liveDelay: 0,
-  chromeSpeech: false,
   translator: 'browser',
   libreTranslateUrl: 'http://localhost:5000',
   ai: { provider: 'none', model: '', baseUrl: 'http://localhost:11434/v1', onDeviceModel: DEFAULT_ON_DEVICE_MODEL },

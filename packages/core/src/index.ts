@@ -41,7 +41,7 @@ export {
   type SpokenLine,
   type Utterance,
 } from './asr/transcribe';
-export { LongLine, splitCue, splitLine } from './asr/long-lines';
+export { splitCue, splitLine } from './asr/long-lines';
 export { loopingRound, quietestSplit, withoutLoops } from './asr/loops';
 export { withoutWeights } from './asr/onnx-weights';
 export { SentenceEnds } from './asr/sentence-end';
@@ -53,7 +53,6 @@ export { ReadinessGate, type ReadinessAction, type ReadinessOptions } from './as
 export { isWebmInit, WebmDemuxer, type WebmFrame, type WebmTrack } from './asr/webm';
 export { isMp4Init, Mp4Demuxer, type Mp4Frame, type Mp4Track } from './asr/mp4';
 export { mp4AudioIndex, readTopBox, sampleAt, sampleRanges, type Mp4AudioIndex, type Mp4AudioResult, type Mp4TopBox } from './asr/mp4-file';
-export { localSpeechTag, speechPhrases, spokenText, startLocalOnly, videoTitle, type LocalRecognizer } from './asr/local-speech';
 
 export { decodePcm, encodePcm } from './asr/pcm';
 export { fromBase64, toBase64 } from './base64';

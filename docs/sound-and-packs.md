@@ -93,8 +93,7 @@ tells. A slow computer is offered the small speech pack. What it finds isn't sen
 | Language detection | 23 MB | Hugging Face | Hearing which language is spoken |
 | Speech recognition (European languages) | 630 MB | GitHub | Most European languages |
 | Speech recognition (Japanese) | 656 MB | Hugging Face | Japanese |
-| Speech recognition (tiny) | 44 MB | Hugging Face | Nearly all languages |
-| Speech recognition (base) | 80 MB | Hugging Face | The same, more accurate |
+| Speech recognition (base) | 80 MB | Hugging Face | Nearly all languages |
 | Extra voice | 207 MB | Hugging Face | Hearing words, if your system has no voice for the language (not Chinese) |
 
 Your system's own voices are used first. On Windows, add one under **Settings → Time & language → Speech → Add
@@ -112,7 +111,8 @@ based on NVIDIA's [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-
 ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); Glossa's change: split and quantized to 8 bit; the
 export already suppresses the unknown-word mark, rounds the weights and leaves out the voice detection). The
 Japanese pack is NVIDIA's [Parakeet TDT-CTC 0.6B Japanese](https://huggingface.co/nvidia/parakeet-tdt_ctc-0.6b-ja)
-(CC BY 4.0), converted by the [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) project. The tiny and base packs are OpenAI's Whisper.
+(CC BY 4.0), converted by the [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) project. The base pack is OpenAI's Whisper, and so is the tiny pack that
+Glossa up to 0.8 offered, which keeps working where it's installed.
 Language detection is [SpeechBrain's model](https://huggingface.co/speechbrain/lang-id-voxlingua107-ecapa) for 107
 languages (Apache 2.0), in an
 [8-bit ONNX copy](https://huggingface.co/jiangzhuo9357/lang-id-voxlingua107-ecapa-onnx-int8).

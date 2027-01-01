@@ -22,10 +22,10 @@ export type AudioSource =
 
 export type AsrRequest =
   /**
-   * `pack` is a speech pack id or CHROME_SPEECH. Empty: the session looks for one itself, and offers a download if
-   * there is none. Empty `language`: it's found by listening; one that is `unwanted` isn't transcribed. `phrases` bias Chrome's recognizer (the video title, saved words).
+   * `pack` is a speech pack id. Empty: the session looks for one itself, and offers a download if
+   * there is none. Empty `language`: it's found by listening; one that is `unwanted` isn't transcribed.
    */
-  | { type: 'asr-start'; tabId: number; source: AudioSource; language: string; pack: string; unwanted?: string; phrases?: string[]; /** The YouTube video in the tab. */ video?: string | null }
+  | { type: 'asr-start'; tabId: number; source: AudioSource; language: string; pack: string; unwanted?: string; /** The YouTube video in the tab. */ video?: string | null }
   /** `tabId`: only if that tab is listened to. `video`: not if it's still on this YouTube video. */
   | { type: 'asr-stop'; tabId?: number; video?: string | null }
   /** The viewer says which language is spoken: recognition starts over in it. */

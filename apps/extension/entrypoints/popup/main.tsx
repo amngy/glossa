@@ -149,27 +149,24 @@ function Transcribe({ tab, settings, spoken }: { tab: Browser.tabs.Tab; settings
       setPack(installed ?? null);
     })();
     return () => void (current = false);
-  }, [language, settings.chromeSpeech]);
+  }, [language]);
 
   if (tabId === undefined || pack === undefined || directSrc === undefined) return null;
 
-  const ready = language ? settings.chromeSpeech || !!pack : finds;
-  const aheadReady = ahead && (!!pack || (finds && !settings.chromeSpeech));
+  const ready = language ? !!pack : finds;
+  const aheadReady = ahead && (!!pack || finds);
 
   if (!ready && !language) {
     return (
       <section class="popup-page">
         {!needsSpokenLanguage(tab.url) && <SpokenLanguageField {...spoken} />}
         <p class="popup-hint muted">
-          {settings.chromeSpeech
-            ? 'No subtitles? Glossa can write them from the video’s sound. Chrome’s own speech recognition has to be told the language first.'
-            : `No subtitles? Glossa can write them from the video’s sound, on this device. Hearing which language is spoken takes a small download (${Math.round(LANGUAGE_FINDER.sizeMB)} MB), or pick the language here.`}
+          No subtitles? Glossa can write them from the video’s sound, on this device. Hearing which language is spoken takes a
+          small download ({Math.round(LANGUAGE_FINDER.sizeMB)} MB), or pick the language here.
         </p>
-        {!settings.chromeSpeech && (
-          <button class="button popup-wide" onClick={() => void browser.tabs.create({ url: `${browser.runtime.getURL('/options.html')}#get` })}>
-            Get it in Settings
-          </button>
-        )}
+        <button class="button popup-wide" onClick={() => void browser.tabs.create({ url: `${browser.runtime.getURL('/options.html')}#get` })}>
+          Get it in Settings
+        </button>
       </section>
     );
   }
