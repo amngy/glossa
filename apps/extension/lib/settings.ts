@@ -34,7 +34,7 @@ export interface Settings {
   enabled: boolean;
   /** Language that translations and explanations are written in. */
   nativeLanguage: string;
-  /** The language spoken in videos Glossa transcribes; empty until the viewer picks one. */
+  /** The language spoken in videos Glossa transcribes; empty: Glossa finds it by listening (the desktop app needs one). */
   spokenLanguage: string;
   /** Transcribe ahead of the playhead (#44): on YouTube from the audio the player has buffered, elsewhere from a plain video file. Experimental. */
   lookAhead: boolean;

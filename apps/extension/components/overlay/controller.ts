@@ -1,4 +1,4 @@
-import { browser, type ContentScriptContext } from '#imports';
+import { browser, storage, type ContentScriptContext } from '#imports';
 import {
   addTranscribedCues,
   encodePcm,
@@ -14,6 +14,7 @@ import {
   formatWebVtt,
   isBrowserTranslatorSupported,
   languageFromFileName,
+  languageName,
   nextCueChange,
   parseAssSubtitles,
   parseTextSubtitles,
@@ -87,6 +88,11 @@ export function sampleText(cues: Cue[]): string {
     .join('\n');
 }
 
+/** How long a better download is offered while rough lines are already written. */
+const ROUGH_OFFER_MS = 20_000;
+/** Languages whose speech pack the viewer doesn't want to be offered again. */
+const declinedOffers = storage.defineItem<string[]>('local:declinedSpeechOffers', { fallback: [] });
+
 /** Last resort when nothing says which language a track is in; the viewer can correct it. */
 export function fallbackLanguage(): string {
   return baseLanguage(document.documentElement.lang || navigator.language || 'en');
@@ -138,6 +144,10 @@ export abstract class SubtitleController {
   /** Look-ahead (#44): the stretches whose audio is recognised, so playback can wait where the next line isn't. */
   protected readonly recognised = new HeardSpans();
   /** Listening to audio the page's player read ahead (look-ahead), not to tab capture. */
+  /** Finding out the language from such audio. */
+  protected findingAhead = false;
+  /** Glossa found the language of `transcript` and may be wrong, so the viewer can correct it. */
+  private heardLanguage = false;
   protected recognisingAhead = false;
   private readonly readiness = new ReadinessGate();
   private lastPlayhead = { at: -Infinity, time: 0 };
@@ -352,8 +362,11 @@ export abstract class SubtitleController {
 
   /** Shows the recognised lines. */
   protected showTranscript(): void {
-    if (this.transcript) this.setTrack(this.transcript, { trackKey: TRANSCRIPT_KEY, languageGuessed: false });
+    if (this.transcript) this.setTrack(this.transcript, { trackKey: TRANSCRIPT_KEY, languageGuessed: this.heardLanguage });
   }
+
+  /** Called when Glossa listens for the language before it recognises speech. `ahead`: to what the page's player has loaded. */
+  protected onFinding(_ahead: boolean): void {}
 
   /** Called when speech recognition starts, so a site can leave its own tracks alone. */
   protected onTranscriptionStart(): void {}
@@ -409,9 +422,11 @@ export abstract class SubtitleController {
     this.replaying = false;
     this.recognised.clear();
     this.recognisingAhead = false;
+    this.findingAhead = false;
+    this.heardLanguage = false;
     this.stopWaiting();
     this.spokenLine.end();
-    this.store.set({ wordByWord: false });
+    this.store.set({ wordByWord: false, speechOffer: undefined });
   }
 
   /** After the saved transcripts were deleted: forgets this video's lines, and hears again what it had heard. */
@@ -513,8 +528,24 @@ export abstract class SubtitleController {
         this.clock.record(Date.now(), this.store.get().adShowing ? undefined : this.video ? this.time(this.video) : 0, this.video?.playbackRate ?? 1);
         this.store.set({ notice: event.message });
         break;
+      case 'finding':
+        this.findingAhead = event.ahead;
+        this.onFinding(event.ahead);
+        break;
+      case 'offer':
+        void this.offerSpeech(event);
+        break;
+      case 'unsure':
+        // Nobody asked for lines here, so nobody is asked.
+        if (this.startedByItself) this.stopTranscribing('');
+        else this.store.set({ notice: undefined, speechOffer: { language: null } });
+        break;
       case 'listening': {
         this.transcribing = true;
+        this.findingAhead = false;
+        this.heardLanguage = !!event.heard;
+        const { speechOffer } = this.store.get();
+        if (speechOffer && !(speechOffer.language === event.language && speechOffer.rough)) this.store.set({ speechOffer: undefined });
         this.takingLines = true;
         this.recognisingAhead = !!event.ahead;
         // Lines saved or heard earlier for this video stay, if they're in the same language.
@@ -585,6 +616,11 @@ export abstract class SubtitleController {
         break;
       case 'stopped': {
         this.transcribing = false;
+        this.findingAhead = false;
+        this.heardLanguage = false;
+        // It can't start over once nothing listens any more.
+        if (this.store.get().trackKey === TRANSCRIPT_KEY) this.store.set({ languageGuessed: false });
+        this.store.set({ speechOffer: undefined });
         this.startedByItself = false;
         if (event.taken) this.onListeningTaken();
         this.hearing?.abort();
@@ -598,6 +634,42 @@ export abstract class SubtitleController {
         break;
       }
     }
+  }
+
+  /** Offers the speech pack for the language that was heard, unless the viewer said no to it before. */
+  private async offerSpeech({ language, sizeMB, rough, picked }: Extract<AsrEvent, { kind: 'offer' }>): Promise<void> {
+    if (!rough) this.store.set({ notice: undefined });
+    const declined = await declinedOffers.getValue();
+    if (!declined.includes(language)) {
+      const speechOffer = { language, sizeMB, rough, picked };
+      this.store.set({ speechOffer });
+      // Lines are coming already, so it doesn't stay in front of the video.
+      if (rough) this.ctx.setTimeout(() => this.store.get().speechOffer === speechOffer && this.store.set({ speechOffer: undefined }), ROUGH_OFFER_MS);
+    }
+    // Not without a word where the viewer pressed the button.
+    else if (!rough) this.stopTranscribing(this.startedByItself ? '' : `${picked ? '' : `This sounds like ${languageName(language)}. `}Glossa needs a download for ${languageName(language)}, from its settings.`);
+  }
+
+  /** The offer was answered. `never`: it doesn't come again for this language. */
+  closeSpeechOffer(never: boolean): void {
+    const offer = this.store.get().speechOffer;
+    const language = offer?.language;
+    this.store.set({ speechOffer: undefined });
+    // Nothing is written yet, and now nothing will be.
+    if (offer && !offer.rough) this.stopTranscribing('');
+    if (never && language) void declinedOffers.getValue().then((before) => declinedOffers.setValue([...new Set([...before, language])]));
+  }
+
+  /** Opens the download for the language that was heard. */
+  getSpeech(language: string): void {
+    this.closeSpeechOffer(false);
+    void sendMessage('openOptions', { page: `get?from=${language}` }).catch(() => {});
+  }
+
+  /** Corrects the language that Glossa heard: recognition starts over in it. */
+  setSpokenLanguage(language: string): void {
+    this.store.set({ speechOffer: undefined });
+    void sendMessage('asrLanguage', { language }).catch(() => {});
   }
 
   /** Corrects the current track's language. Only offered where `languageGuessed` is set. */
@@ -709,7 +781,7 @@ export abstract class SubtitleController {
     // An ad plays in the same video element, with its own times.
     const ad = this.store.get().adShowing;
     if (this.transcribing && video) this.sampleClock(video, ad);
-    if (this.recognisingAhead && this.transcribing && video && !ad) this.sendPlayhead(this.time(video));
+    if ((this.recognisingAhead || this.findingAhead) && this.transcribing && video && !ad) this.sendPlayhead(this.time(video));
     // Listening resumes a little before the heard part ends, so the recogniser has the start of the next line.
     const replaying = this.transcribing && !!video && (ad || this.heard.covers(this.time(video), REPLAY_MARGIN));
     if (replaying !== this.replaying) {
@@ -795,7 +867,7 @@ export abstract class SubtitleController {
    */
   private restTime(video: HTMLVideoElement | null): number {
     // Playback stops for a line that isn't ready, and goes on, to the frame.
-    if (this.recognisingAhead && this.transcribing) return 0;
+    if ((this.recognisingAhead || this.findingAhead) && this.transcribing) return 0;
     const { track, active, settings } = this.store.get();
     if (!video || video.paused || !active || !settings.enabled || !(track || this.transcribing)) return REST_MS;
     const time = this.time(video);

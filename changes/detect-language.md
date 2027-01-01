@@ -1,0 +1,1 @@
+New: **Glossa hears which language is spoken.** You no longer have to pick it before transcribing a video. It takes a 23 MB download and a few seconds of speech, and offers the download for that language if you don't have it yet. If it's wrong, correct it next to the subtitles. A language you picked before stays picked.

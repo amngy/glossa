@@ -148,7 +148,7 @@ function whisperPack(size: 'tiny' | 'base', revision: string, sizeMB: number, de
   };
 }
 
-const WHISPER_TINY = whisperPack('tiny', 'ff4177021cc41f7db950912b73ea4fdf7d01d8e7', 43.6, 'Turns a video’s sound into subtitles on your device, in nearly every language. Fastest, least accurate.', [
+export const WHISPER_TINY = whisperPack('tiny', 'ff4177021cc41f7db950912b73ea4fdf7d01d8e7', 43.6, 'Turns a video’s sound into subtitles on your device, in nearly every language. Fastest, least accurate.', [
   ['config.json', 2243, '46aeea0a406afbeb563fc8e59ca10609203df4299af6a83f73752fef369efd2d'],
   ['generation_config.json', 3772, 'f5c67e5a4f7102f8cb4d058bc95da276bbc19eeec997267c3bb0f25ef68facd1'],
   ['preprocessor_config.json', 339, 'a6a76d28c93edb273669eb9e0b0636a2bddbb1272c3261e47b7ca6dfdbac1b8d'],
@@ -187,6 +187,27 @@ export const PICTURE_READER: Pack = {
 /** Best first: the first installed one that knows the language is used for speech recognition. */
 export const SPEECH_PACKS: readonly Pack[] = [PARAKEET_EUROPEAN, PARAKEET_V3, PARAKEET_JAPANESE, WHISPER_BASE, WHISPER_TINY];
 
+/** The pack that understands `language` best, installed or not. */
+export const bestSpeechPack = (language: string): Pack => [PARAKEET_EUROPEAN, PARAKEET_JAPANESE].find((pack) => understands(pack, language)) ?? WHISPER_BASE;
+
+/**
+ * Hears which language is spoken: SpeechBrain's ECAPA-TDNN for 107 languages, trained on VoxLingua107, in an 8-bit
+ * ONNX file. On the same clips it was right more often than Whisper base, at a tenth of the work (#261).
+ */
+export const LANGUAGE_FINDER: Pack = {
+  id: 'language-finder',
+  name: 'Language finder',
+  description: 'Hears which language a video is in, on your device, so you don’t have to pick it.',
+  sizeMB: 22.6,
+  host: 'huggingface.co',
+  // A third-party conversion of the model, pinned to a commit.
+  baseUrl: 'https://huggingface.co/jiangzhuo9357/lang-id-voxlingua107-ecapa-onnx-int8/resolve/5088cde9e2fe60759b69ab506a83e78e0f0dacf3/',
+  license: { name: 'Apache-2.0, SpeechBrain', url: 'https://huggingface.co/speechbrain/lang-id-voxlingua107-ecapa' },
+  files: [{ name: 'onnx/model.onnx', bytes: 22553094, sha256: '10fbdd3eaaefb0dbb330ee8355c314b5595a974fee54c02c374b334cc05c1306' }],
+  // Listening to a tab's audio, as for the speech packs.
+  permission: 'tabCapture',
+};
+
 const VOICE_REPO = 'https://huggingface.co/open-world-group/Supertonic-3-ONNX';
 const VOICE_REVISION = '0642207fc25f1a390cde0d7a4536de477d372b4a';
 
@@ -211,7 +232,7 @@ export const VOICE_PACK: Pack = {
   ],
 };
 
-export const PACKS: readonly Pack[] = [JAPANESE_READINGS, ...SPEECH_PACKS, VOICE_PACK, PICTURE_READER];
+export const PACKS: readonly Pack[] = [JAPANESE_READINGS, ...SPEECH_PACKS, LANGUAGE_FINDER, VOICE_PACK, PICTURE_READER];
 
 const withStore = openStore('glossa-packs');
 const keyOf = (pack: Pack, name: string) => `${pack.id}/${name}`;

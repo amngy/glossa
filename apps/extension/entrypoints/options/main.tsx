@@ -37,7 +37,7 @@ const PAGES = [
 type PageId = (typeof PAGES)[number]['id'];
 
 /** The pages' names up to 0.6, which an open video page may still link to. */
-const OLD_PAGES: Record<string, PageId> = { ai: 'translation', packs: 'speech' };
+const OLD_PAGES: Record<string, PageId> = { get: 'speech', ai: 'translation', packs: 'speech' };
 
 /** The hash is a page, maybe with details: `#translation?from=de`. */
 const pageFromHash = (): PageId => {
@@ -210,7 +210,7 @@ function Options() {
           {page === 'translation' && (
             <TranslationAiPage settings={settings} secrets={secrets} change={change} changeSecret={changeSecret} saved={() => saving.current} from={translateFrom} />
           )}
-          {page === 'speech' && <SpeechPage settings={settings} change={change} />}
+          {page === 'speech' && <SpeechPage settings={settings} change={change} heard={translateFrom} />}
           {page === 'words' && <SavedWords />}
           {page === 'sites' && (
             <>

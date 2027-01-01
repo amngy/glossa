@@ -10,16 +10,18 @@ import { loadOverlayFontFor, loadStyleFont } from '@/lib/overlay-font';
 import { onlyFromViewer, OVERLAY_MODE, OVERLAY_NAME } from '@/lib/overlay-root';
 import { getSettings } from '@/lib/settings';
 import { createStore } from '@/lib/store';
-import { PING, WHICH_VIDEO, youTubeVideo } from '@/lib/transcribe';
+import { PING, WHICH_LANGUAGE, WHICH_VIDEO, youTubeVideo } from '@/lib/transcribe';
 import { YouTubeController } from './controller';
 
 export default defineContentScript({
   matches: ['*://www.youtube.com/*', '*://m.youtube.com/*'],
   cssInjectionMode: 'ui',
   async main(ctx) {
+    let controller: YouTubeController | undefined;
     const onPing = (message: unknown, _sender: unknown, sendResponse: (answer: boolean | string | null) => void) => {
       if ((message as Partial<typeof PING> | null)?.glossaPing) sendResponse(true);
       if ((message as Partial<typeof WHICH_VIDEO> | null)?.glossaVideo) sendResponse(youTubeVideo(location.href));
+      if ((message as Partial<typeof WHICH_LANGUAGE> | null)?.glossaLanguage) sendResponse(controller?.captionLanguage() ?? null);
     };
     browser.runtime.onMessage.addListener(onPing);
     ctx.onInvalidated(() => browser.runtime.onMessage.removeListener(onPing));
@@ -33,7 +35,7 @@ export default defineContentScript({
     const store = createStore(initialState(await getSettings()));
     loadOverlayFontFor(store);
     loadStyleFont(store);
-    const controller = new YouTubeController(ctx, store);
+    const shown = (controller = new YouTubeController(ctx, store));
 
     const ui = await createShadowRootUi(ctx, {
       name: OVERLAY_NAME,
@@ -43,20 +45,20 @@ export default defineContentScript({
       append: 'last',
       // The host is positioned over the player by the `:host` rule in host.css.
       onMount(container) {
-        render(<Overlay store={store} controller={controller} />, container);
+        render(<Overlay store={store} controller={shown} />, container);
         return container;
       },
       onRemove(container) {
         if (container) render(null, container);
       },
     });
-    controller.root = onlyFromViewer(ui.shadow);
+    shown.root = onlyFromViewer(ui.shadow);
     ui.shadowHost.dataset.glossa = 'overlay';
     // By itself, WXT would mount it again with the next player.
     ctx.onInvalidated(() => ui.remove());
     // The player element is created and replaced as YouTube navigates.
     ui.autoMount();
 
-    controller.start();
+    shown.start();
   },
 });

@@ -2,7 +2,7 @@ import { browser } from '#imports';
 import { languageName } from '@glossa/core';
 import { useEffect } from 'preact/hooks';
 import { LanguagePicker } from '@/components/LanguagePicker';
-import { PARAKEET_EUROPEAN, PARAKEET_JAPANESE, PARAKEET_V3, PICTURE_READER, SPEECH_PACKS, understands, WHISPER_BASE } from '@/lib/packs';
+import { LANGUAGE_FINDER, PARAKEET_EUROPEAN, PARAKEET_JAPANESE, PARAKEET_V3, PICTURE_READER, SPEECH_PACKS, understands, WHISPER_BASE } from '@/lib/packs';
 import type { Settings } from '@/lib/settings';
 import { clearTranscripts, MAX_TRANSCRIPTS, watchTranscriptCount } from '@/lib/transcript-store';
 import { Field, More, Section, Switch } from './field';
@@ -59,8 +59,9 @@ function PacksFor({ language }: { language: string }) {
   );
 }
 
-export function SpeechPage({ settings, change }: { settings: Settings; change: (patch: Partial<Settings>) => void }) {
-  const language = settings.spokenLanguage;
+/** `heard`: the language of a video that Glossa opened this page for. */
+export function SpeechPage({ settings, change, heard }: { settings: Settings; change: (patch: Partial<Settings>) => void; heard?: string }) {
+  const language = heard || settings.spokenLanguage;
   const best = [PARAKEET_EUROPEAN, PARAKEET_JAPANESE].find((pack) => language && understands(pack, language));
   // The older European pack isn't offered: its row is the one of the pack that replaces it.
   const others = SPEECH_PACKS.filter((pack) => pack !== PARAKEET_V3 && (!language || (pack !== best && pack !== WHISPER_BASE)));
@@ -76,9 +77,16 @@ export function SpeechPage({ settings, change }: { settings: Settings; change: (
       </Section>
       <Section title="Videos without subtitles" intro="Glossa can write the subtitles from the sound, on this computer. It needs one download for the language, and works offline afterwards.">
         <Field label="Language spoken in the videos">
-          <LanguagePicker label="Language spoken in the videos" value={language} onPick={(spokenLanguage) => change({ spokenLanguage })} />
+          <LanguagePicker label="Language spoken in the videos" value={settings.spokenLanguage} onPick={(spokenLanguage) => change({ spokenLanguage })} detect />
         </Field>
-        {language ? <PacksFor language={language} /> : <p class="muted">Choose a language to see what it needs.</p>}
+        {language ? (
+          <PacksFor language={language} />
+        ) : (
+          <>
+            <PackRow pack={LANGUAGE_FINDER} title="To detect the language" description="Listens for a few seconds of speech. When it hears a language that needs a download, the video shows it." />
+            <p class="muted">Or choose a language to see what it needs.</p>
+          </>
+        )}
       </Section>
 
       <More about="Lines ahead of time, word order, other downloads" used={used}>

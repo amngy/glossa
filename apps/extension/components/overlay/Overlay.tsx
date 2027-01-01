@@ -400,6 +400,37 @@ function TranslationFailed({ indexes, state, controller }: { indexes: number[]; 
 }
 
 /** The likely languages, then the others. */
+/** What Glossa heard, when it needs the viewer for more: a download, or the language itself. */
+function SpeechOffer({ offer, small, controller }: { offer: NonNullable<OverlayState['speechOffer']>; /** The player has no room for the sentence. */ small: boolean; controller: SubtitleController }) {
+  const { language } = offer;
+  const name = language && languageName(language);
+  return (
+    <div class="glossa-offer" role="group" aria-label="Glossa’s speech recognition">
+      <strong>{!name ? 'Glossa can’t tell which language this is' : offer.picked ? `${name} needs a download` : `This sounds like ${name}`}</strong>
+      {language && (
+        <>
+          {!small && <span>{offer.rough ? 'These lines are rough. A better download makes far fewer mistakes.' : 'Glossa can write subtitles for it after one download.'}</span>}
+          <button class="glossa-offer-main" onClick={() => controller.getSpeech(language)}>
+            Get {name} speech ({Math.round(offer.sizeMB)} MB)
+          </button>
+        </>
+      )}
+      <select
+        class="glossa-select"
+        aria-label="Spoken language"
+        value=""
+        onChange={(event) => controller.setSpokenLanguage(event.currentTarget.value)}
+      >
+        <option value="">{name ? `Not ${name}?` : 'Pick the language…'}</option>
+        <LanguageOptions current={language ?? ''} />
+      </select>
+      <button class="glossa-offer-later" onClick={() => controller.closeSpeechOffer(true)}>
+        {language ? 'No, thanks' : 'Close'}
+      </button>
+    </div>
+  );
+}
+
 function LanguageOptions({ current }: { current: string }) {
   const options = languageOptions(current);
   const likely = likelyLanguages(current, []);
@@ -566,10 +597,10 @@ function Toolbar({
       {track && state.languageGuessed && (
         <select
           class="glossa-select"
-          title="Language of these subtitles"
-          aria-label="Language of these subtitles"
+          title={state.trackKey === TRANSCRIPT_KEY ? 'Spoken language, as Glossa heard it. Pick another if that’s wrong.' : 'Language of these subtitles'}
+          aria-label={state.trackKey === TRANSCRIPT_KEY ? 'Spoken language' : 'Language of these subtitles'}
           value={track.lang}
-          onChange={(event) => controller.setTrackLanguage(event.currentTarget.value)}
+          onChange={({ currentTarget: { value } }) => (state.trackKey === TRANSCRIPT_KEY ? controller.setSpokenLanguage(value) : controller.setTrackLanguage(value))}
         >
           <LanguageOptions current={track.lang} />
         </select>
@@ -780,9 +811,11 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
         style={inPicture ? { bottom: `clamp(0px, ${root!.height - inPicture.top + 6 + ((state.pictureLift ?? 0) / 100) * root!.height}px, 100% - ${subsHeight}px)` } : { bottom: state.toScreenEdge ? `max(0px, calc(${above} + ${raise}%))` : `calc(${above} + ${raise}%)`, ...edge }}
         // Not for touch: a tap would count as hovering until the next tap somewhere else, and keep the video
         // paused after a word card closes (pause while hovering). Phones show the toolbar while paused instead.
-        onPointerEnter={(event) => event.pointerType !== 'touch' && controller.hoverStart()}
+        // Nor for the offer, which comes up under a pointer left on the video.
+        onPointerOver={({ pointerType, target }) => pointerType !== 'touch' && ((target as Element).closest('.glossa-offer') ? controller.hoverEnd() : controller.hoverStart())}
         onPointerLeave={(event) => event.pointerType !== 'touch' && controller.hoverEnd()}
       >
+        {state.speechOffer && <SpeechOffer offer={state.speechOffer} small={!!root && root.height < 300} controller={controller} />}
         <Toolbar
           state={state}
           controller={controller}

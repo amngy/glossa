@@ -21,10 +21,15 @@ export type AudioSource =
   | { from: 'file'; src: string; cookies?: boolean };
 
 export type AsrRequest =
-  /** `pack` is a speech pack id or CHROME_SPEECH. `phrases` bias Chrome's recognizer (the video title, saved words). */
-  | { type: 'asr-start'; tabId: number; source: AudioSource; language: string; pack: string; phrases?: string[]; /** The YouTube video in the tab. */ video?: string | null }
+  /**
+   * `pack` is a speech pack id or CHROME_SPEECH. Empty: the session looks for one itself, and offers a download if
+   * there is none. Empty `language`: it's found by listening; one that is `unwanted` isn't transcribed. `phrases` bias Chrome's recognizer (the video title, saved words).
+   */
+  | { type: 'asr-start'; tabId: number; source: AudioSource; language: string; pack: string; unwanted?: string; phrases?: string[]; /** The YouTube video in the tab. */ video?: string | null }
   /** `tabId`: only if that tab is listened to. `video`: not if it's still on this YouTube video. */
   | { type: 'asr-stop'; tabId?: number; video?: string | null }
+  /** The viewer says which language is spoken: recognition starts over in it. */
+  | { type: 'asr-language'; tabId?: number; language: string }
   /** Which tab is listened to. */
   | { type: 'asr-status' }
   /** While the viewer replays audio that was already transcribed, or an ad plays, the recogniser gets silence instead. */
@@ -39,8 +44,14 @@ export type AsrEvent =
   | { kind: 'loading'; message: string }
   /** The page should capture its video's sound now and send it as `PageAudio`. */
   | { kind: 'capture' }
-  /** `ahead`: the audio comes from the page's player (look-ahead), not from tab capture. */
-  | { kind: 'listening'; language: string; ahead?: boolean }
+  /** Listening to find out the language first. `ahead` as below. */
+  | { kind: 'finding'; ahead: boolean }
+  /** It listened for long and can't tell: the viewer has to pick. */
+  | { kind: 'unsure' }
+  /** The speech pack for the language isn't installed. `rough`: a small one is, and is used meanwhile. `picked`: the viewer named the language. */
+  | { kind: 'offer'; language: string; sizeMB: number; rough: boolean; picked: boolean }
+  /** `ahead`: the audio comes from the page's player (look-ahead), not from tab capture. `heard`: Glossa found the language. */
+  | { kind: 'listening'; language: string; ahead?: boolean; heard?: boolean }
   | { kind: 'lines'; lines: SpokenLine[] }
   /** Lines already on the video's timeline, from audio read ahead of the playhead. */
   | { kind: 'cues'; cues: Cue[] }
@@ -110,9 +121,12 @@ export function isAheadAudio(message: unknown): message is AheadAudio {
 /** Between the offscreen document and the worker that runs the model. */
 export type AsrWorkerRequest =
   | { type: 'load'; pack: string }
-  | { type: 'transcribe'; id: number; samples: Float32Array; language: string };
+  | { type: 'transcribe'; id: number; samples: Float32Array; language: string }
+  /** For a worker that loaded the language finder. */
+  | { type: 'identify'; id: number; samples: Float32Array };
 
 export type AsrWorkerReply =
   | { type: 'ready' }
   | { type: 'error'; id?: number; message: string }
+  | { type: 'identified'; id: number; output: Float32Array }
   | { type: 'lines'; id: number; chunks: { start: number; end: number | null; text: string }[] };

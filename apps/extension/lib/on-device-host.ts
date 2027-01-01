@@ -60,7 +60,7 @@ function voiceWeights(): Promise<ArrayBuffer> {
   return (voice ??= fetch(new URL('/vad/silero_vad_16k.safetensors', location.href)).then((response) => response.arrayBuffer()));
 }
 
-async function startAsr({ tabId, source, language, pack, phrases, video }: Extract<AsrRequest, { type: 'asr-start' }>, tell: (message: AsrEnvelope) => void): Promise<void> {
+async function startAsr({ tabId, source, language, pack, unwanted, phrases, video }: Extract<AsrRequest, { type: 'asr-start' }>, tell: (message: AsrEnvelope) => void): Promise<void> {
   const mine = ++turn;
   listening = { tabId, video: video ?? null };
   const weights = await voiceWeights();
@@ -73,7 +73,7 @@ async function startAsr({ tabId, source, language, pack, phrases, video }: Extra
   };
   const session = pack === CHROME_SPEECH ? new ChromeSpeechSession(tabId, emit, onEnd) : new AsrSession(tabId, emit, onEnd, weights);
   asr = session;
-  (session instanceof ChromeSpeechSession ? session.start(source, language, phrases) : session.start(source, language, pack)).catch((error: unknown) => {
+  (session instanceof ChromeSpeechSession ? session.start(source, language, phrases) : session.start(source, language, pack, unwanted)).catch((error: unknown) => {
     if (asr !== session) return; // stopped while it was starting
     emit({ kind: 'error', message: errorMessage(error) });
     session.stop();
@@ -104,6 +104,9 @@ export async function runOnDevice(request: OffscreenMessage, tell: (message: Asr
       return null;
     case 'asr-hold':
       if (asr && (request.tabId ?? asr.tabId) === asr.tabId) asr.hold = request.hold;
+      return null;
+    case 'asr-language':
+      if (asr instanceof AsrSession && (request.tabId ?? asr.tabId) === asr.tabId) await asr.pickLanguage(request.language);
       return null;
     case 'asr-status':
       return listening?.tabId ?? null;
