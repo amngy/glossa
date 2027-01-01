@@ -1,7 +1,7 @@
 import { baseLanguage, languageName, parseTtmlSubtitles, type PrimeVideoSubtitle } from '@glossa/core';
 import type { ContentScriptContext } from '#imports';
 import { lateHookHint } from '@/lib/late-hook';
-import { missingLanguagesHint, spokenLanguageFor, watchSpokenLanguage } from '@/lib/spoken-language';
+import { likelySpokenLanguage, missingLanguagesHint, watchSpokenLanguage } from '@/lib/spoken-language';
 import type { Store } from '@/lib/store';
 import type { OverlayState } from '@/components/overlay/state';
 import { PRIME_FROM_PAGE, PRIME_TO_PAGE, type PrimeReplayMessage, type PrimeSubtitlesMessage } from '@/lib/prime-video-bridge';
@@ -31,7 +31,7 @@ export function startPrimeVideo(ctx: ContentScriptContext, controller: VideoCont
     controller.clearSiteFiles();
     const { settings } = store.get();
     const native = baseLanguage(settings.nativeLanguage);
-    const spoken = baseLanguage(await spokenLanguageFor(location.href, settings));
+    const spoken = baseLanguage(await likelySpokenLanguage(location.href, settings));
     if (mine !== run) return;
     // The translation first, so the study line (added last) is the one shown.
     let failed = false;

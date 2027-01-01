@@ -2,12 +2,21 @@ import './language-picker.css';
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { findLanguages, getRecentLanguages, languageOptions, likelyLanguages, rememberLanguages, type LanguageOption } from '@/lib/languages';
 
+const DETECT: LanguageOption = { code: '', label: 'Detect automatically' };
+
 /**
  * A language field you can type in: it lists the likely languages first, then all of them. Follows the
  * ARIA combobox pattern: the focus stays in the field, and `aria-activedescendant` names the marked option.
  * https://www.w3.org/WAI/ARIA/apg/patterns/combobox/
  */
-export function LanguagePicker({ label, value, onPick }: { /** For screen readers. */ label: string; value: string; onPick: (code: string) => void }) {
+export function LanguagePicker({ label, value, onPick, detect = false }: {
+  /** For screen readers. */
+  label: string;
+  value: string;
+  onPick: (code: string) => void;
+  /** Offers to find the language by listening, whose code is empty. */
+  detect?: boolean;
+}) {
   const id = useId();
   const list = useRef<HTMLDivElement>(null);
   /** What was typed, or null while the list is closed. */
@@ -16,9 +25,9 @@ export function LanguagePicker({ label, value, onPick }: { /** For screen reader
   const [recent, setRecent] = useState<string[]>([]);
   const open = query !== null;
 
-  const options = languageOptions(value || undefined);
+  const options = [...(detect ? [DETECT] : []), ...languageOptions(value || undefined)];
   const byCode = new Map(options.map((option) => [option.code, option]));
-  const likely = query ? [] : likelyLanguages(value, recent).flatMap((code) => byCode.get(code) ?? []);
+  const likely = query ? [] : [...(detect ? [''] : []), ...likelyLanguages(value, recent)].flatMap((code) => byCode.get(code) ?? []);
   const groups = query
     ? [{ name: 'Languages found', options: findLanguages(options, query) }]
     : [
@@ -61,7 +70,7 @@ export function LanguagePicker({ label, value, onPick }: { /** For screen reader
     event.stopPropagation();
   };
 
-  const optionId = (option: LanguageOption) => `${id}-${option.code}`;
+  const optionId = (option: LanguageOption) => `${id}-${option.code || 'detect'}`;
   return (
     <div class="language-picker">
       <input

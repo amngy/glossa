@@ -1,9 +1,9 @@
 import { browser, type Browser } from '#imports';
-import { speechPhrases } from '@glossa/core';
+import { baseLanguage, speechPhrases } from '@glossa/core';
 import type { AudioSource } from './asr';
 import { CHROME_SPEECH } from './chrome-speech';
 import { sendMessage, type MessageMap } from './messages';
-import { installedSpeechPack } from './packs';
+import { installedSpeechPack, isPackInstalled, LANGUAGE_FINDER } from './packs';
 import { updateSettings, type Settings } from './settings';
 import { rememberSpokenLanguage } from './spoken-language';
 import { startOnTab } from './video-sites';
@@ -46,6 +46,21 @@ export function youTubeVideo(url: string | undefined): string | null {
 export const PING = { glossaPing: true } as const;
 /** Answered there with `youTubeVideo` of the page's address, which the browser may not tell the background. */
 export const WHICH_VIDEO = { glossaVideo: true } as const;
+
+/** Answered there with the language that YouTube's own captions say is spoken, or null. */
+export const WHICH_LANGUAGE = { glossaLanguage: true } as const;
+
+/** Whether Glossa can find the spoken language by itself: with the finder, for a speech pack (Chrome's engine has to be told). */
+export async function findsLanguage(settings: Settings): Promise<boolean> {
+  return !settings.chromeSpeech && (await isPackInstalled(LANGUAGE_FINDER));
+}
+
+/** The language that YouTube's captions say is spoken in the tab, or empty. Cheaper and surer than listening. */
+export async function captionLanguage(tab: Browser.tabs.Tab): Promise<string> {
+  if (tab.id === undefined || !isYouTube(tab.url)) return '';
+  const answer: unknown = await browser.tabs.sendMessage(tab.id, WHICH_LANGUAGE, { frameId: 0 }).catch(() => null);
+  return typeof answer === 'string' ? answer : '';
+}
 
 /**
  * A YouTube tab that was open while Glossa was installed, updated or reloaded has none of it, and what is sent
@@ -103,7 +118,8 @@ export async function findDirectVideo(tab: Browser.tabs.Tab): Promise<string | n
  * Starts transcribing a tab, starting Glossa's overlay there first if needed. Only right after the viewer
  * clicked Glossa's button or pressed its shortcut: tab capture needs that. Tab capture's permission must
  * already be granted, except on YouTube or with look-ahead. With `directSrc`, access to that file's server must be.
- * The background worker passes its own `asrStart`, since it can't message itself.
+ * The background worker passes its own `asrStart`, since it can't message itself. With an empty `language`, Glossa
+ * finds it: from YouTube's captions, or by listening.
  */
 export async function startTranscribing(
   tab: Browser.tabs.Tab,
@@ -113,15 +129,19 @@ export async function startTranscribing(
   directSrc?: string | null,
 ): Promise<void> {
   const tabId = tab.id!;
-  const pack = (await installedSpeechPack(language))?.id;
-  if (!tab.incognito) void rememberSpokenLanguage(tab.url, language);
-  if (language !== settings.spokenLanguage) void updateSettings({ spokenLanguage: language });
+  // Only what the viewer picked is remembered, not what Glossa finds.
+  if (language && !tab.incognito) void rememberSpokenLanguage(tab.url, language);
+  if (language && settings.spokenLanguage && language !== settings.spokenLanguage) void updateSettings({ spokenLanguage: language });
   if (isYouTube(tab.url)) await ensureOnYouTube(tabId);
-  if (usesLookAhead(tab, settings, directSrc) && pack) {
+  language ||= await captionLanguage(tab);
+  if (!language && !(await findsLanguage(settings))) throw new Error('Pick the language spoken in this video first, in Glossa’s toolbar button.');
+  // Without one, the session looks for it once the language is known, or offers the download.
+  const pack = language ? (await installedSpeechPack(language))?.id : '';
+  if (usesLookAhead(tab, settings, directSrc) && (pack || !settings.chromeSpeech)) {
     if (directSrc) {
       await startOnTab(tabId);
-      await asrStart({ tabId, source: { from: 'file', src: directSrc }, language, pack });
-    } else await asrStart({ tabId, source: { from: 'player' }, language, pack });
+      await asrStart({ tabId, source: { from: 'file', src: directSrc }, language, pack: pack ?? '' });
+    } else await asrStart({ tabId, source: { from: 'player' }, language, pack: pack ?? '' });
     return;
   }
   if (import.meta.env.FIREFOX) {
@@ -145,8 +165,8 @@ export async function startTranscribing(
 
 /**
  * Transcribes a YouTube video that started playing, for `autoTranscribe`. Nobody clicked Glossa, so there's no tab
- * capture: the sound comes from the page, or from what the player has loaded (look-ahead). Says whether anything here
- * can recognise the language.
+ * capture: the sound comes from the page, or from what the player has loaded (look-ahead). An empty `language` is found by
+ * listening. Says whether anything here can recognise the language.
  */
 export async function startByItself(
   { tabId, title }: { tabId: number; title: string },
@@ -154,6 +174,11 @@ export async function startByItself(
   language: string,
   asrStart: (request: MessageMap['asrStart']['request']) => Promise<unknown>,
 ): Promise<boolean> {
+  if (!language) {
+    // Videos in the viewer's own language need no lines.
+    await asrStart({ tabId, source: { from: settings.lookAhead ? 'player' : 'page' }, language, pack: '', unwanted: baseLanguage(settings.nativeLanguage) });
+    return true;
+  }
   const pack = (await installedSpeechPack(language))?.id;
   if (settings.lookAhead && pack) {
     await asrStart({ tabId, source: { from: 'player' }, language, pack });

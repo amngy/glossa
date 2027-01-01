@@ -4,7 +4,7 @@ type ExtensionOnly =
   | 'font' | 'translatorStatus' | 'translatorTranslate'
   | 'onDeviceStatus' | 'onDeviceDownload' | 'onDeviceDelete'
   | 'pictureReady' | 'readPicture' | 'keepVoice'
-  | 'asrStart' | 'asrAuto' | 'asrHold' | 'asrStop' | 'asrStatus' | 'reopenTab';
+  | 'asrStart' | 'asrAuto' | 'asrHold' | 'asrLanguage' | 'asrStop' | 'asrStatus' | 'reopenTab';
 
 /**
  * The desktop app's and the web player's answers to requests that only make sense in a browser extension: those about
@@ -26,6 +26,7 @@ export function extensionOnly(message: string): Pick<MessageHandlers, ExtensionO
     asrStart: unavailable,
     asrAuto: async () => 'off',
     asrHold: async () => null,
+    asrLanguage: async () => null,
     asrStop: async () => null,
     asrStatus: async () => ({ tabId: null }),
     reopenTab: async () => null,

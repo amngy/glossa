@@ -1,6 +1,8 @@
 import { browser } from '#imports';
-import { decodePcm, Endpointer, errorMessage, fromBase64, liveGuess, mixToMono, segmentsToCues, VoiceDetector, type SpokenLine } from '@glossa/core';
+import { decodePcm, Endpointer, errorMessage, fromBase64, languageName, liveGuess, mixToMono, segmentsToCues, VoiceDetector, type SpokenLine } from '@glossa/core';
 import type { AheadAudio, AsrEvent, AsrWorkerReply, AsrWorkerRequest, AudioSource, PageAudio } from './asr';
+import { LanguageListener } from './language-listener';
+import { bestSpeechPack, installedSpeechPack, WHISPER_BASE, WHISPER_TINY } from './packs';
 import { DirectAudioReader, type DirectFrames } from './direct-audio';
 
 /** Whisper's input rate. */
@@ -9,6 +11,8 @@ const SAMPLE_RATE = 16000;
 const MAX_BACKLOG = 4;
 /** Look-ahead audio arrives faster than it plays, so more may wait; none of it is stale yet. */
 const MAX_AHEAD_BACKLOG = 40;
+/** While the language is found and its model loads, what was said meanwhile waits; its lines come late but aren't lost. */
+const MAX_UNSTARTED_BACKLOG = 12;
 /** Decoded audio that doesn't continue the previous chunk within this (seconds) starts a new run, e.g. after a seek. */
 const MAX_GAP = 0.1;
 /** How often (ms) at most the recognised look-ahead spans are reported to the tab. */
@@ -92,8 +96,17 @@ export class AsrSession {
   private roundTook = 0;
   /** Whisper takes as long for a short piece as for a long one. */
   private whisper = false;
+  /** Set while the language is found, and for a while after that, in case it was only an intro's. */
+  private listener: LanguageListener | null = null;
+  /** The language wasn't picked before, so Glossa says what it heard and lets the viewer correct it. */
+  private finding = false;
+  /** Found by listening, nobody needs lines in it: the viewer's own, where Glossa started by itself. */
+  private unwanted: string | undefined;
+  /** Counts changes of the language, so that one still looking for its pack notices a later one. */
+  private change = 0;
   private nextGuess = 0;
   private readsAhead = false;
+  private fromPlayer = false;
   private readonly ahead = new Map<number, AheadStream>();
   /** The video's time with the latest look-ahead audio. */
   private playhead = 0;
@@ -117,20 +130,80 @@ export class AsrSession {
   }
 
   /** Sound that the page sends arrives in `hear` as it plays, and in `feed` when it's read ahead. */
-  async start(source: AudioSource, language: string, pack: string): Promise<void> {
-    this.language = language;
-    this.whisper = pack.startsWith('whisper');
+  async start(source: AudioSource, language: string, pack: string, unwanted?: string): Promise<void> {
+    this.fromPlayer = source.from === 'player';
     this.readsAhead = source.from === 'player' || source.from === 'file';
     if (source.from === 'file') this.readDirect(source.src, source.cookies);
-    this.emit({ kind: 'loading', message: 'Loading the speech model…' });
+    this.emit({ kind: 'loading', message: language ? 'Loading the speech model…' : 'Finding out which language is spoken…' });
     if (source.from === 'tab') await this.capture(source.streamId);
     if (this.stopped) return;
     if (source.from === 'page') this.emit({ kind: 'capture' });
+    if (language) return pack ? this.open(language, pack) : this.setLanguage(language);
 
+    this.finding = true;
+    this.unwanted = unwanted;
+    this.listener = new LanguageListener(unwanted, {
+      onLanguage: (found) => void this.setLanguage(found).catch((error: unknown) => this.fail(errorMessage(error))),
+      onDone: () => this.onListenerDone(),
+      onError: (message) => {
+        // Once lines are being written, they don't need it.
+        if (!this.worker) this.fail(message);
+      },
+    });
+    this.emit({ kind: 'finding', ahead: this.readsAhead });
+  }
+
+  /** The viewer picked the language, which ends the guessing. */
+  async pickLanguage(language: string): Promise<void> {
+    this.listener?.stop();
+    this.listener = null;
+    this.finding = true; // so that the choice stays on screen, and can be changed again
+    await this.setLanguage(language);
+  }
+
+  /** Recognises speech in `language` from now on, with the best pack there is for it. */
+  private async setLanguage(language: string): Promise<void> {
+    const change = ++this.change;
+    if (language === this.unwanted && this.listener) return this.stop();
+    const pack = await installedSpeechPack(language);
+    if (this.stopped || change !== this.change) return;
+    this.close();
+    const best = bestSpeechPack(language);
+    const rough = pack?.id === WHISPER_BASE.id || pack?.id === WHISPER_TINY.id;
+    if (!pack || (this.finding && rough && best !== WHISPER_BASE)) this.emit({ kind: 'offer', language, sizeMB: best.sizeMB, rough });
+    // Without one it goes on listening: the viewer may pick another language, or this was only an intro's.
+    if (pack) this.open(language, pack.id);
+  }
+
+  private onListenerDone(): void {
+    if (this.listener?.gaveUp) this.emit({ kind: 'unsure' });
+    this.listener = null;
+  }
+
+  /** Ends the recogniser for the language before. */
+  private close(): void {
+    if (!this.worker) return;
+    this.worker.terminate();
+    this.worker = null;
+    this.ready = false;
+    this.busy = false;
+    this.waiting.clear();
+  }
+
+  /** Starts the recogniser. */
+  private open(language: string, pack: string): void {
+    this.language = language;
+    this.whisper = pack.startsWith('whisper');
+    this.roundTook = 0;
+    if (this.finding) this.emit({ kind: 'loading', message: `This sounds like ${languageName(language)}. Loading the speech model…` });
+    // The page sends what its player has loaded anew once it hears that the recogniser is ready.
+    if (this.fromPlayer) this.dropAhead();
     const worker = new Worker(browser.runtime.getURL('/asr-worker.js'));
     this.worker = worker;
-    worker.onmessage = (event: MessageEvent<AsrWorkerReply>) => this.onReply(event.data);
-    worker.onerror = (event) => this.fail(`Speech recognition stopped: ${event.message}`);
+    worker.onmessage = (event: MessageEvent<AsrWorkerReply>) => {
+      if (this.worker === worker) this.onReply(event.data);
+    };
+    worker.onerror = (event) => this.worker === worker && this.fail(`Speech recognition stopped: ${event.message}`);
     worker.postMessage({ type: 'load', pack } satisfies AsrWorkerRequest);
   }
 
@@ -163,6 +236,7 @@ export class AsrSession {
       for (const utterance of this.endpointer.push(samples)) {
         this.enqueue({ samples: utterance.samples, startWall: this.wallOf(utterance.start) });
       }
+      this.listener?.look(this.endpointer.unfinished);
       this.guess();
     };
   }
@@ -184,6 +258,7 @@ export class AsrSession {
     }
     this.heard += samples.length;
     cut(this.endpointer.push(this.hold ? new Float32Array(samples.length) : samples));
+    this.listener?.look(this.endpointer.unfinished);
     this.guess();
   }
 
@@ -202,14 +277,17 @@ export class AsrSession {
   /** The video's time, from the tab; speech behind it isn't recognised, and a file is read ahead of it. */
   setPlayhead(time: number, restart = false): void {
     this.playhead = time;
-    if (restart) {
-      // The audio sent next is from elsewhere. Dropping the runs keeps what's still waiting from counting as recognised.
-      this.queue = [];
-      for (const { decoder } of this.ahead.values()) if (decoder.state !== 'closed') decoder.close();
-      this.ahead.clear();
-    }
+    // The audio sent next is from elsewhere.
+    if (restart) this.dropAhead();
     this.direct?.setPlayhead(time);
     this.pump();
+  }
+
+  /** Forgets audio read ahead. Dropping the runs keeps what's still waiting from counting as recognised. */
+  private dropAhead(): void {
+    this.queue = [];
+    for (const { decoder } of this.ahead.values()) if (decoder.state !== 'closed') decoder.close();
+    this.ahead.clear();
   }
 
   /** Reads the audio of the video file at `src` ahead of the playhead, until the session stops. */
@@ -228,7 +306,7 @@ export class AsrSession {
   }
 
   private feedFrames(buffer: number, config: AudioDecoderConfig, frames: { time: number; data: Uint8Array }[]): void {
-    if (this.stopped || !this.readsAhead) return;
+    if (this.stopped || !this.readsAhead || (this.fromPlayer && this.worker && !this.ready)) return;
     let stream = this.ahead.get(buffer);
     if (!stream) {
       const decoder = new AudioDecoder({
@@ -319,6 +397,7 @@ export class AsrSession {
     clearTimeout(this.coverageTimer);
     this.direct?.stop();
     this.worker?.terminate();
+    this.listener?.stop();
     for (const { decoder } of this.ahead.values()) if (decoder.state !== 'closed') decoder.close();
     this.streams?.getTracks().forEach((track) => track.stop());
     for (const context of this.contexts) void context.close();
@@ -336,7 +415,10 @@ export class AsrSession {
   }
 
   private enqueue(utterance: { samples: Float32Array } & Waiting): void {
-    if (this.queue.length >= (this.readsAhead ? MAX_AHEAD_BACKLOG : MAX_BACKLOG)) this.skip();
+    this.listener?.add(utterance.samples);
+    if (this.stopped) return;
+    const most = this.readsAhead ? MAX_AHEAD_BACKLOG : this.ready ? MAX_BACKLOG : MAX_UNSTARTED_BACKLOG;
+    while (this.queue.length >= most) this.skip();
     this.queue.push({ id: this.nextId++, ...utterance });
     this.pump();
   }
@@ -389,9 +471,10 @@ export class AsrSession {
 
   private onReply(reply: AsrWorkerReply): void {
     if (this.stopped) return;
+    if (reply.type === 'identified') return;
     if (reply.type === 'ready') {
       this.ready = true;
-      this.emit({ kind: 'listening', language: this.language, ahead: this.readsAhead });
+      this.emit({ kind: 'listening', language: this.language, ahead: this.readsAhead, heard: this.finding });
       this.pump();
       return;
     }

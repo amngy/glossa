@@ -1,9 +1,10 @@
 import { defineUnlistedScript } from '#imports';
 import { LogitsProcessor, LogitsProcessorList, pipeline, type Tensor } from '@huggingface/transformers';
 import { errorMessage, loopingRound, quietestSplit } from '@glossa/core';
+import { openLanguageFinder } from '@/lib/language-finder-model';
 import type { AsrWorkerReply, AsrWorkerRequest } from '@/lib/asr';
 import { usePacksForModels } from '@/lib/pack-env';
-import { PARAKEET_EUROPEAN, PARAKEET_JAPANESE, PARAKEET_V3 } from '@/lib/packs';
+import { LANGUAGE_FINDER, PARAKEET_EUROPEAN, PARAKEET_JAPANESE, PARAKEET_V3 } from '@/lib/packs';
 import { openParakeet, type Hear } from '@/lib/parakeet';
 
 /**
@@ -57,6 +58,7 @@ export default defineUnlistedScript({
       model: { generation_config: { eos_token_id: number | number[] } };
     };
     /** Whisper wants to know the language; Parakeet hears it. */
+    let finder: ReturnType<typeof openLanguageFinder> | undefined;
     let engine: Promise<Hear | ((samples: Float32Array, language: string) => ReturnType<Hear>)> | undefined;
 
     const fail = (error: unknown, id?: number) =>
@@ -93,6 +95,11 @@ export default defineUnlistedScript({
 
     scope.onmessage = async (event) => {
       const request = event.data;
+      if (request.type === 'load' && request.pack === LANGUAGE_FINDER.id) {
+        finder = openLanguageFinder();
+        finder.then(() => scope.postMessage({ type: 'ready' }), (error: unknown) => fail(error));
+        return;
+      }
       if (request.type === 'load') {
         const parakeet = [PARAKEET_EUROPEAN, PARAKEET_V3, PARAKEET_JAPANESE].find((pack) => pack.id === request.pack);
         const opening = parakeet ? openParakeet(parakeet) : openWhisper(request.pack);
@@ -101,6 +108,11 @@ export default defineUnlistedScript({
         return;
       }
       try {
+        if (request.type === 'identify') {
+          if (!finder) throw new Error('The language finder isn’t loaded.');
+          scope.postMessage({ type: 'identified', id: request.id, output: await (await finder)(request.samples) });
+          return;
+        }
         if (!engine) throw new Error('The speech model isn’t loaded.');
         const chunks = await (await engine)(request.samples, request.language);
         scope.postMessage({ type: 'lines', id: request.id, chunks });

@@ -463,6 +463,62 @@ rt {
   font: inherit;
 }
 
+/* ----- what Glossa heard, and the download it needs for it ----- */
+
+.glossa-offer {
+  zoom: var(--glossa-scale, 1);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 10px;
+  box-sizing: border-box;
+  max-width: min(620px, 92%);
+  margin-bottom: 6px;
+  padding: 10px 14px;
+  background: var(--glossa-marble);
+  color: var(--glossa-ink);
+  border-radius: var(--glossa-corner);
+  box-shadow: 0 4px 20px rgba(0, 6, 24, 0.35);
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: center;
+  pointer-events: auto;
+}
+
+.glossa-offer > span {
+  flex-basis: 100%;
+}
+
+.glossa-offer > strong {
+  flex-basis: 100%;
+  font-size: 15px;
+}
+
+.glossa-offer button {
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.glossa-offer .glossa-offer-main {
+  background: var(--glossa-accent);
+  color: #fff;
+}
+
+.glossa-offer .glossa-offer-later {
+  text-decoration: underline;
+}
+
+.glossa-offer button:focus-visible {
+  outline: 2px solid var(--glossa-accent);
+  outline-offset: 1px;
+}
+
 /* ----- the list of all lines ----- */
 
 /* Beside the subtitles, which move over into the room that's left. */
@@ -990,7 +1046,7 @@ rt {
   border: 1px solid #fff;
 }
 
-.glossa-high-contrast :is(.glossa-card, .glossa-toolbar) {
+.glossa-high-contrast :is(.glossa-card, .glossa-offer, .glossa-toolbar) {
   border: 2px solid #000;
   outline: 1px solid #fff;
 }

@@ -1,7 +1,7 @@
 import { baseLanguage, disneyMainSegments, hlsSegments, hlsSubtitles, languageName, mergeOverlappingCues, parseTextSubtitles, type Cue } from '@glossa/core';
 import type { ContentScriptContext } from '#imports';
 import { lateHookHint } from '@/lib/late-hook';
-import { missingLanguagesHint, spokenLanguageFor, watchSpokenLanguage } from '@/lib/spoken-language';
+import { likelySpokenLanguage, missingLanguagesHint, watchSpokenLanguage } from '@/lib/spoken-language';
 import type { Store } from '@/lib/store';
 import type { OverlayState } from '@/components/overlay/state';
 import { DISNEY_FROM_PAGE, DISNEY_TO_PAGE, type DisneyFromPageMessage, type DisneyToPageMessage } from '@/lib/disney-plus-bridge';
@@ -70,7 +70,7 @@ export function startDisneyPlus(ctx: ContentScriptContext, controller: VideoCont
         tracks.find((t) => baseLanguage(t.lang) === lang && !t.sdh) ?? tracks.find((t) => baseLanguage(t.lang) === lang);
       const { settings } = store.get();
       const native = baseLanguage(settings.nativeLanguage);
-      const spoken = baseLanguage(await spokenLanguageFor(location.href, settings));
+      const spoken = baseLanguage(await likelySpokenLanguage(location.href, settings));
       for (const track of [pick(native), spoken !== native ? pick(spoken) : undefined]) {
         if (!track) continue;
         const cues = await cuesOf(track.url);

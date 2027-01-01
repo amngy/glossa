@@ -10,12 +10,11 @@ import { Logo } from '@/components/Logo';
 import { ConsentQuestion, useConsent } from '@/components/Consent';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import { sendMessage } from '@/lib/messages';
-import { CHROME_SPEECH } from '@/lib/chrome-speech';
-import { installedSpeechPack, type Pack } from '@/lib/packs';
+import { installedSpeechPack, LANGUAGE_FINDER, type Pack } from '@/lib/packs';
 import { getSettings, updateSettings, watchSettings, type Settings } from '@/lib/settings';
 import { originPattern } from '@/lib/permissions';
 import { needsSpokenLanguage, rememberSpokenLanguage, spokenLanguageFor } from '@/lib/spoken-language';
-import { findDirectVideo, isYouTube, REOPEN_TAB, startTranscribing, TAB_CAPTURE, usesLookAhead } from '@/lib/transcribe';
+import { captionLanguage, findDirectVideo, findsLanguage, isYouTube, REOPEN_TAB, startTranscribing, TAB_CAPTURE, usesLookAhead } from '@/lib/transcribe';
 import {
   addVideoSite,
   grantedVideoSites,
@@ -53,7 +52,7 @@ function SpokenLanguageField({ language, onPick }: SpokenLanguage) {
   return (
     <label class="popup-field">
       <span>Spoken language</span>
-      <LanguagePicker label="Spoken language" value={language} onPick={onPick} />
+      <LanguagePicker label="Spoken language" value={language} onPick={onPick} detect />
     </label>
   );
 }
@@ -121,6 +120,8 @@ function PageVideo({ tab, spoken }: { tab: Browser.tabs.Tab; spoken: SpokenLangu
  */
 function Transcribe({ tab, settings, spoken }: { tab: Browser.tabs.Tab; settings: Settings; spoken: SpokenLanguage }) {
   const [pack, setPack] = useState<Pack | null | undefined>(undefined);
+  /** With "Detect automatically": Glossa can find the language here, by listening or from YouTube's captions. */
+  const [finds, setFinds] = useState(false);
   const [active, setActive] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const { language } = spoken;
@@ -139,15 +140,41 @@ function Transcribe({ tab, settings, spoken }: { tab: Browser.tabs.Tab; settings
 
   // Some packs only know some languages.
   useEffect(() => {
-    void installedSpeechPack(language).then((installed) => setPack(installed ?? null));
-  }, [language]);
+    let current = true;
+    void (async () => {
+      const installed = language ? await installedSpeechPack(language) : undefined;
+      const found = !language && ((await findsLanguage(settings)) || !!(await captionLanguage(tab)));
+      if (!current) return;
+      setFinds(found);
+      setPack(installed ?? null);
+    })();
+    return () => void (current = false);
+  }, [language, settings.chromeSpeech]);
 
   if (tabId === undefined || pack === undefined || directSrc === undefined) return null;
 
-  const engine = settings.chromeSpeech ? CHROME_SPEECH : pack?.id;
-  const aheadReady = ahead && !!pack;
+  const ready = language ? settings.chromeSpeech || !!pack : finds;
+  const aheadReady = ahead && (!!pack || (finds && !settings.chromeSpeech));
 
-  if (!engine) {
+  if (!ready && !language) {
+    return (
+      <section class="popup-page">
+        {!needsSpokenLanguage(tab.url) && <SpokenLanguageField {...spoken} />}
+        <p class="popup-hint muted">
+          {settings.chromeSpeech
+            ? 'No subtitles? Glossa can write them from the video’s sound. Chrome’s own speech recognition has to be told the language first.'
+            : `No subtitles? Glossa can write them from the video’s sound, on this device. Hearing which language is spoken takes a small download (${Math.round(LANGUAGE_FINDER.sizeMB)} MB), or pick the language here.`}
+        </p>
+        {!settings.chromeSpeech && (
+          <button class="button popup-wide" onClick={() => void browser.tabs.create({ url: `${browser.runtime.getURL('/options.html')}#get` })}>
+            Get it in Settings
+          </button>
+        )}
+      </section>
+    );
+  }
+
+  if (!ready) {
     return (
       <section class="popup-page">
         {!needsSpokenLanguage(tab.url) && <SpokenLanguageField {...spoken} />}
@@ -281,7 +308,8 @@ function Popup() {
     onPick: (picked: string) => {
       setLanguage(picked);
       if (!tab.incognito) void rememberSpokenLanguage(tab.url, picked);
-      void updateSettings({ spokenLanguage: picked }); // Settings offers this language's speech pack
+      // Who picked one language for all videos gets this one offered in Settings. Where Glossa finds it, a pick is the site's.
+      if (picked && settings.spokenLanguage) void updateSettings({ spokenLanguage: picked });
     },
   };
 

@@ -400,6 +400,37 @@ function TranslationFailed({ indexes, state, controller }: { indexes: number[]; 
 }
 
 /** The likely languages, then the others. */
+/** What Glossa heard, when it needs the viewer for more: a download, or the language itself. */
+function SpeechOffer({ offer, controller }: { offer: NonNullable<OverlayState['speechOffer']>; controller: SubtitleController }) {
+  const { language } = offer;
+  const name = language && languageName(language);
+  return (
+    <div class="glossa-offer" role="group" aria-label="Glossa’s speech recognition">
+      <strong>{name ? `This sounds like ${name}` : 'Glossa can’t tell which language this is'}</strong>
+      {language && (
+        <>
+          <span>{offer.rough ? 'These lines are rough. A better download makes far fewer mistakes.' : 'Glossa can write subtitles for it after one download.'}</span>
+          <button class="glossa-offer-main" onClick={() => controller.getSpeech(language)}>
+            Get {name} speech ({Math.round(offer.sizeMB)} MB)
+          </button>
+        </>
+      )}
+      <select
+        class="glossa-select"
+        aria-label="Spoken language"
+        value=""
+        onChange={(event) => controller.setSpokenLanguage(event.currentTarget.value)}
+      >
+        <option value="">{name ? `Not ${name}?` : 'Pick the language…'}</option>
+        <LanguageOptions current={language ?? ''} />
+      </select>
+      <button class="glossa-offer-later" onClick={() => controller.closeSpeechOffer(true)}>
+        {language ? 'No, thanks' : 'Close'}
+      </button>
+    </div>
+  );
+}
+
 function LanguageOptions({ current }: { current: string }) {
   const options = languageOptions(current);
   const likely = likelyLanguages(current, []);
@@ -566,10 +597,10 @@ function Toolbar({
       {track && state.languageGuessed && (
         <select
           class="glossa-select"
-          title="Language of these subtitles"
-          aria-label="Language of these subtitles"
+          title={state.trackKey === TRANSCRIPT_KEY ? 'Spoken language, as Glossa heard it. Pick another if that’s wrong.' : 'Language of these subtitles'}
+          aria-label={state.trackKey === TRANSCRIPT_KEY ? 'Spoken language' : 'Language of these subtitles'}
           value={track.lang}
-          onChange={(event) => controller.setTrackLanguage(event.currentTarget.value)}
+          onChange={({ currentTarget: { value } }) => (state.trackKey === TRANSCRIPT_KEY ? controller.setSpokenLanguage(value) : controller.setTrackLanguage(value))}
         >
           <LanguageOptions current={track.lang} />
         </select>
@@ -783,6 +814,7 @@ export function Overlay({ store, controller }: { store: Store<OverlayState>; con
         onPointerEnter={(event) => event.pointerType !== 'touch' && controller.hoverStart()}
         onPointerLeave={(event) => event.pointerType !== 'touch' && controller.hoverEnd()}
       >
+        {state.speechOffer && <SpeechOffer offer={state.speechOffer} controller={controller} />}
         <Toolbar
           state={state}
           controller={controller}
