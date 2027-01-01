@@ -88,6 +88,8 @@ export function sampleText(cues: Cue[]): string {
     .join('\n');
 }
 
+/** How long a better download is offered while rough lines are already written. */
+const ROUGH_OFFER_MS = 20_000;
 /** Languages whose speech pack the viewer doesn't want to be offered again. */
 const declinedOffers = storage.defineItem<string[]>('local:declinedSpeechOffers', { fallback: [] });
 
@@ -635,12 +637,17 @@ export abstract class SubtitleController {
   }
 
   /** Offers the speech pack for the language that was heard, unless the viewer said no to it before. */
-  private async offerSpeech({ language, sizeMB, rough }: Extract<AsrEvent, { kind: 'offer' }>): Promise<void> {
+  private async offerSpeech({ language, sizeMB, rough, picked }: Extract<AsrEvent, { kind: 'offer' }>): Promise<void> {
     if (!rough) this.store.set({ notice: undefined });
     const declined = await declinedOffers.getValue();
-    if (!declined.includes(language)) this.store.set({ speechOffer: { language, sizeMB, rough } });
+    if (!declined.includes(language)) {
+      const speechOffer = { language, sizeMB, rough, picked };
+      this.store.set({ speechOffer });
+      // Lines are coming already, so it doesn't stay in front of the video.
+      if (rough) this.ctx.setTimeout(() => this.store.get().speechOffer === speechOffer && this.store.set({ speechOffer: undefined }), ROUGH_OFFER_MS);
+    }
     // Not without a word where the viewer pressed the button.
-    else if (!rough) this.stopTranscribing(this.startedByItself ? '' : `This sounds like ${languageName(language)}. Glossa needs a speech pack for it, from its settings.`);
+    else if (!rough) this.stopTranscribing(this.startedByItself ? '' : `${picked ? '' : `This sounds like ${languageName(language)}. `}Glossa needs a download for ${languageName(language)}, from its settings.`);
   }
 
   /** The offer was answered. `never`: it doesn't come again for this language. */

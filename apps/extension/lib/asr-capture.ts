@@ -98,8 +98,12 @@ export class AsrSession {
   private whisper = false;
   /** Set while the language is found, and for a while after that, in case it was only an intro's. */
   private listener: LanguageListener | null = null;
+  /** Look-ahead speech that the listener got, in media seconds. */
+  private readonly listenedTo: { start: number; end: number }[] = [];
   /** The language wasn't picked before, so Glossa says what it heard and lets the viewer correct it. */
   private finding = false;
+  /** The viewer corrected what it heard. */
+  private picked = false;
   /** Found by listening, nobody needs lines in it: the viewer's own, where Glossa started by itself. */
   private unwanted: string | undefined;
   /** Counts changes of the language, so that one still looking for its pack notices a later one. */
@@ -158,6 +162,7 @@ export class AsrSession {
     this.listener?.stop();
     this.listener = null;
     this.finding = true; // so that the choice stays on screen, and can be changed again
+    this.picked = true;
     await this.setLanguage(language);
   }
 
@@ -170,7 +175,7 @@ export class AsrSession {
     this.close();
     const best = bestSpeechPack(language);
     const rough = pack?.id === WHISPER_BASE.id || pack?.id === WHISPER_TINY.id;
-    if (!pack || (this.finding && rough && best !== WHISPER_BASE)) this.emit({ kind: 'offer', language, sizeMB: best.sizeMB, rough });
+    if (!pack || (this.finding && rough && best !== WHISPER_BASE)) this.emit({ kind: 'offer', language, sizeMB: best.sizeMB, rough, picked: this.picked });
     // Without one it goes on listening: the viewer may pick another language, or this was only an intro's.
     if (pack) this.open(language, pack.id);
   }
@@ -195,7 +200,7 @@ export class AsrSession {
     this.language = language;
     this.whisper = pack.startsWith('whisper');
     this.roundTook = 0;
-    if (this.finding) this.emit({ kind: 'loading', message: `This sounds like ${languageName(language)}. Loading the speech model…` });
+    if (this.finding) this.emit({ kind: 'loading', message: `${this.picked ? '' : `This sounds like ${languageName(language)}. `}Loading the speech model…` });
     // The page sends what its player has loaded anew once it hears that the recogniser is ready.
     if (this.fromPlayer) this.dropAhead();
     const worker = new Worker(browser.runtime.getURL('/asr-worker.js'));
@@ -415,12 +420,22 @@ export class AsrSession {
   }
 
   private enqueue(utterance: { samples: Float32Array } & Waiting): void {
-    this.listener?.add(utterance.samples);
+    if (this.listener && this.isNewToListener(utterance)) this.listener.add(utterance.samples);
     if (this.stopped) return;
     const most = this.readsAhead ? MAX_AHEAD_BACKLOG : this.ready ? MAX_BACKLOG : MAX_UNSTARTED_BACKLOG;
     while (this.queue.length >= most) this.skip();
     this.queue.push({ id: this.nextId++, ...utterance });
     this.pump();
+  }
+
+  /** Look-ahead audio comes again after a jump or a change of the language. Heard twice, an intro would seem to go on. */
+  private isNewToListener({ startMedia, samples }: { samples: Float32Array } & Waiting): boolean {
+    if (startMedia === undefined) return true;
+    const end = startMedia + samples.length / SAMPLE_RATE;
+    const middle = (startMedia + end) / 2;
+    if (this.listenedTo.some((span) => span.start <= middle && middle <= span.end)) return false;
+    this.listenedTo.push({ start: startMedia, end });
+    return true;
   }
 
   /** Drops the oldest waiting piece. */

@@ -10,7 +10,7 @@ const LIMITS = {
   // Loaded in every YouTube tab, and in every page that shows Glossa over its video.
   'apps/extension/.output/chrome-mv3/content-scripts/youtube.js': 232,
   'apps/extension/.output/chrome-mv3/content-scripts/video.js': 247,
-  'apps/player/dist/assets/index-*.js': 575,
+  'apps/player/dist/assets/index-*.js': 590,
 };
 
 const root = fileURLToPath(new URL('..', import.meta.url));

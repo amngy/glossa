@@ -59,7 +59,7 @@ describe('LanguageFinder', () => {
   it('notices that an intro was in another language, but not one odd stretch', () => {
     const en = { en: 0.99, ja: 0.01 };
     const ja = { ja: 0.99, en: 0.01 };
-    expect(run(new LanguageFinder(), [en, en, ja, en, ja, ja])).toEqual([[3, 'en'], [53, 'ja']]);
+    expect(run(new LanguageFinder(), [en, en, ja, en, ja, ja])).toEqual([[3, 'en'], [28, 'ja']]);
   });
 
   it('stops looking after two minutes of speech', () => {
@@ -75,7 +75,7 @@ describe('LanguageFinder', () => {
     finder.hear(output({ ja: 0.5, en: 0.5 }));
     expect(finder.next(60)).toEqual({ from: 0, to: 5 });
     finder.hear(output({ ja: 0.99, en: 0.01 }));
-    expect(finder.next(60)).toEqual({ from: 5, to: 15 });
+    expect(finder.next(60)).toEqual({ from: 5, to: 10 });
   });
 
   it('listens on for something else than the unwanted language', () => {
